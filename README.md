@@ -4,7 +4,7 @@
 
 ## 启动
 
-在本仓库根目录执行（需要 .NET SDK；当前目标是 .NET 6）：
+在本仓库根目录执行（需要 .NET 10 SDK）：
 
 ```powershell
 powershell -NoProfile -File .\Start-ApiPilot.ps1
@@ -18,7 +18,7 @@ powershell -NoProfile -File .\Start-ApiPilot.ps1
 powershell -NoProfile -File .\Start-ApiPilot.ps1 -ScanProject
 ```
 
-扫描器在独立输出目录编译项目，只加载 ASP.NET Core 控制器、API Explorer 和 XML 注释，不执行原业务程序入口、控制器动作、数据库初始化或后台任务。页面的「同步项目文档」重新加载生成的 JSON；它本身不运行编译器。其他项目可通过「导入 OpenAPI」导入 OpenAPI 3 JSON。
+扫描器在独立输出目录编译项目，只加载 ASP.NET Core 控制器、API Explorer 和 XML 注释，不执行原业务程序入口、控制器动作、数据库初始化或后台任务。绑定源码项目后，由 MCP 工具 `apipilot_scan_current_openapi` 触发扫描，并按控制器源码所在目录分组接口；不会调用 AI。页面的「同步项目文档」只重新加载现有 OpenAPI 文件。其他项目可通过「导入 OpenAPI」导入 OpenAPI 3 JSON。
 
 ## 三个核心能力
 
@@ -79,7 +79,7 @@ powershell -NoProfile -File .\Start-ApiPilot.ps1 -ScanProject
 - 本工具不会改变 APIPost 或业务服务的 License。实际请求业务接口时，原服务自己的登录、权限与许可校验仍有效。
 - AI 生成时会向配置的模型服务发送所选接口文档、业务备注和需求；不发送环境变量值。
 - 当前是顺序计划 MVP，支持 JSON、文本、URL 编码表单及文本 multipart 字段；尚不支持磁盘文件上传、循环、条件分支、并行编排和完整 JSON Schema 标准校验。兼容保存 `preScript`/`postScript` 字段，但不会执行任意 JavaScript；MCP 创建计划拒绝脚本字段，跨步骤数据应使用确定性的 `Extract` 和 `{{变量}}`。
-- 创建项目时可填写源码目录；MCP 的 `apipilot_scan_current_openapi` 会运行隔离扫描器，从控制器和返回类型推断 `Result.data` 并更新该项目接口库。扫描器仅读取源码和程序集元数据，不启动业务服务或访问数据库。无法从静态类型确定的动态查询结果会保留为未知对象。
+- 创建项目时可填写源码根目录或项目目录；MCP 的 `apipilot_scan_current_openapi` 会运行隔离扫描器，按控制器源码所在目录分组并更新该项目接口库。扫描器仅读取源码和程序集元数据，不启动业务服务、访问数据库或调用 AI。
 - 导入按方法和路径合并，schema 按名称合并；不同系统出现相同路由或同名模型时，应使用独立数据目录。
 
 ## 发布与验证
@@ -91,7 +91,7 @@ dotnet run --project .\tests\AiContract\AiContract.csproj
 node .\tests\integration.cjs
 ```
 
-发布目录的 `ApiPilotHost.exe` 可单独启动，需 ASP.NET Core 6 runtime。从发布目录启动后访问上面的本机地址。
+发布目录的 `ApiPilotHost.exe` 可单独启动，需 ASP.NET Core 10 runtime。从发布目录启动后访问上面的本机地址。
 
 APIPost 逻辑调查记录位于 [docs/api/apipost-ai-flow-mcp-analysis.md](../docs/api/apipost-ai-flow-mcp-analysis.md)。本实现参考其 MCP 项目授权、独立流程步骤快照、串行执行和运行摘要/详情分离模型；APIPost JavaScript 前后置脚本属于对方代码执行能力，目前不在执行器范围内。
 

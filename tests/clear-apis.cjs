@@ -5,7 +5,7 @@ const { mkdtempSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const path = require('node:path');
 const root = path.resolve(__dirname, '..');
-const dll = process.env.APIPILOT_TEST_DLL || path.join(root, 'bin/Debug/net6.0/ApiPilotHost.dll');
+const dll = process.env.APIPILOT_TEST_DLL || path.join(root, 'bin/Debug/net10.0/ApiPilotHost.dll');
 const data = mkdtempSync(path.join(tmpdir(), 'apipilot-clear-'));
 const base = 'http://127.0.0.1:17885/api/apipilot/';
 let host;

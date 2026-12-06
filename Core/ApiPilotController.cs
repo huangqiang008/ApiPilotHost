@@ -70,9 +70,10 @@ public sealed class ApiPilotController : ControllerBase
         string? sourcePath = null;
         if (!string.IsNullOrWhiteSpace(request.SourcePath))
         {
-            sourcePath = Path.GetFullPath(request.SourcePath.Trim());
-            if (!System.IO.File.Exists(Path.Combine(sourcePath, "tools", "ApiPilot.Export", "ApiPilot.Export.csproj")))
-                return BadRequest(new { error = "源码目录中未找到 tools/ApiPilot.Export/ApiPilot.Export.csproj。" });
+            var requestedPath = Path.GetFullPath(request.SourcePath.Trim());
+            sourcePath = ResolveSourceRoot(requestedPath);
+            if (sourcePath is null)
+                return BadRequest(new { error = $"无法从“{requestedPath}”定位源码项目。请提供包含 .csproj 文件的目录，或其下级目录。" });
         }
         var project = await store.WriteAsync(state =>
         {
@@ -537,13 +538,29 @@ public sealed class ApiPilotController : ControllerBase
 
     private static async Task<JsonDocument> ScanSourceAsync(string sourcePath, CancellationToken cancellationToken)
     {
-        var exporter = Path.Combine(sourcePath, "tools", "ApiPilot.Export", "ApiPilot.Export.csproj");
-        if (!System.IO.File.Exists(exporter)) throw new InvalidOperationException("找不到项目扫描器：" + exporter);
+        var exporter = FindExporterProject(sourcePath);
+        if (!System.IO.File.Exists(exporter)) throw new InvalidOperationException("找不到工作台项目扫描器：" + exporter);
+        var targetProject = Directory.EnumerateFiles(sourcePath, "*.csproj", SearchOption.AllDirectories)
+            .Where(path => !path.Contains(Path.DirectorySeparatorChar + "bin" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) &&
+                           !path.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(path => path.Contains("ApiPilot.Export", StringComparison.OrdinalIgnoreCase) ? 1 : 0)
+            .FirstOrDefault() ?? throw new InvalidOperationException("源码目录中未找到 .csproj 项目。");
+        var build = new ProcessStartInfo("dotnet") { WorkingDirectory = Path.GetDirectoryName(targetProject)!, UseShellExecute = false, RedirectStandardError = true, RedirectStandardOutput = true, CreateNoWindow = true };
+        foreach (var argument in new[] { "build", targetProject, "--no-restore", "-v:quiet" }) build.ArgumentList.Add(argument);
+        using (var process = Process.Start(build) ?? throw new InvalidOperationException("无法启动源码项目构建。"))
+        {
+            var stdout = process.StandardOutput.ReadToEndAsync();
+            var stderr = process.StandardError.ReadToEndAsync();
+            await process.WaitForExitAsync(cancellationToken);
+            var outputText = await stdout;
+            var errorText = await stderr;
+            if (process.ExitCode != 0) throw new InvalidOperationException("源码项目构建失败：" + outputText + " " + errorText);
+        }
         var output = Path.Combine(Path.GetTempPath(), "apipilot-" + Guid.NewGuid().ToString("N") + ".json");
         try
         {
             var start = new ProcessStartInfo("dotnet") { WorkingDirectory = sourcePath, UseShellExecute = false, RedirectStandardError = true, RedirectStandardOutput = true, CreateNoWindow = true };
-            foreach (var argument in new[] { "run", "--project", exporter, "--", output, sourcePath }) start.ArgumentList.Add(argument);
+            foreach (var argument in new[] { "run", "--project", exporter, "--", output, sourcePath, targetProject }) start.ArgumentList.Add(argument);
             using var process = Process.Start(start) ?? throw new InvalidOperationException("无法启动项目扫描器。");
             var stdout = process.StandardOutput.ReadToEndAsync();
             var stderr = process.StandardError.ReadToEndAsync();
@@ -557,6 +574,32 @@ public sealed class ApiPilotController : ControllerBase
         }
         finally { if (System.IO.File.Exists(output)) System.IO.File.Delete(output); }
     }
+
+    private static string? ResolveSourceRoot(string requestedPath)
+    {
+        if (!Directory.Exists(requestedPath)) return null;
+        for (var directory = new DirectoryInfo(requestedPath); directory is not null; directory = directory.Parent)
+        {
+            if (Directory.EnumerateFiles(directory.FullName, "*.csproj", SearchOption.AllDirectories)
+                .Any(path => !path.Contains(Path.DirectorySeparatorChar + "bin" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) &&
+                             !path.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))) return directory.FullName;
+        }
+        return null;
+    }
+
+    private static string FindExporterProject(string sourcePath)
+    {
+        foreach (var start in new[] { AppContext.BaseDirectory, sourcePath })
+        {
+            for (var directory = new DirectoryInfo(start); directory is not null; directory = directory.Parent)
+            {
+                var candidate = Path.Combine(directory.FullName, "tools", "ApiPilot.Export", "ApiPilot.Export.csproj");
+                if (System.IO.File.Exists(candidate)) return candidate;
+            }
+        }
+        return Path.Combine(sourcePath, "tools", "ApiPilot.Export", "ApiPilot.Export.csproj");
+    }
+
     private static string RequiredString(JsonElement arguments, string name)
     {
         if (arguments.ValueKind != JsonValueKind.Object || !arguments.TryGetProperty(name, out var value) || value.ValueKind != JsonValueKind.String)
@@ -627,7 +670,7 @@ public sealed class ApiPilotController : ControllerBase
     private static IReadOnlyList<object> GetMcpTools() =>
     new object[]
     {
-        Tool("apipilot_scan_current_openapi", "扫描当前项目源码并推断响应 data，增量更新接口库；未绑定源码时读取现有 OpenAPI。", new { type = "object", properties = new { }, additionalProperties = false }, Array.Empty<string>()),
+        Tool("apipilot_scan_current_openapi", "通过 MCP 扫描当前项目控制器，将接口按控制器源码目录分组并增量更新接口库；未绑定源码时读取现有 OpenAPI。不会调用 AI。", new { type = "object", properties = new { }, additionalProperties = false }, Array.Empty<string>()),
         Tool("apipilot_list_apis", "搜索已扫描的接口，可按关键词和分组过滤。", new { type = "object", properties = new { keyword = new { type = "string" }, group = new { type = "string" }, limit = new { type = "integer", minimum = 1, maximum = 200 } }, additionalProperties = false }, Array.Empty<string>()),
         Tool("apipilot_get_api_detail", "读取接口参数、请求 schema、响应定义和用户备注。", new { type = "object", properties = new { api_id = new { type = "string" } }, required = new[] { "api_id" }, additionalProperties = false }, new[] { "api_id" }),
         Tool("apipilot_list_environments", "读取本地环境名称和可用变量名；不会返回变量值。", new { type = "object", properties = new { }, additionalProperties = false }, Array.Empty<string>()),

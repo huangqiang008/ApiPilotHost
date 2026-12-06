@@ -28,7 +28,7 @@ async function api(p, method='GET', body, expected=200){const r=await fetch(base
 async function main(){
  await new Promise(r=>fixture.listen(17883,'127.0.0.1',r));
  const data=fs.mkdtempSync(path.join(out,'state-'));
- host=spawn('dotnet',[path.join(root,'bin/Debug/net6.0/ApiPilotHost.dll'),'--Port','17882'],{cwd:root,env:{...process.env,APIPILOT_DATA_DIR:data},stdio:['ignore','pipe','pipe']});
+ host=spawn('dotnet',[path.join(root,'bin/Debug/net10.0/ApiPilotHost.dll'),'--Port','17882'],{cwd:root,env:{...process.env,APIPILOT_DATA_DIR:data},stdio:['ignore','pipe','pipe']});
  let log='';host.stdout.on('data',d=>log+=d);host.stderr.on('data',d=>log+=d);
  for(let i=0;i<60;i++){try{if((await fetch(base)).ok)break;}catch{}await delay(150);if(i===59)throw Error(log);}
  const initial=await api('workspace');assert.equal(initial.apis.length,117);assert.equal(Object.keys(initial.schemas).length,69);

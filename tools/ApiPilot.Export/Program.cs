@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Runtime.Loader;
 using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -10,13 +11,28 @@ using Swashbuckle.AspNetCore.SwaggerGen;
 // 只加载控制器元数据和 XML 注释。永不调用业务程序入口、控制器或数据库。
 var root = Path.GetFullPath(args.Length > 1 ? args[1] : Path.Combine(AppContext.BaseDirectory, "../../../../../"));
 var output = Path.GetFullPath(args.FirstOrDefault() ?? Path.Combine(root, "docs/api/openapi.json"));
-var assembly = Assembly.Load("FarmPaperlessSercvice");
+var targetProject = args.Length > 2 ? Path.GetFullPath(args[2]) : null;
+var assemblyPath = targetProject is null ? null : FindAssembly(targetProject);
+if (assemblyPath is not null)
+{
+    var binRoot = Path.Combine(Path.GetDirectoryName(targetProject!)!, "bin");
+    AssemblyLoadContext.Default.Resolving += (_, name) =>
+        Directory.Exists(binRoot)
+            ? Directory.EnumerateFiles(binRoot, name.Name + ".dll", SearchOption.AllDirectories)
+                .Where(path => !path.Contains(Path.DirectorySeparatorChar + "runtimes" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                .Select(path => TryLoad(path))
+                .FirstOrDefault(assembly => assembly is not null)
+            : null;
+}
+var assembly = assemblyPath is null
+    ? Assembly.Load("FarmPaperlessSercvice")
+    : AssemblyLoadContext.Default.LoadFromAssemblyPath(assemblyPath);
 var builder = WebApplication.CreateBuilder();
 builder.Services.AddControllers().AddApplicationPart(assembly);
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
 {
-    options.SwaggerDoc("v1", new OpenApiInfo { Title = "无纸化系统 API", Version = "v1" });
+    options.SwaggerDoc("v1", new OpenApiInfo { Title = "API 文档", Version = "v1" });
     var xml = Path.ChangeExtension(assembly.Location, ".xml");
     if (File.Exists(xml)) options.IncludeXmlComments(xml);
 });
@@ -25,6 +41,7 @@ var document = app.Services.GetRequiredService<ISwaggerProvider>().GetSwagger("v
 using var text = new StringWriter();
 document.SerializeAsV3(new OpenApiJsonWriter(text));
 var json = JsonNode.Parse(text.ToString())!.AsObject();
+if (targetProject is not null) ApplyDirectoryGroups(json, Path.GetDirectoryName(targetProject)!);
 // 保留手工核验过的表单、响应和认证说明，同时以编译结果为路由与参数来源。
 var previous = File.Exists(output) ? JsonNode.Parse(await File.ReadAllTextAsync(output)) : null;
 foreach (var path in json["paths"]!.AsObject())
@@ -50,6 +67,50 @@ if (previous?["components"]?["securitySchemes"] is { } security) json["component
 Directory.CreateDirectory(Path.GetDirectoryName(output)!);
 await File.WriteAllTextAsync(output, json.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }), new UTF8Encoding(false));
 Console.WriteLine($"已扫描 {json["paths"]!.AsObject().Count} 个路径，写入 {output}。未启动业务服务。");
+
+string FindAssembly(string project)
+{
+    var projectDirectory = Path.GetDirectoryName(project)!;
+    var projectName = Path.GetFileNameWithoutExtension(project);
+    var binDirectory = Path.Combine(projectDirectory, "bin");
+    var assembly = Directory.Exists(binDirectory)
+        ? Directory.EnumerateFiles(binDirectory, projectName + ".dll", SearchOption.AllDirectories)
+            .Where(path => !path.Contains(Path.DirectorySeparatorChar + "runtimes" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(path => path.Contains(Path.DirectorySeparatorChar + "Debug" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            .ThenByDescending(path => path, StringComparer.OrdinalIgnoreCase)
+            .FirstOrDefault()
+        : null;
+    if (assembly is null) throw new FileNotFoundException("未找到已编译的目标程序集，请先构建项目。", Path.Combine(binDirectory, projectName + ".dll"));
+    return assembly;
+}
+
+Assembly? TryLoad(string path)
+{
+    try { return AssemblyLoadContext.Default.LoadFromAssemblyPath(path); }
+    catch (BadImageFormatException) { return null; }
+    catch (FileLoadException) { return null; }
+}
+
+void ApplyDirectoryGroups(JsonObject document, string projectDirectory)
+{
+    var controllerDirectories = Directory.EnumerateFiles(projectDirectory, "*Controller.cs", SearchOption.AllDirectories)
+        .Where(path => !path.Contains(Path.DirectorySeparatorChar + "bin" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) &&
+                       !path.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+        .GroupBy(path => Path.GetFileNameWithoutExtension(path), StringComparer.OrdinalIgnoreCase)
+        .ToDictionary(group => group.Key, group => group.First(), StringComparer.OrdinalIgnoreCase);
+    if (document["paths"] is not JsonObject paths) return;
+    foreach (var path in paths)
+    foreach (var operation in (path.Value as JsonObject ?? new JsonObject()))
+    {
+        if (operation.Value is not JsonObject details || details["tags"] is not JsonArray tags || tags.Count == 0) continue;
+        var controllerName = tags[0]?.GetValue<string>();
+        if (string.IsNullOrWhiteSpace(controllerName)) continue;
+        var fileName = controllerName.EndsWith("Controller", StringComparison.OrdinalIgnoreCase) ? controllerName : controllerName + "Controller";
+        if (!controllerDirectories.TryGetValue(fileName, out var controllerPath)) continue;
+        var relativeDirectory = Path.GetRelativePath(projectDirectory, Path.GetDirectoryName(controllerPath)!);
+        tags[0] = relativeDirectory == "." ? "根目录" : relativeDirectory.Replace(Path.DirectorySeparatorChar, '/');
+    }
+}
 
 void ApplyInferredResultData(JsonObject operation, string source, string action)
 {

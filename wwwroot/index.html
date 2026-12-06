@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ApiPilot · 本地 API 工作台</title><link rel="stylesheet" href="app.css"><script src="app.js" defer></script></head>
 <body>
-<header><strong><span class="logo">A</span> ApiPilot <small>本地工作台</small></strong><span class="workspace-name">无纸化系统 / API 工作区</span><select id="project-picker" aria-label="当前项目"></select><button id="new-project">＋ 项目</button><button id="environment-button">环境配置</button><span id="mcp-status" class="muted">● MCP 未启用</span></header>
+<header><strong><span class="logo">A</span> ApiPilot <small>本地工作台</small></strong><span class="workspace-name">API 工作区</span><select id="project-picker" aria-label="当前项目"></select><button id="new-project">＋ 项目</button><button id="environment-button">环境配置</button><span id="mcp-status" class="muted">● MCP 未启用</span></header>
 <div class="shell"><nav><button data-view="apis" class="active"><b>⌘</b>APIs</button><button data-view="plans"><b>▷</b>AI 计划</button><button data-view="runs"><b>◷</b>执行记录</button><button data-view="mcp"><b>◇</b>MCP</button><button data-view="settings"><b>⚙</b>设置</button><span class="local-label">LOCAL</span></nav>
 <aside><div id="sidebar-title"></div><input id="search" placeholder="搜索名称、路径、说明…" autocomplete="off"><div id="sidebar"></div><div class="sidebar-footer" id="counts"></div></aside>
 <main id="main"><p class="empty">正在读取本地工作区…</p></main></div><div id="toast" role="status"></div>
