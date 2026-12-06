@@ -1,0 +1,6642 @@
+{
+  "openapi": "3.0.1",
+  "info": {
+    "title": "无纸化系统 API",
+    "version": "v2",
+    "description": "从当前 ASP.NET Core 控制器、参数绑定、XML 注释及模型生成。响应业务状态位于 status.code（1 表示成功）；Result.data 为动态业务对象。除授权信息查询和激活外，接口受服务端许可证检查。"
+  },
+  "paths": {
+    "/api/Common/GetFtpInfo": {
+      "get": {
+        "tags": [
+          "Common"
+        ],
+        "summary": "获取FTP信息",
+        "operationId": "Common_GetFtpInfo",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/CommonController.cs:37\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/Common/GetLicenseInfo": {
+      "get": {
+        "tags": [
+          "Common"
+        ],
+        "summary": "获取license信息",
+        "operationId": "Common_GetLicenseInfo",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/CommonController.cs:44",
+        "security": []
+      }
+    },
+    "/api/Common/ActiveLicense": {
+      "post": {
+        "tags": [
+          "Common"
+        ],
+        "summary": "激活license",
+        "operationId": "Common_ActiveLicense",
+        "requestBody": {
+          "description": "请求对象",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestLicense"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/CommonController.cs:52",
+        "security": []
+      }
+    },
+    "/api/Common/GetRelayDays": {
+      "get": {
+        "tags": [
+          "Common"
+        ],
+        "summary": "获取license有效天数",
+        "operationId": "Common_GetRelayDays",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/CommonController.cs:65\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/Common/GetMenuList": {
+      "get": {
+        "tags": [
+          "Common"
+        ],
+        "summary": "获取菜单列表",
+        "operationId": "Common_GetMenuList",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/CommonController.cs:84\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/Common/GetUserMenuList": {
+      "get": {
+        "tags": [
+          "Common"
+        ],
+        "summary": "获取用户菜单列表（根据权限过滤）",
+        "operationId": "Common_GetUserMenuList",
+        "parameters": [
+          {
+            "name": "userID",
+            "in": "query",
+            "description": "加密的用户ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/CommonController.cs:103\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/Common/GetPermissionTree": {
+      "get": {
+        "tags": [
+          "Common"
+        ],
+        "summary": "获取权限树配置",
+        "operationId": "Common_GetPermissionTree",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/CommonController.cs:148\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/Common/GetUserPermissionTree": {
+      "get": {
+        "tags": [
+          "Common"
+        ],
+        "summary": "获取用户权限树",
+        "operationId": "Common_GetUserPermissionTree",
+        "parameters": [
+          {
+            "name": "userID",
+            "in": "query",
+            "description": "加密的用户ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/CommonController.cs:167\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/Common/BuildMySQLDB": {
+      "get": {
+        "tags": [
+          "Common"
+        ],
+        "summary": "生成数据库DB",
+        "operationId": "Common_BuildMySQLDB",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/CommonController.cs:210\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/Common/GetConvertSettings": {
+      "post": {
+        "tags": [
+          "Common"
+        ],
+        "summary": "获取转换配置",
+        "operationId": "Common_GetConvertSettings",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/CommonController.cs:220\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/FileUpload/UploadFile": {
+      "post": {
+        "tags": [
+          "FileUpload"
+        ],
+        "summary": "上传文件（流式上传，内存占用恒定低）",
+        "operationId": "FileUpload_UploadFile",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/FileUploadController.cs:32\n调用前需服务端许可证有效。",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "流式上传文件，最大 10 GiB"
+                  }
+                },
+                "required": [
+                  "file"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/FileUpload/DownLoadFile": {
+      "post": {
+        "tags": [
+          "FileUpload"
+        ],
+        "summary": "下载文件",
+        "operationId": "FileUpload_DownLoadFile",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DownloadPathReq"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "文件流；业务错误可能由全局过滤器返回 Result",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/FileUploadController.cs:116\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/GroupInfo/GetList": {
+      "post": {
+        "tags": [
+          "GroupInfo"
+        ],
+        "summary": "获取组列表",
+        "operationId": "GroupInfo_GetList",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestGroupList"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/GroupInfoController.cs:30\n调用前需服务端许可证有效。",
+        "security": [
+          {
+            "loginToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "loginToken",
+            "in": "header",
+            "required": true,
+            "description": "登录凭证（ActionFilter 校验）",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/GroupInfo/AddOrEdit": {
+      "post": {
+        "tags": [
+          "GroupInfo"
+        ],
+        "summary": "添加或编辑组",
+        "operationId": "GroupInfo_AddOrEdit",
+        "parameters": [
+          {
+            "name": "groupName",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddGroupRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/GroupInfoController.cs:37\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/GroupInfo/Delete": {
+      "get": {
+        "tags": [
+          "GroupInfo"
+        ],
+        "summary": "删除组",
+        "operationId": "GroupInfo_Delete",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "description": "主键ID",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "groupName",
+            "in": "query",
+            "description": "群组名称",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/GroupInfoController.cs:46\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/GroupInfo/GetGroup": {
+      "get": {
+        "tags": [
+          "GroupInfo"
+        ],
+        "summary": "获取用户组",
+        "operationId": "GroupInfo_GetGroup",
+        "parameters": [
+          {
+            "name": "type",
+            "in": "query",
+            "description": "用户组类型",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/GroupInfoController.cs:54\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/ModelChangeInfo/ModelChangeStatus": {
+      "post": {
+        "tags": [
+          "ModelChangeInfo"
+        ],
+        "summary": "图纸变更",
+        "operationId": "ModelChangeInfo_ModelChangeStatus",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestModelChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelChangeInfoController.cs:34\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/ModelChangeInfo/GetModelVersioList": {
+      "get": {
+        "tags": [
+          "ModelChangeInfo"
+        ],
+        "summary": "获取历史版本",
+        "operationId": "ModelChangeInfo_GetModelVersioList",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "description": "id",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "config",
+            "in": "query",
+            "description": "配置",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelChangeInfoController.cs:43\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/ModelChangeInfo/GetModelConfigList": {
+      "get": {
+        "tags": [
+          "ModelChangeInfo"
+        ],
+        "summary": "获取历史版本",
+        "operationId": "ModelChangeInfo_GetModelConfigList",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "description": "id",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "description": "版本",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelChangeInfoController.cs:52\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/ModelChangeInfo/GetChangeModelList": {
+      "post": {
+        "tags": [
+          "ModelChangeInfo"
+        ],
+        "summary": "获取变更记录",
+        "operationId": "ModelChangeInfo_GetChangeModelList",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestChangeList"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelChangeInfoController.cs:60\n调用前需服务端许可证有效。",
+        "security": [
+          {
+            "loginToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "loginToken",
+            "in": "header",
+            "required": true,
+            "description": "登录凭证（ActionFilter 校验）",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/ModelChangeInfo/ExportExcel": {
+      "post": {
+        "tags": [
+          "ModelChangeInfo"
+        ],
+        "summary": "导出Excel",
+        "operationId": "ModelChangeInfo_ExportExcel",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestChangeList"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "文件流；业务错误可能由全局过滤器返回 Result",
+            "content": {
+              "application/vnd.ms-excel": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "导出异常（实现使用 HTTP 201）",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelChangeInfoController.cs:68\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/ModelChangeInfo/BatchModelChanage": {
+      "post": {
+        "tags": [
+          "ModelChangeInfo"
+        ],
+        "summary": "批量变更图纸",
+        "operationId": "ModelChangeInfo_BatchModelChanage",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestBatchModelChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelChangeInfoController.cs:88\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/ModelChangeInfo/GetModelAllList": {
+      "post": {
+        "tags": [
+          "ModelChangeInfo"
+        ],
+        "summary": "获取所有图纸信息",
+        "operationId": "ModelChangeInfo_GetModelAllList",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestModelAllList"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelChangeInfoController.cs:96\n调用前需服务端许可证有效。",
+        "security": [
+          {
+            "loginToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "loginToken",
+            "in": "header",
+            "required": true,
+            "description": "登录凭证（ActionFilter 校验）",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/ModelChangeInfo/DownloadFiles": {
+      "post": {
+        "tags": [
+          "ModelChangeInfo"
+        ],
+        "summary": "批量下载文件",
+        "operationId": "ModelChangeInfo_DownloadFiles",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelDowloadFileReq"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelChangeInfoController.cs:104\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/ModelChangeInfo/GetDownloadTask": {
+      "post": {
+        "tags": [
+          "ModelChangeInfo"
+        ],
+        "summary": "根据任务ID下载文件",
+        "operationId": "ModelChangeInfo_GetDownloadTask",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelDownloadTaskReq"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelChangeInfoController.cs:112\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/ModelChangeInfo/GetDownLoadTaskFile": {
+      "post": {
+        "tags": [
+          "ModelChangeInfo"
+        ],
+        "summary": "获取文件下载相对路径",
+        "operationId": "ModelChangeInfo_GetDownLoadTaskFile",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelDownloadTaskReq"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelChangeInfoController.cs:120\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/ModelChangeInfo/GetDownloadList": {
+      "post": {
+        "tags": [
+          "ModelChangeInfo"
+        ],
+        "summary": "查询下载记录",
+        "operationId": "ModelChangeInfo_GetDownloadList",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DownloadRecordListReq"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelChangeInfoController.cs:128\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/ModelChangeInfo/GetDownloadRecordDetail": {
+      "post": {
+        "tags": [
+          "ModelChangeInfo"
+        ],
+        "summary": "获取下载记录详情",
+        "operationId": "ModelChangeInfo_GetDownloadRecordDetail",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelDownloadTaskReq"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelChangeInfoController.cs:136\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/ModelfaiInfo/Add": {
+      "post": {
+        "tags": [
+          "ModelfaiInfo"
+        ],
+        "summary": "添加图纸错误记录",
+        "operationId": "ModelfaiInfo_Add",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestAdd"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelfaiInfoController.cs:31\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/ModelfaiInfo/GetModelFailList": {
+      "post": {
+        "tags": [
+          "ModelfaiInfo"
+        ],
+        "summary": "图纸错误记录",
+        "operationId": "ModelfaiInfo_GetModelFailList",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestList"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelfaiInfoController.cs:39\n调用前需服务端许可证有效。",
+        "security": [
+          {
+            "loginToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "loginToken",
+            "in": "header",
+            "required": true,
+            "description": "登录凭证（ActionFilter 校验）",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/ModelfaiInfo/ExportExcel": {
+      "post": {
+        "tags": [
+          "ModelfaiInfo"
+        ],
+        "summary": "导出Excel",
+        "operationId": "ModelfaiInfo_ExportExcel",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestList"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "文件流；业务错误可能由全局过滤器返回 Result",
+            "content": {
+              "application/vnd.ms-excel": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "导出异常（实现使用 HTTP 201）",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelfaiInfoController.cs:47\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/ModelInfo/PushDrawings": {
+      "post": {
+        "tags": [
+          "ModelInfo"
+        ],
+        "summary": "图纸推送",
+        "operationId": "ModelInfo_PushDrawings",
+        "parameters": [
+          {
+            "name": "filePath",
+            "in": "query",
+            "description": "文件相对路径",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "createUser",
+            "in": "query",
+            "description": "加密用户ID",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "forced",
+            "in": "query",
+            "description": "是否强制推送 1：强制推送 0：非强制推送",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "local",
+            "in": "query",
+            "description": "是否本地转换 1：本地转换 0：服务端转换",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "推送图纸信息",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RequestPushDrawing"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelInfoController.cs:40\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/ModelInfo/PushBomDatas": {
+      "post": {
+        "tags": [
+          "ModelInfo"
+        ],
+        "summary": "推送Bom属性",
+        "operationId": "ModelInfo_PushBomDatas",
+        "parameters": [
+          {
+            "name": "createUser",
+            "in": "query",
+            "description": "加密用户ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "BOM属性",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/BomData"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelInfoController.cs:49\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/ModelInfo/GetBomDatas": {
+      "get": {
+        "tags": [
+          "ModelInfo"
+        ],
+        "summary": "获取Bom属性",
+        "operationId": "ModelInfo_GetBomDatas",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelInfoController.cs:56\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/ModelInfo/GetDrawingAllList": {
+      "post": {
+        "tags": [
+          "ModelInfo"
+        ],
+        "summary": "0\r\n            获取图纸列表",
+        "operationId": "ModelInfo_GetDrawingAllList",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestDrawingAllList"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelInfoController.cs:64\n调用前需服务端许可证有效。",
+        "security": [
+          {
+            "loginToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "loginToken",
+            "in": "header",
+            "required": true,
+            "description": "登录凭证（ActionFilter 校验）",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/ModelInfo/GetDetailList": {
+      "post": {
+        "tags": [
+          "ModelInfo"
+        ],
+        "summary": "获取BOM列表",
+        "operationId": "ModelInfo_GetDetailList",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestDetailstalo"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelInfoController.cs:72\n调用前需服务端许可证有效。",
+        "security": [
+          {
+            "loginToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "loginToken",
+            "in": "header",
+            "required": true,
+            "description": "登录凭证（ActionFilter 校验）",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/ModelInfo/GetDetailCondition": {
+      "post": {
+        "tags": [
+          "ModelInfo"
+        ],
+        "summary": "获取详情列表",
+        "operationId": "ModelInfo_GetDetailCondition",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestDetails"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelInfoController.cs:80\n调用前需服务端许可证有效。",
+        "security": [
+          {
+            "loginToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "loginToken",
+            "in": "header",
+            "required": true,
+            "description": "登录凭证（ActionFilter 校验）",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/ModelInfo/GetOneBomList": {
+      "get": {
+        "tags": [
+          "ModelInfo"
+        ],
+        "summary": "获取所有子集BOM",
+        "operationId": "ModelInfo_GetOneBomList",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "description": "id",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "zcount",
+            "in": "query",
+            "description": "总数量",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "treeLevel",
+            "in": "query",
+            "description": "级别",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "loginToken",
+            "in": "header",
+            "required": true,
+            "description": "登录凭证（ActionFilter 校验）",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelInfoController.cs:90\n调用前需服务端许可证有效。",
+        "security": [
+          {
+            "loginToken": []
+          }
+        ]
+      }
+    },
+    "/api/ModelInfo/GetRelevanceList": {
+      "post": {
+        "tags": [
+          "ModelInfo"
+        ],
+        "summary": "获取关联文件列表",
+        "operationId": "ModelInfo_GetRelevanceList",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestRelevance"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelInfoController.cs:98\n调用前需服务端许可证有效。",
+        "security": [
+          {
+            "loginToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "loginToken",
+            "in": "header",
+            "required": true,
+            "description": "登录凭证（ActionFilter 校验）",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/ModelInfo/GetOenRelevanceList": {
+      "post": {
+        "tags": [
+          "ModelInfo"
+        ],
+        "summary": "获取BOM子集",
+        "operationId": "ModelInfo_GetOenRelevanceList",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestRelevance"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelInfoController.cs:106\n调用前需服务端许可证有效。",
+        "security": [
+          {
+            "loginToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "loginToken",
+            "in": "header",
+            "required": true,
+            "description": "登录凭证（ActionFilter 校验）",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/ModelInfo/ImportModelRecord": {
+      "post": {
+        "tags": [
+          "ModelInfo"
+        ],
+        "summary": "导入下发图纸",
+        "operationId": "ModelInfo_ImportModelRecord",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelInfoController.cs:113\n调用前需服务端许可证有效。",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "上传文件（字段名可自定，服务端读取首个文件）"
+                  },
+                  "user": {
+                    "type": "string",
+                    "description": "创建用户"
+                  }
+                },
+                "required": [
+                  "file",
+                  "user"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ModelInfo/PushWorkflows": {
+      "post": {
+        "tags": [
+          "ModelInfo"
+        ],
+        "summary": "推送流程",
+        "operationId": "ModelInfo_PushWorkflows",
+        "parameters": [
+          {
+            "name": "createUser",
+            "in": "query",
+            "description": "",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/PDMWorkflow"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelInfoController.cs:123\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/ModelInfo/GetWorkFlows": {
+      "get": {
+        "tags": [
+          "ModelInfo"
+        ],
+        "summary": "获取工作流程",
+        "operationId": "ModelInfo_GetWorkFlows",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelInfoController.cs:130\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/ModelInfo/ExportModelDetailExcel": {
+      "post": {
+        "tags": [
+          "ModelInfo"
+        ],
+        "summary": "导出BOM详情",
+        "operationId": "ModelInfo_ExportModelDetailExcel",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestDetails"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "文件流；业务错误可能由全局过滤器返回 Result",
+            "content": {
+              "application/vnd.ms-excel": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "导出异常（实现使用 HTTP 201）",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "导出失败（未生成文件）",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelInfoController.cs:138\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/ModelInfo/GetCorrelationList": {
+      "post": {
+        "tags": [
+          "ModelInfo"
+        ],
+        "summary": "获取关联文件",
+        "operationId": "ModelInfo_GetCorrelationList",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestRelevance"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelInfoController.cs:164\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/ModelInfo/GetAllTreeList": {
+      "get": {
+        "tags": [
+          "ModelInfo"
+        ],
+        "summary": "获取模型详情(全部展开)",
+        "operationId": "ModelInfo_GetAllTreeList",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "description": "",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "loginToken",
+            "in": "header",
+            "required": true,
+            "description": "登录凭证（ActionFilter 校验）",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelInfoController.cs:172\n调用前需服务端许可证有效。",
+        "security": [
+          {
+            "loginToken": []
+          }
+        ]
+      }
+    },
+    "/api/ModelInfo/GetVirtualComponentId": {
+      "get": {
+        "tags": [
+          "ModelInfo"
+        ],
+        "summary": "获取最大虚拟部件ID",
+        "operationId": "ModelInfo_GetVirtualComponentId",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelInfoController.cs:179\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/ModelInfo/GetModelInfo": {
+      "post": {
+        "tags": [
+          "ModelInfo"
+        ],
+        "summary": "获取模型信息",
+        "operationId": "ModelInfo_GetModelInfo",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GetModelInfoRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelInfoController.cs:187\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/ModelInfo/GetModelStatus": {
+      "post": {
+        "tags": [
+          "ModelInfo"
+        ],
+        "summary": "获取图纸状态",
+        "operationId": "ModelInfo_GetModelStatus",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/GetModelInfoRequest"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelInfoController.cs:195\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/ModelInfo/GetDrawings": {
+      "post": {
+        "tags": [
+          "ModelInfo"
+        ],
+        "summary": "获取图纸信息",
+        "operationId": "ModelInfo_GetDrawings",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GetDrawingsReq"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelInfoController.cs:203\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/ModelInfo/Delete": {
+      "post": {
+        "tags": [
+          "ModelInfo"
+        ],
+        "summary": "批量删除模型",
+        "operationId": "ModelInfo_Delete",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteModelReq"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelInfoController.cs:211\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/ModelInfo/GetModelList": {
+      "post": {
+        "tags": [
+          "ModelInfo"
+        ],
+        "summary": "获取模型列表",
+        "operationId": "ModelInfo_GetModelList",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GetModelListReq"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelInfoController.cs:219\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/ModelInfo/GetSimpleModel": {
+      "post": {
+        "tags": [
+          "ModelInfo"
+        ],
+        "summary": "获取模型信息(简易)",
+        "operationId": "ModelInfo_GetSimpleModel",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GetSimpleModelReq"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelInfoController.cs:227\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/ModelInfo/DeleteFailure": {
+      "post": {
+        "tags": [
+          "ModelInfo"
+        ],
+        "summary": "批量删除失败的模型",
+        "operationId": "ModelInfo_DeleteFailure",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteModelReq"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelInfoController.cs:235\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/ModelInfo/ExportDrawingListExcel": {
+      "post": {
+        "tags": [
+          "ModelInfo"
+        ],
+        "summary": "导出图纸列表Excel",
+        "operationId": "ModelInfo_ExportDrawingListExcel",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestDrawingAllList"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "文件流；业务错误可能由全局过滤器返回 Result",
+            "content": {
+              "application/vnd.ms-excel": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "导出异常（实现使用 HTTP 201）",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "导出失败（未生成文件）",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelInfoController.cs:243\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/ModelInfo/ExportDrawingTemplate": {
+      "post": {
+        "tags": [
+          "ModelInfo"
+        ],
+        "summary": "导出图纸列表",
+        "operationId": "ModelInfo_ExportDrawingTemplate",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestDrawingAllList"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "文件流；业务错误可能由全局过滤器返回 Result",
+            "content": {
+              "application/vnd.ms-excel": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "导出异常（实现使用 HTTP 201）",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "导出失败（未生成文件）",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelInfoController.cs:269\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/ModelInfo/ReplacePreviewFile": {
+      "post": {
+        "tags": [
+          "ModelInfo"
+        ],
+        "summary": "替换预览文件（仅支持 PDF / HTML，直接覆盖原文件）",
+        "operationId": "ModelInfo_ReplacePreviewFile",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelInfoController.cs:294\n调用前需服务端许可证有效。\n实现会使用新文件名更新预览文件路径并删除旧文件；控制器摘要中的“直接覆盖原文件”与当前实现不一致。",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "仅支持 PDF / HTML"
+                  },
+                  "itemID": {
+                    "type": "string",
+                    "description": "Base64 编码的 itemID"
+                  },
+                  "createUser": {
+                    "type": "string",
+                    "description": "用户 cookie"
+                  }
+                },
+                "required": [
+                  "file",
+                  "itemID"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ModelOther/GetLinkModelData": {
+      "get": {
+        "tags": [
+          "ModelOther"
+        ],
+        "summary": "获取关联文件预览地址",
+        "operationId": "ModelOther_GetLinkModelData",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "description": "",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelOtherController.cs:34\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/ModelOther/ModelDistribute": {
+      "post": {
+        "tags": [
+          "ModelOther"
+        ],
+        "summary": "图纸下发",
+        "operationId": "ModelOther_ModelDistribute",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestModelDistribute"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelOtherController.cs:42\n调用前需服务端许可证有效。",
+        "security": [
+          {
+            "loginToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "loginToken",
+            "in": "header",
+            "required": true,
+            "description": "登录凭证（ActionFilter 校验）",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/ModelOther/ModelDistributeTree": {
+      "post": {
+        "tags": [
+          "ModelOther"
+        ],
+        "summary": "图纸下发(详情页)",
+        "operationId": "ModelOther_ModelDistributeTree",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestModelDistrbutepTree"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelOtherController.cs:50\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/ModelOther/RemoveModelDistrbute": {
+      "post": {
+        "tags": [
+          "ModelOther"
+        ],
+        "summary": "移除图纸",
+        "operationId": "ModelOther_RemoveModelDistrbute",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestModelDistrbutepls"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelOtherController.cs:58\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/ModelOther/ModelDistrbuteTree": {
+      "post": {
+        "tags": [
+          "ModelOther"
+        ],
+        "summary": "获取图纸下发列表(树形)",
+        "operationId": "ModelOther_ModelDistrbuteTree",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestRelevance"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelOtherController.cs:66\n调用前需服务端许可证有效。",
+        "security": [
+          {
+            "loginToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "loginToken",
+            "in": "header",
+            "required": true,
+            "description": "登录凭证（ActionFilter 校验）",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/ModelOther/ModelDistrbuteList": {
+      "post": {
+        "tags": [
+          "ModelOther"
+        ],
+        "summary": "获取图纸下发列表(展平)",
+        "operationId": "ModelOther_ModelDistrbuteList",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestDetails"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelOtherController.cs:74\n调用前需服务端许可证有效。",
+        "security": [
+          {
+            "loginToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "loginToken",
+            "in": "header",
+            "required": true,
+            "description": "登录凭证（ActionFilter 校验）",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/ModelOther/ModelOneDistrbuteTree": {
+      "post": {
+        "tags": [
+          "ModelOther"
+        ],
+        "summary": "获取子集信息",
+        "operationId": "ModelOther_ModelOneDistrbuteTree",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestRelevance"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelOtherController.cs:82\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/ModelOther/ModelAllDistrbuteTree": {
+      "post": {
+        "tags": [
+          "ModelOther"
+        ],
+        "summary": "图纸下发(全部展开)",
+        "operationId": "ModelOther_ModelAllDistrbuteTree",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestRelevance"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelOtherController.cs:90\n调用前需服务端许可证有效。",
+        "security": [
+          {
+            "loginToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "loginToken",
+            "in": "header",
+            "required": true,
+            "description": "登录凭证（ActionFilter 校验）",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/ModelOther/GetFileRelevanceList": {
+      "get": {
+        "tags": [
+          "ModelOther"
+        ],
+        "summary": "获取关联文件条件",
+        "operationId": "ModelOther_GetFileRelevanceList",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelOtherController.cs:97\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/ModelOther/SetFileRelevanceList": {
+      "post": {
+        "tags": [
+          "ModelOther"
+        ],
+        "summary": "设置关联文件条件",
+        "operationId": "ModelOther_SetFileRelevanceList",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RelevanceFileData"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelOtherController.cs:117\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/ModelOther/ClearFileRelevance": {
+      "get": {
+        "tags": [
+          "ModelOther"
+        ],
+        "summary": "清理配置",
+        "operationId": "ModelOther_ClearFileRelevance",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelOtherController.cs:139\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/ModelOther/GetRelevanceList": {
+      "post": {
+        "tags": [
+          "ModelOther"
+        ],
+        "summary": "获取关联文件列表",
+        "operationId": "ModelOther_GetRelevanceList",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestRelevance"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelOtherController.cs:162\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/ModelOther/GetOenRelevanceList": {
+      "post": {
+        "tags": [
+          "ModelOther"
+        ],
+        "summary": "获取BOM子集",
+        "operationId": "ModelOther_GetOenRelevanceList",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestRelevance"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelOtherController.cs:182\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/ModelOther/GetCorrelationList": {
+      "post": {
+        "tags": [
+          "ModelOther"
+        ],
+        "summary": "获取关联文件",
+        "operationId": "ModelOther_GetCorrelationList",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestRelevance"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelOtherController.cs:202\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/ModelProvide/DrawingIssue": {
+      "post": {
+        "tags": [
+          "ModelProvide"
+        ],
+        "summary": "图纸下发",
+        "operationId": "ModelProvide_DrawingIssue",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestDrawingIssue"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelProvideController.cs:36\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/ModelProvide/SecondaryDrawingIssue": {
+      "post": {
+        "tags": [
+          "ModelProvide"
+        ],
+        "summary": "已下发图纸二次下发",
+        "operationId": "ModelProvide_SecondaryDrawingIssue",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestSecondaryDrawingIssue"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelProvideController.cs:44\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/ModelProvide/CheckDrawing": {
+      "post": {
+        "tags": [
+          "ModelProvide"
+        ],
+        "summary": "判断下发图纸是否存在",
+        "operationId": "ModelProvide_CheckDrawing",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestDrawingIssue"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelProvideController.cs:52\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/ModelProvide/GetDrawingList": {
+      "post": {
+        "tags": [
+          "ModelProvide"
+        ],
+        "summary": "图纸下发记录",
+        "operationId": "ModelProvide_GetDrawingList",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestDrawingList"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelProvideController.cs:60\n调用前需服务端许可证有效。",
+        "security": [
+          {
+            "loginToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "loginToken",
+            "in": "header",
+            "required": true,
+            "description": "登录凭证（ActionFilter 校验）",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/ModelProvide/ModelInfoIsLock": {
+      "post": {
+        "tags": [
+          "ModelProvide"
+        ],
+        "summary": "图纸锁定/解锁",
+        "operationId": "ModelProvide_ModelInfoIsLock",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestIsLock"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelProvideController.cs:68\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/ModelProvide/PushDrawings": {
+      "post": {
+        "tags": [
+          "ModelProvide"
+        ],
+        "summary": "API下发图纸",
+        "operationId": "ModelProvide_PushDrawings",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestPushDrawings"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelProvideController.cs:76\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/ModelProvide/UpdateExpiration": {
+      "post": {
+        "tags": [
+          "ModelProvide"
+        ],
+        "summary": "批量更新有效期",
+        "operationId": "ModelProvide_UpdateExpiration",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestUpdateExpiration"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelProvideController.cs:84\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/ModelProvide/ModelDataInfo": {
+      "get": {
+        "tags": [
+          "ModelProvide"
+        ],
+        "summary": "获取模型信息",
+        "operationId": "ModelProvide_ModelDataInfo",
+        "parameters": [
+          {
+            "name": "baseCode",
+            "in": "query",
+            "description": "",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelProvideController.cs:92\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/ModelProvide/ModelRecovery": {
+      "post": {
+        "tags": [
+          "ModelProvide"
+        ],
+        "summary": "API图纸回收",
+        "operationId": "ModelProvide_ModelRecovery",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestModelRecovery"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelProvideController.cs:100\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/ModelProvide/ModelRecoveryServer": {
+      "post": {
+        "tags": [
+          "ModelProvide"
+        ],
+        "summary": "系统图纸回收",
+        "operationId": "ModelProvide_ModelRecoveryServer",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestUpdateExpiration"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelProvideController.cs:108\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/ModelProvide/ExportModelProvideExcel": {
+      "post": {
+        "tags": [
+          "ModelProvide"
+        ],
+        "summary": "导出图纸记录",
+        "operationId": "ModelProvide_ExportModelProvideExcel",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestDrawingList"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelProvideController.cs:116\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/ModelProvide/DeleteModelProvide": {
+      "post": {
+        "tags": [
+          "ModelProvide"
+        ],
+        "summary": "删除派发图纸",
+        "operationId": "ModelProvide_DeleteModelProvide",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestDeleteDistrbutepls"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelProvideController.cs:142\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/ModelProvide/GetWorkOrderNoList": {
+      "post": {
+        "tags": [
+          "ModelProvide"
+        ],
+        "summary": "获取下发单号",
+        "operationId": "ModelProvide_GetWorkOrderNoList",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelPleaseReq"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelProvideController.cs:150\n调用前需服务端许可证有效。",
+        "security": [
+          {
+            "loginToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "loginToken",
+            "in": "header",
+            "required": true,
+            "description": "登录凭证（ActionFilter 校验）",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/ModelProvide/GetModelInfo": {
+      "post": {
+        "tags": [
+          "ModelProvide"
+        ],
+        "summary": "获取预览信息",
+        "operationId": "ModelProvide_GetModelInfo",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GetModelInfoReq"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelProvideController.cs:158\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/ModelProvide/ChangeDispatchFileStatusByState": {
+      "post": {
+        "tags": [
+          "ModelProvide"
+        ],
+        "summary": "更新派发状态",
+        "operationId": "ModelProvide_ChangeDispatchFileStatusByState",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateModelStatusRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelProvideController.cs:166\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/ModelProvide/DownloadModelFile": {
+      "post": {
+        "tags": [
+          "ModelProvide"
+        ],
+        "summary": "API下载关联文件",
+        "operationId": "ModelProvide_DownloadModelFile",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelDowloadDTO"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelProvideController.cs:174\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/ModelProvide/GetPreviewInfo": {
+      "post": {
+        "tags": [
+          "ModelProvide"
+        ],
+        "summary": "获取预览信息",
+        "operationId": "ModelProvide_GetPreviewInfo",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestGetPreview"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelProvideController.cs:182\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/ModelProvide/ModelBatchLock": {
+      "post": {
+        "tags": [
+          "ModelProvide"
+        ],
+        "summary": "批量锁定/解锁模型",
+        "operationId": "ModelProvide_ModelBatchLock",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelLockRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/ModelProvideController.cs:190\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/OperateRecord/GetResultList": {
+      "post": {
+        "tags": [
+          "OperateRecord"
+        ],
+        "summary": "查询操作记录",
+        "operationId": "OperateRecord_GetResultList",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestRecord"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/OperateRecordController.cs:32\n调用前需服务端许可证有效。",
+        "security": [
+          {
+            "loginToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "loginToken",
+            "in": "header",
+            "required": true,
+            "description": "登录凭证（ActionFilter 校验）",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/OperateRecord/GetModelOperList": {
+      "get": {
+        "tags": [
+          "OperateRecord"
+        ],
+        "summary": "获取模型操作记录",
+        "operationId": "OperateRecord_GetModelOperList",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/OperateRecordController.cs:39\n调用前需服务端许可证有效。",
+        "security": [
+          {
+            "loginToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "loginToken",
+            "in": "header",
+            "required": true,
+            "description": "登录凭证（ActionFilter 校验）",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/OperateRecord/AddInfo": {
+      "post": {
+        "tags": [
+          "OperateRecord"
+        ],
+        "summary": "增加操作记录",
+        "operationId": "OperateRecord_AddInfo",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/operateRecord"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/OperateRecordController.cs:47\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/PDMWorkflow/GetPDMWorkflow": {
+      "get": {
+        "tags": [
+          "PDMWorkflow"
+        ],
+        "summary": "获取流程数据",
+        "operationId": "PDMWorkflow_GetPDMWorkflow",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/PDMWorkflowController.cs:30\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/PDMWorkflow/GetPDMWorkflowStates": {
+      "get": {
+        "tags": [
+          "PDMWorkflow"
+        ],
+        "summary": "获取流程状态数据",
+        "operationId": "PDMWorkflow_GetPDMWorkflowStates",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "description": "",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/PDMWorkflowController.cs:38\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/PDMWorkflow/AddOrEdit": {
+      "post": {
+        "tags": [
+          "PDMWorkflow"
+        ],
+        "summary": "新增/更新发布流程状态信息",
+        "operationId": "PDMWorkflow_AddOrEdit",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestUpdatePDMWorkflow"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/PDMWorkflowController.cs:46\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/PDMWorkflow/GetList": {
+      "post": {
+        "tags": [
+          "PDMWorkflow"
+        ],
+        "summary": "获取流程列表",
+        "operationId": "PDMWorkflow_GetList",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestWorkflowList"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/PDMWorkflowController.cs:54\n调用前需服务端许可证有效。",
+        "security": [
+          {
+            "loginToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "loginToken",
+            "in": "header",
+            "required": true,
+            "description": "登录凭证（ActionFilter 校验）",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/PDMWorkflow/Delete": {
+      "get": {
+        "tags": [
+          "PDMWorkflow"
+        ],
+        "summary": "删除流程",
+        "operationId": "PDMWorkflow_Delete",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "description": "",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/PDMWorkflowController.cs:62\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/PDMWorkflow/AddPDMWork": {
+      "post": {
+        "tags": [
+          "PDMWorkflow"
+        ],
+        "summary": "新增/编辑触发流程",
+        "operationId": "PDMWorkflow_AddPDMWork",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddPdmInfoReq"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/PDMWorkflowController.cs:70\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/SettingInfo/AddOrEdit": {
+      "post": {
+        "tags": [
+          "SettingInfo"
+        ],
+        "summary": "添加或修改配置",
+        "operationId": "SettingInfo_AddOrEdit",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/settings"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/SettingInfoController.cs:25\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/SettingInfo/GetSettingsList": {
+      "get": {
+        "tags": [
+          "SettingInfo"
+        ],
+        "summary": "获取配置列表",
+        "operationId": "SettingInfo_GetSettingsList",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/SettingInfoController.cs:32\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/SettingInfo/Delete": {
+      "get": {
+        "tags": [
+          "SettingInfo"
+        ],
+        "summary": "删除配置",
+        "operationId": "SettingInfo_Delete",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "description": "",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/SettingInfoController.cs:40\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/SettingInfo/UpdateSettings": {
+      "post": {
+        "tags": [
+          "SettingInfo"
+        ],
+        "summary": "更新配置",
+        "operationId": "SettingInfo_UpdateSettings",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSettingsReq"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/SettingInfoController.cs:48\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/SettingInfo/GetSettingsData": {
+      "get": {
+        "tags": [
+          "SettingInfo"
+        ],
+        "summary": "获取配置信息",
+        "operationId": "SettingInfo_GetSettingsData",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "query",
+            "description": "",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/SettingInfoController.cs:56\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/TaskServer/RegisterServer": {
+      "post": {
+        "tags": [
+          "TaskServer"
+        ],
+        "summary": "注册服务",
+        "operationId": "TaskServer_RegisterServer",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegServerInfo"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/TaskServerController.cs:27\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/TaskServer/GetTask": {
+      "post": {
+        "tags": [
+          "TaskServer"
+        ],
+        "summary": "获取任务信息",
+        "operationId": "TaskServer_GetTask",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServerTaskServer"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/TaskServerController.cs:35\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/TaskServer/UpdateTask": {
+      "post": {
+        "tags": [
+          "TaskServer"
+        ],
+        "summary": "更新任务信息",
+        "operationId": "TaskServer_UpdateTask",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateTaskRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/TaskServerController.cs:42\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/TaskServer/GetTaskData": {
+      "get": {
+        "tags": [
+          "TaskServer"
+        ],
+        "summary": "获取任务详细信息",
+        "operationId": "TaskServer_GetTaskData",
+        "parameters": [
+          {
+            "name": "taskid",
+            "in": "query",
+            "description": "",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/TaskServerController.cs:50\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/TaskServer/AddTaskInfo": {
+      "post": {
+        "tags": [
+          "TaskServer"
+        ],
+        "summary": "插入任务",
+        "operationId": "TaskServer_AddTaskInfo",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestAddTask"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/TaskServerController.cs:58\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/TaskServer/UpdateTaskStatus": {
+      "post": {
+        "tags": [
+          "TaskServer"
+        ],
+        "summary": "更新任务状态",
+        "operationId": "TaskServer_UpdateTaskStatus",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BomOnlyReq"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/TaskServerController.cs:66\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/UserInfo/Login": {
+      "post": {
+        "tags": [
+          "UserInfo"
+        ],
+        "summary": "用户登录",
+        "operationId": "UserInfo_Login",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestUserData"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/UserInfoController.cs:31\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/UserInfo/PushUserInfos": {
+      "post": {
+        "tags": [
+          "UserInfo"
+        ],
+        "summary": "推送用户信息",
+        "operationId": "UserInfo_PushUserInfos",
+        "parameters": [
+          {
+            "name": "createUser",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RequestPDMUser"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/UserInfoController.cs:38\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/UserInfo/GetUserList": {
+      "post": {
+        "tags": [
+          "UserInfo"
+        ],
+        "summary": "获取用户列表",
+        "operationId": "UserInfo_GetUserList",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestUserData"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/UserInfoController.cs:45\n调用前需服务端许可证有效。",
+        "security": [
+          {
+            "loginToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "loginToken",
+            "in": "header",
+            "required": true,
+            "description": "登录凭证（ActionFilter 校验）",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/UserInfo/AddOrEdit": {
+      "post": {
+        "tags": [
+          "UserInfo"
+        ],
+        "summary": "新增/编辑用户",
+        "operationId": "UserInfo_AddOrEdit",
+        "parameters": [
+          {
+            "name": "account",
+            "in": "query",
+            "description": "",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddUserRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/UserInfoController.cs:54\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/UserInfo/Delete": {
+      "get": {
+        "tags": [
+          "UserInfo"
+        ],
+        "summary": "删除用户",
+        "operationId": "UserInfo_Delete",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "description": "",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "account",
+            "in": "query",
+            "description": "",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/UserInfoController.cs:63\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/UserInfo/UpdatePassword": {
+      "post": {
+        "tags": [
+          "UserInfo"
+        ],
+        "summary": "修改密码",
+        "operationId": "UserInfo_UpdatePassword",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestUpdatePass"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/UserInfoController.cs:71\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/UserInfo/GetUserListByGroup": {
+      "post": {
+        "tags": [
+          "UserInfo"
+        ],
+        "summary": "根据群组ID获取用户列表",
+        "operationId": "UserInfo_GetUserListByGroup",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/UserInfoController.cs:79\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    },
+    "/api/UserInfo/GetUserAuthByID": {
+      "post": {
+        "tags": [
+          "UserInfo"
+        ],
+        "summary": "获取用户权限",
+        "operationId": "UserInfo_GetUserAuthByID",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GetUserAuthReq"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "description": "源码：Controllers/UserInfoController.cs:87\n调用前需服务端许可证有效。",
+        "security": []
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AddGroupRequest": {
+        "type": "object",
+        "properties": {
+          "itemID": {
+            "type": "integer",
+            "description": "主键ID",
+            "format": "int32"
+          },
+          "name": {
+            "type": "string",
+            "description": "群组名称",
+            "nullable": true
+          },
+          "bomColumn": {
+            "type": "string",
+            "description": "BOM属性名称",
+            "nullable": true
+          },
+          "bomValues": {
+            "type": "string",
+            "description": "BOM属性值",
+            "nullable": true
+          },
+          "authorityList": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "操作权限集合",
+            "nullable": true
+          },
+          "menuPermissionList": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "菜单权限集合（无操作的菜单ID，如dashboard）",
+            "nullable": true
+          },
+          "isBomFilter": {
+            "type": "boolean",
+            "description": "是否开启BOM筛选 1：开启"
+          },
+          "bomFilter": {
+            "type": "string",
+            "description": "bom筛选条件(json字符串)",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "添加群组"
+      },
+      "AddPdmInfoReq": {
+        "type": "object",
+        "properties": {
+          "itemID": {
+            "type": "integer",
+            "description": "主键ID",
+            "format": "int32"
+          },
+          "workflowID": {
+            "type": "integer",
+            "description": "流程ID",
+            "format": "int32"
+          },
+          "workStatus": {
+            "type": "boolean",
+            "description": "true: 冻结 false：解冻"
+          },
+          "workstateID": {
+            "type": "integer",
+            "description": "状态ID",
+            "format": "int32"
+          },
+          "createUser": {
+            "type": "string",
+            "description": "加密用户ID",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "更新流程状态"
+      },
+      "AddUserRequest": {
+        "type": "object",
+        "properties": {
+          "itemID": {
+            "type": "integer",
+            "description": "主键ID",
+            "format": "int32"
+          },
+          "userAccount": {
+            "type": "string",
+            "description": "用户账号",
+            "nullable": true
+          },
+          "userName": {
+            "type": "string",
+            "description": "用户名称",
+            "nullable": true
+          },
+          "jobNumber": {
+            "type": "string",
+            "description": "工号",
+            "nullable": true
+          },
+          "password": {
+            "type": "string",
+            "description": "用户密码",
+            "nullable": true
+          },
+          "groupids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "用户群组",
+            "nullable": true
+          },
+          "remark": {
+            "type": "string",
+            "description": "说明",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "新增用户"
+      },
+      "BOMSettings": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "ID",
+            "format": "int32"
+          },
+          "config": {
+            "type": "string",
+            "description": "配置",
+            "nullable": true
+          },
+          "revision": {
+            "type": "string",
+            "description": "版本",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "BOM配置信息"
+      },
+      "BomData": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "BOM属性",
+            "nullable": true
+          },
+          "varName": {
+            "type": "string",
+            "description": "BOM别名",
+            "nullable": true
+          },
+          "value": {
+            "type": "string",
+            "description": "BOM值",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "Bom属性"
+      },
+      "BomOnlyInfo": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "id",
+            "format": "int32"
+          },
+          "config": {
+            "type": "string",
+            "description": "配置",
+            "nullable": true
+          },
+          "revision": {
+            "type": "string",
+            "description": "版本",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "BOM信息"
+      },
+      "BomOnlyReq": {
+        "type": "object",
+        "properties": {
+          "bomList": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BomOnlyInfo"
+            },
+            "description": "BOM请求参数 客户端重转使用",
+            "nullable": true
+          },
+          "modelIDs": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "modelID集合 后台重转使用",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "BOM信息"
+      },
+      "BomReqData": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "BOM属性",
+            "nullable": true
+          },
+          "value": {
+            "type": "string",
+            "description": "属性值",
+            "nullable": true
+          },
+          "version": {
+            "type": "string",
+            "description": "版本",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "BOM属性"
+      },
+      "DeleteModelReq": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "id集合",
+            "nullable": true
+          },
+          "status": {
+            "type": "integer",
+            "description": "0：仅删除选中图纸  1：递归删除所有图纸",
+            "format": "int32"
+          },
+          "createUser": {
+            "type": "string",
+            "description": "加密用户ID",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "批量删除BOM"
+      },
+      "DownloadPathReq": {
+        "type": "object",
+        "properties": {
+          "filePath": {
+            "type": "string",
+            "description": "文件相对路径",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "下载文件请求参数"
+      },
+      "DownloadRecordListReq": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "description": "页码",
+            "format": "int32"
+          },
+          "rows": {
+            "type": "integer",
+            "description": "条数",
+            "format": "int32"
+          },
+          "downloadNo": {
+            "type": "string",
+            "description": "下载编号",
+            "nullable": true
+          },
+          "userName": {
+            "type": "string",
+            "description": "下载用户",
+            "nullable": true
+          },
+          "fileName": {
+            "type": "string",
+            "description": "文件名",
+            "nullable": true
+          },
+          "status": {
+            "type": "integer",
+            "description": "状态",
+            "format": "int32"
+          },
+          "createUser": {
+            "type": "string",
+            "description": "加密用户ID",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "GetDrawingsReq": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "pdmid",
+            "format": "int32"
+          },
+          "config": {
+            "type": "string",
+            "description": "配置",
+            "nullable": true
+          },
+          "revision": {
+            "type": "string",
+            "description": "修订版本",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "获取图纸信息"
+      },
+      "GetModelInfoReq": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "ID",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "GetModelInfoRequest": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "ID",
+            "format": "int32"
+          },
+          "config": {
+            "type": "string",
+            "description": "配置",
+            "nullable": true
+          },
+          "revision": {
+            "type": "string",
+            "description": "版本",
+            "nullable": true
+          },
+          "status": {
+            "type": "integer",
+            "description": "状态",
+            "format": "int32"
+          },
+          "linkUrl": {
+            "type": "string",
+            "description": "预览文件地址",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "模型唯一编码"
+      },
+      "GetModelListReq": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "description": "页码",
+            "format": "int32"
+          },
+          "rows": {
+            "type": "integer",
+            "description": "条数",
+            "format": "int32"
+          },
+          "createUser": {
+            "type": "string",
+            "description": "pdmID",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "获取用图纸列表请求参数"
+      },
+      "GetSimpleModelReq": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "GetUserAuthReq": {
+        "type": "object",
+        "properties": {
+          "userID": {
+            "type": "string",
+            "description": "加密用户ID",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "ModelDowloadDTO": {
+        "type": "object",
+        "properties": {
+          "bomDatas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BomReqData"
+            },
+            "description": "BOM属性集合",
+            "nullable": true
+          },
+          "pdmID": {
+            "type": "string",
+            "description": "加密用户ID",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "API批量下载文件"
+      },
+      "ModelDowloadFileReq": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "模型ID集合",
+            "nullable": true
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "1：原档下载 2：预览文件下载 3：关联文件下载",
+            "nullable": true
+          },
+          "createUser": {
+            "type": "string",
+            "description": "加密用户ID",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "ModelDownloadTaskReq": {
+        "type": "object",
+        "properties": {
+          "taskCode": {
+            "type": "integer",
+            "description": "下载任务编码",
+            "format": "int64"
+          },
+          "tempFolder": {
+            "type": "string",
+            "description": "文件存储的临时目录",
+            "nullable": true
+          },
+          "taskID": {
+            "type": "integer",
+            "description": "任务ID",
+            "format": "int32"
+          },
+          "createUser": {
+            "type": "string",
+            "description": "加密用户ID",
+            "nullable": true
+          },
+          "fileNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "文件名",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "ModelLockRequest": {
+        "type": "object",
+        "properties": {
+          "drawingIDs": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "图纸ID",
+            "nullable": true
+          },
+          "status": {
+            "type": "integer",
+            "description": "状态 1：冻结 0：解冻",
+            "format": "int32"
+          },
+          "createUser": {
+            "type": "string",
+            "description": "用户ID",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "批量锁定/解锁模型请求参数"
+      },
+      "ModelOpl": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pid": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "zcount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false,
+        "description": "派发信息"
+      },
+      "ModelPleaseReq": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "description": "页码",
+            "format": "int32"
+          },
+          "rows": {
+            "type": "integer",
+            "description": "条数",
+            "format": "int32"
+          },
+          "modelID": {
+            "type": "integer",
+            "description": "图纸ID",
+            "format": "int32"
+          },
+          "workNo": {
+            "type": "string",
+            "description": "下发编号",
+            "nullable": true
+          },
+          "userName": {
+            "type": "string",
+            "description": "用户名",
+            "nullable": true
+          },
+          "groupName": {
+            "type": "string",
+            "description": "群组名称",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "获取下发单号"
+      },
+      "PDMWorkflow": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "ID",
+            "format": "int32"
+          },
+          "name": {
+            "type": "string",
+            "description": "名字",
+            "nullable": true
+          },
+          "description": {
+            "type": "string",
+            "description": "描述",
+            "nullable": true
+          },
+          "initialState": {
+            "$ref": "#/components/schemas/PDMWorkflowState"
+          },
+          "states": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PDMWorkflowState"
+            },
+            "description": "状态集合",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "PDMWorkflowState": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "ID",
+            "format": "int32"
+          },
+          "name": {
+            "type": "string",
+            "description": "名字",
+            "nullable": true
+          },
+          "workflowId": {
+            "type": "integer",
+            "description": "流程ID",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false,
+        "description": "PDM属性"
+      },
+      "RegServerInfo": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "服务名",
+            "nullable": true
+          },
+          "serverIp": {
+            "type": "string",
+            "description": "IP地址",
+            "nullable": true
+          },
+          "type": {
+            "type": "integer",
+            "description": "服务类型",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false,
+        "description": "服务注册参数"
+      },
+      "RelevanceFileData": {
+        "type": "object",
+        "properties": {
+          "fileType": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "文件类型",
+            "nullable": true
+          },
+          "sourceBOM": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "原BOM属性",
+            "nullable": true
+          },
+          "targetBOM": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "关联BOM属性",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "设置关联文件"
+      },
+      "RequestAdd": {
+        "type": "object",
+        "properties": {
+          "itemID": {
+            "type": "integer",
+            "description": "Desc:\r\nDefault:\r\nNullable:False",
+            "format": "int32"
+          },
+          "modelID": {
+            "type": "integer",
+            "description": "Desc:模型ID\r\nDefault:\r\nNullable:False",
+            "format": "int32"
+          },
+          "modelName": {
+            "type": "string",
+            "description": "Desc:模型名称\r\nDefault:\r\nNullable:False",
+            "nullable": true
+          },
+          "content": {
+            "type": "string",
+            "description": "Desc:变更原因\r\nDefault:\r\nNullable:False",
+            "nullable": true
+          },
+          "remark": {
+            "type": "string",
+            "description": "Desc:其它原因\r\nDefault:\r\nNullable:False",
+            "nullable": true
+          },
+          "createDate": {
+            "type": "string",
+            "description": "Desc:\r\nDefault:\r\nNullable:False",
+            "format": "date-time"
+          },
+          "createUser": {
+            "type": "integer",
+            "description": "Desc:\r\nDefault:\r\nNullable:False",
+            "format": "int32"
+          },
+          "createUserName": {
+            "type": "string",
+            "description": "Desc:\r\nDefault:\r\nNullable:False",
+            "nullable": true
+          },
+          "userID": {
+            "type": "string",
+            "description": "用户ID",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "添加数据"
+      },
+      "RequestAddTask": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "模型ID",
+            "format": "int32"
+          },
+          "createUser": {
+            "type": "string",
+            "description": "加密用户ID",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "插入任务信息"
+      },
+      "RequestBatchModelChange": {
+        "type": "object",
+        "properties": {
+          "modelIDs": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "模型ID",
+            "nullable": true
+          },
+          "content": {
+            "type": "string",
+            "description": "变更原因",
+            "nullable": true
+          },
+          "remark": {
+            "type": "string",
+            "description": "变更备注",
+            "nullable": true
+          },
+          "createUser": {
+            "type": "string",
+            "description": "操作人ID",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "批量变更"
+      },
+      "RequestChangeList": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "description": "页码",
+            "format": "int32"
+          },
+          "rows": {
+            "type": "integer",
+            "description": "条数",
+            "format": "int32"
+          },
+          "modelname": {
+            "type": "string",
+            "description": "图纸名称",
+            "nullable": true
+          },
+          "content": {
+            "type": "string",
+            "description": "变更原因",
+            "nullable": true
+          },
+          "beginDate": {
+            "type": "string",
+            "description": "变更开始时间",
+            "nullable": true
+          },
+          "endDate": {
+            "type": "string",
+            "description": "变更结束时间",
+            "nullable": true
+          },
+          "createUserName": {
+            "type": "string",
+            "description": "操作人名称",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "图纸变更记录"
+      },
+      "RequestDeleteDistrbutepls": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "主键ID集合",
+            "nullable": true
+          },
+          "createUser": {
+            "type": "string",
+            "description": "加密用户ID",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "删除派发图纸"
+      },
+      "RequestDetails": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "description": "页码",
+            "format": "int32"
+          },
+          "rows": {
+            "type": "integer",
+            "description": "条数",
+            "format": "int32"
+          },
+          "createUser": {
+            "type": "string",
+            "description": "加密用户ID",
+            "nullable": true
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "ID集合",
+            "nullable": true
+          },
+          "orderBy": {
+            "type": "string",
+            "description": "排序字段",
+            "nullable": true
+          },
+          "name": {
+            "type": "string",
+            "description": "文件名称",
+            "nullable": true
+          },
+          "screens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScreenWhere"
+            },
+            "description": "筛选条件",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "图纸详情记录"
+      },
+      "RequestDetailstalo": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "ID集合",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "详情页请求"
+      },
+      "RequestDrawingAllList": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "description": "页码",
+            "format": "int32"
+          },
+          "rows": {
+            "type": "integer",
+            "description": "条数",
+            "format": "int32"
+          },
+          "name": {
+            "type": "string",
+            "description": "图纸名称",
+            "nullable": true
+          },
+          "createUser": {
+            "type": "string",
+            "description": "加密用户ID",
+            "nullable": true
+          },
+          "screens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScreenWhere"
+            },
+            "description": "筛选条件",
+            "nullable": true
+          },
+          "orderBy": {
+            "type": "string",
+            "description": "排序字段",
+            "nullable": true
+          },
+          "isNewVersion": {
+            "type": "boolean",
+            "description": "是否查询最新版"
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "图纸ID集合（导出用）",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "获取所有图纸记录"
+      },
+      "RequestDrawingIssue": {
+        "type": "object",
+        "properties": {
+          "modelIDs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SimpleInfo"
+            },
+            "description": "模型ID集合",
+            "nullable": true
+          },
+          "userIDs": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "用户ID集合",
+            "nullable": true
+          },
+          "expirationbeginDate": {
+            "type": "string",
+            "description": "有效期开始时间",
+            "nullable": true
+          },
+          "expirationendDate": {
+            "type": "string",
+            "description": "有效期结束时间",
+            "nullable": true
+          },
+          "groupIDs": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "群组ID集合",
+            "nullable": true
+          },
+          "workOrderNo": {
+            "type": "string",
+            "description": "派工单号",
+            "nullable": true
+          },
+          "createUser": {
+            "type": "string",
+            "description": "加密用户ID",
+            "nullable": true
+          },
+          "workCount": {
+            "type": "integer",
+            "description": "下发数量",
+            "format": "int32"
+          },
+          "status": {
+            "type": "integer",
+            "description": "0：不关联子集 1：关联子集",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false,
+        "description": "图纸下发请求"
+      },
+      "RequestDrawingList": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "description": "页码",
+            "format": "int32"
+          },
+          "rows": {
+            "type": "integer",
+            "description": "条数",
+            "format": "int32"
+          },
+          "createUser": {
+            "type": "string",
+            "description": "加密用户ID",
+            "nullable": true
+          },
+          "name": {
+            "type": "string",
+            "description": "文件名称",
+            "nullable": true
+          },
+          "modelType": {
+            "type": "integer",
+            "description": "模型类型",
+            "format": "int32"
+          },
+          "workOrderNo": {
+            "type": "string",
+            "description": "派工单号",
+            "nullable": true
+          },
+          "workState": {
+            "type": "integer",
+            "description": "派工状态",
+            "format": "int32"
+          },
+          "state": {
+            "type": "integer",
+            "description": "状态 1：正常 2：冻结",
+            "format": "int32"
+          },
+          "screens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScreenWhere"
+            },
+            "description": "筛选条件",
+            "nullable": true
+          },
+          "orderBy": {
+            "type": "string",
+            "description": "排序",
+            "nullable": true
+          },
+          "userName": {
+            "type": "string",
+            "description": "用户名",
+            "nullable": true
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "导出IDs",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "图纸下发记录"
+      },
+      "RequestGetPreview": {
+        "type": "object",
+        "properties": {
+          "bomDatas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BomData"
+            },
+            "description": "BOM属性集合",
+            "nullable": true
+          },
+          "userID": {
+            "type": "integer",
+            "description": "用户ID",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false,
+        "description": "API下发图纸请求"
+      },
+      "RequestGroupList": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "description": "页码",
+            "format": "int32"
+          },
+          "rows": {
+            "type": "integer",
+            "description": "条数",
+            "format": "int32"
+          },
+          "name": {
+            "type": "string",
+            "description": "群组名称",
+            "nullable": true
+          },
+          "createUser": {
+            "type": "string",
+            "description": "登录用户",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "获取群组列表"
+      },
+      "RequestIsLock": {
+        "type": "object",
+        "properties": {
+          "drawingID": {
+            "type": "integer",
+            "description": "图纸ID",
+            "format": "int32"
+          },
+          "status": {
+            "type": "integer",
+            "description": "状态 0 锁定 1：正常",
+            "format": "int32"
+          },
+          "createUser": {
+            "type": "string",
+            "description": "用户ID",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "锁定/解锁图纸"
+      },
+      "RequestLicense": {
+        "type": "object",
+        "properties": {
+          "machineCode": {
+            "type": "string",
+            "description": "机器码",
+            "nullable": true
+          },
+          "activeCode": {
+            "type": "string",
+            "description": "激活码",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "获取license信息"
+      },
+      "RequestList": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "description": "页码",
+            "format": "int32"
+          },
+          "rows": {
+            "type": "integer",
+            "description": "条数",
+            "format": "int32"
+          },
+          "name": {
+            "type": "string",
+            "description": "图纸名称",
+            "nullable": true
+          },
+          "userName": {
+            "type": "string",
+            "description": "操作人",
+            "nullable": true
+          },
+          "content": {
+            "type": "string",
+            "description": "错误原因",
+            "nullable": true
+          },
+          "beginDate": {
+            "type": "string",
+            "description": "创建开始时间",
+            "nullable": true
+          },
+          "endDate": {
+            "type": "string",
+            "description": "创建结束时间",
+            "nullable": true
+          },
+          "createUser": {
+            "type": "string",
+            "description": "当前登录用户",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "查询图纸错误记录"
+      },
+      "RequestModelAllList": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "description": "页码",
+            "format": "int32"
+          },
+          "rows": {
+            "type": "integer",
+            "description": "条数",
+            "format": "int32"
+          },
+          "createUser": {
+            "type": "string",
+            "description": "加密用户ID",
+            "nullable": true
+          },
+          "name": {
+            "type": "string",
+            "description": "文件名称",
+            "nullable": true
+          },
+          "screens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScreenWhere"
+            },
+            "description": "筛选条件",
+            "nullable": true
+          },
+          "orderBy": {
+            "type": "string",
+            "description": "排序",
+            "nullable": true
+          },
+          "isNewVersion": {
+            "type": "boolean",
+            "description": "是否新版本"
+          }
+        },
+        "additionalProperties": false,
+        "description": "图纸下发记录"
+      },
+      "RequestModelChange": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "变更ID",
+            "format": "int32"
+          },
+          "odlModelID": {
+            "type": "integer",
+            "description": "旧图纸ID",
+            "format": "int32"
+          },
+          "version": {
+            "type": "string",
+            "description": "新版本",
+            "nullable": true
+          },
+          "config": {
+            "type": "string",
+            "description": "新配置",
+            "nullable": true
+          },
+          "modelName": {
+            "type": "string",
+            "description": "模型名称",
+            "nullable": true
+          },
+          "content": {
+            "type": "string",
+            "description": "变更原因",
+            "nullable": true
+          },
+          "remark": {
+            "type": "string",
+            "description": "变更备注",
+            "nullable": true
+          },
+          "createUser": {
+            "type": "string",
+            "description": "操作人ID",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "图纸变更"
+      },
+      "RequestModelDistrbutepTree": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "装配ID",
+            "format": "int32"
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelOpl"
+            },
+            "nullable": true
+          },
+          "status": {
+            "type": "integer",
+            "description": "0：不关联子集 1：关联子集",
+            "format": "int32"
+          },
+          "createUser": {
+            "type": "string",
+            "description": "加密用户ID",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "图纸下发"
+      },
+      "RequestModelDistrbutepls": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "主键ID集合",
+            "nullable": true
+          },
+          "createUser": {
+            "type": "string",
+            "description": "加密用户ID",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "图纸下发"
+      },
+      "RequestModelDistribute": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "模型ID集合",
+            "nullable": true
+          },
+          "name": {
+            "type": "string",
+            "description": "文件名",
+            "nullable": true
+          },
+          "mid": {
+            "type": "integer",
+            "description": "下发ID",
+            "format": "int32"
+          },
+          "workNo": {
+            "type": "string",
+            "description": "图纸下发编号",
+            "nullable": true
+          },
+          "taskID": {
+            "type": "integer",
+            "description": "任务ID",
+            "format": "int32"
+          },
+          "createUser": {
+            "type": "string",
+            "description": "加密用户ID",
+            "nullable": true
+          },
+          "fileNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "需要下载的文件集合",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "图纸下发"
+      },
+      "RequestModelRecovery": {
+        "type": "object",
+        "properties": {
+          "bomDatas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BomData"
+            },
+            "description": "BOM信息",
+            "nullable": true
+          },
+          "workOrderNo": {
+            "type": "string",
+            "description": "派工单号",
+            "nullable": true
+          },
+          "isSubset": {
+            "type": "boolean",
+            "description": "是否关联子装"
+          },
+          "userIDs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BomData"
+            },
+            "description": "用户集合",
+            "nullable": true
+          },
+          "pdmID": {
+            "type": "integer",
+            "description": "PDMID",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false,
+        "description": "图纸回收"
+      },
+      "RequestPDMUser": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "PDM用户ID",
+            "format": "int32"
+          },
+          "name": {
+            "type": "string",
+            "description": "PDM用户名称",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "推送用户"
+      },
+      "RequestPushDrawing": {
+        "type": "object",
+        "properties": {
+          "itemID": {
+            "type": "integer",
+            "description": "主键ID",
+            "format": "int32"
+          },
+          "id": {
+            "type": "integer",
+            "description": "PDMID",
+            "format": "int32"
+          },
+          "name": {
+            "type": "string",
+            "description": "图纸名称",
+            "nullable": true
+          },
+          "type": {
+            "type": "integer",
+            "description": "类型 1：零件 2：装配体  3：其它",
+            "format": "int32"
+          },
+          "config": {
+            "type": "string",
+            "description": "文件配置",
+            "nullable": true
+          },
+          "version": {
+            "type": "string",
+            "description": "文件版本",
+            "nullable": true
+          },
+          "revision": {
+            "type": "string",
+            "description": "修订版本",
+            "nullable": true
+          },
+          "folderID": {
+            "type": "integer",
+            "description": "文件夹ID",
+            "format": "int32"
+          },
+          "level": {
+            "type": "integer",
+            "description": "层级",
+            "format": "int32"
+          },
+          "treeLevel": {
+            "type": "string",
+            "description": "层级ID",
+            "nullable": true
+          },
+          "count": {
+            "type": "integer",
+            "description": "数量",
+            "format": "int32"
+          },
+          "totalCount": {
+            "type": "integer",
+            "description": "总数量",
+            "format": "int32"
+          },
+          "parentId": {
+            "type": "integer",
+            "description": "父级ID",
+            "format": "int32"
+          },
+          "parentName": {
+            "type": "string",
+            "description": "父级图纸名称",
+            "nullable": true
+          },
+          "children": {
+            "type": "string",
+            "description": "子集ID集合",
+            "nullable": true
+          },
+          "childCount": {
+            "type": "string",
+            "description": "子集数量集合",
+            "nullable": true
+          },
+          "childVersion": {
+            "type": "string",
+            "description": "子集版本集合",
+            "nullable": true
+          },
+          "childConfig": {
+            "type": "string",
+            "description": "子集配置集合",
+            "nullable": true
+          },
+          "linkFiles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BOMSettings"
+            },
+            "description": "关联模型集合",
+            "nullable": true
+          },
+          "path": {
+            "type": "string",
+            "description": "文件相对目录",
+            "nullable": true
+          },
+          "previewFile": {
+            "type": "string",
+            "description": "预览文件",
+            "nullable": true
+          },
+          "attachFiles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "输出文件信息",
+            "nullable": true
+          },
+          "isVirtualComp": {
+            "type": "boolean",
+            "description": "是否虚拟部件"
+          },
+          "isMultiConfig": {
+            "type": "integer",
+            "description": "是否多配置 0：否 1：是",
+            "format": "int32"
+          },
+          "bomDatas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BomData"
+            },
+            "description": "bom属性集合",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "图纸推送请求"
+      },
+      "RequestPushDrawings": {
+        "type": "object",
+        "properties": {
+          "bomDatas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BomData"
+            },
+            "description": "BOM属性集合",
+            "nullable": true
+          },
+          "workOrderNo": {
+            "type": "string",
+            "description": "派工单号",
+            "nullable": true
+          },
+          "workCount": {
+            "type": "integer",
+            "description": "图纸数量",
+            "format": "int32"
+          },
+          "expirationDay": {
+            "type": "integer",
+            "description": "有效期 单位（天）",
+            "format": "int32"
+          },
+          "isSubset": {
+            "type": "boolean",
+            "description": "是否关联子装"
+          },
+          "groupNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "派发群组，多个群组逗号隔开",
+            "nullable": true
+          },
+          "userIDs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BomData"
+            },
+            "description": "用户集合",
+            "nullable": true
+          },
+          "pdmID": {
+            "type": "integer",
+            "description": "PDMID",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false,
+        "description": "API下发图纸请求"
+      },
+      "RequestRecord": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "description": "页码",
+            "format": "int32"
+          },
+          "rows": {
+            "type": "integer",
+            "description": "条数",
+            "format": "int32"
+          },
+          "typeName": {
+            "type": "string",
+            "description": "模块名称",
+            "nullable": true
+          },
+          "userID": {
+            "type": "integer",
+            "description": "用户ID",
+            "format": "int32"
+          },
+          "userName": {
+            "type": "string",
+            "description": "用户名",
+            "nullable": true
+          },
+          "startDate": {
+            "type": "string",
+            "description": "开始时间",
+            "nullable": true
+          },
+          "endDate": {
+            "type": "string",
+            "description": "结束时间",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "操作记录"
+      },
+      "RequestRelevance": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "id",
+            "nullable": true
+          },
+          "treeLevel": {
+            "type": "string",
+            "description": "层级",
+            "nullable": true
+          },
+          "zcount": {
+            "type": "integer",
+            "description": "总数量",
+            "format": "int32"
+          },
+          "createUser": {
+            "type": "string",
+            "description": "加密用户ID",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "获取关联文件信息"
+      },
+      "RequestSecondaryDrawingIssue": {
+        "type": "object",
+        "properties": {
+          "provideIDs": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "已下发记录ID集合",
+            "nullable": true
+          },
+          "userIDs": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "用户ID集合",
+            "nullable": true
+          },
+          "expirationbeginDate": {
+            "type": "string",
+            "description": "有效期开始时间",
+            "nullable": true
+          },
+          "expirationendDate": {
+            "type": "string",
+            "description": "有效期结束时间",
+            "nullable": true
+          },
+          "groupIDs": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "群组ID集合",
+            "nullable": true
+          },
+          "workOrderNo": {
+            "type": "string",
+            "description": "派工单号",
+            "nullable": true
+          },
+          "createUser": {
+            "type": "string",
+            "description": "加密用户ID",
+            "nullable": true
+          },
+          "workCount": {
+            "type": "integer",
+            "description": "下发数量",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false,
+        "description": "已下发图纸二次下发请求"
+      },
+      "RequestUpdateExpiration": {
+        "type": "object",
+        "properties": {
+          "iDs": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "ID集合",
+            "nullable": true
+          },
+          "expirationbeginDate": {
+            "type": "string",
+            "description": "有效期开始时间",
+            "nullable": true
+          },
+          "expirationendDate": {
+            "type": "string",
+            "description": "有效期结束时间",
+            "nullable": true
+          },
+          "createUser": {
+            "type": "string",
+            "description": "用户ID",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "批量更新有效期"
+      },
+      "RequestUpdatePDMWorkflow": {
+        "type": "object",
+        "properties": {
+          "itemID": {
+            "type": "integer",
+            "description": "主键ID",
+            "format": "int32"
+          },
+          "workflowID": {
+            "type": "integer",
+            "description": "流程ID",
+            "format": "int32"
+          },
+          "factor": {
+            "type": "integer",
+            "description": "条件",
+            "format": "int32"
+          },
+          "workType": {
+            "type": "integer",
+            "description": "0：推送条件 1：触发条件",
+            "format": "int32"
+          },
+          "workStatus": {
+            "type": "boolean",
+            "description": "true: 冻结 false：解冻"
+          },
+          "workstateID": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "状态ID",
+            "nullable": true
+          },
+          "createUser": {
+            "type": "string",
+            "description": "加密用户ID",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "更新流程状态"
+      },
+      "RequestUpdatePass": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "加密用户ID",
+            "nullable": true
+          },
+          "password": {
+            "type": "string",
+            "description": "密码",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "更新密码"
+      },
+      "RequestUserData": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "description": "页码",
+            "format": "int32"
+          },
+          "rows": {
+            "type": "integer",
+            "description": "条数",
+            "format": "int32"
+          },
+          "userID": {
+            "type": "integer",
+            "description": "用户ID",
+            "format": "int32"
+          },
+          "userName": {
+            "type": "string",
+            "description": "用户名",
+            "nullable": true
+          },
+          "userAccount": {
+            "type": "string",
+            "description": "账号",
+            "nullable": true
+          },
+          "password": {
+            "type": "string",
+            "description": "密码",
+            "nullable": true
+          },
+          "createUser": {
+            "type": "string",
+            "description": "登录用户ID",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "用户信息"
+      },
+      "RequestWorkflowList": {
+        "type": "object",
+        "properties": {
+          "workType": {
+            "type": "integer",
+            "description": "类型",
+            "format": "int32"
+          },
+          "name": {
+            "type": "string",
+            "description": "流程名称",
+            "nullable": true
+          },
+          "states": {
+            "type": "string",
+            "description": "流程状态",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "流程列表"
+      },
+      "Result": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/ResultStatus"
+          },
+          "data": {
+            "description": "具体业务参数",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "通用返回结构"
+      },
+      "ResultStatus": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "description": "接口返回Code码",
+            "format": "int32"
+          },
+          "msg": {
+            "type": "string",
+            "description": "接口返回消息提示",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "默认返回结果"
+      },
+      "ScreenWhere": {
+        "type": "object",
+        "properties": {
+          "term": {
+            "type": "string",
+            "description": "与/或",
+            "nullable": true
+          },
+          "name": {
+            "type": "string",
+            "description": "BOM属性",
+            "nullable": true
+          },
+          "belong": {
+            "type": "string",
+            "description": "搜索条件",
+            "nullable": true
+          },
+          "value": {
+            "type": "string",
+            "description": "BOM值",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "筛选条件"
+      },
+      "ServerTaskServer": {
+        "type": "object",
+        "properties": {
+          "serverID": {
+            "type": "integer",
+            "description": "服务ID",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false,
+        "description": "获取任务信息"
+      },
+      "SimpleInfo": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "图纸ID",
+            "nullable": true
+          },
+          "count": {
+            "type": "integer",
+            "description": "数量",
+            "format": "int32"
+          },
+          "isVrtually": {
+            "type": "boolean",
+            "description": "是否虚拟部件",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "简单信息"
+      },
+      "UpdateModelStatusRequest": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "模型ID",
+            "format": "int32"
+          },
+          "config": {
+            "type": "string",
+            "description": "模型配置",
+            "nullable": true
+          },
+          "revision": {
+            "type": "string",
+            "description": "模型版本",
+            "nullable": true
+          },
+          "status": {
+            "type": "boolean",
+            "description": "模型状态（true：冻结 false：解冻）"
+          }
+        },
+        "additionalProperties": false,
+        "description": "修改模型状态"
+      },
+      "UpdateSettingsReq": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "key",
+            "nullable": true
+          },
+          "values": {
+            "type": "string",
+            "description": "value",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "更新配置"
+      },
+      "UpdateTaskRequest": {
+        "type": "object",
+        "properties": {
+          "taskid": {
+            "type": "integer",
+            "description": "任务ID",
+            "format": "int32"
+          },
+          "outputFile": {
+            "type": "string",
+            "description": "输出文件路径",
+            "nullable": true
+          },
+          "thumbnail": {
+            "type": "string",
+            "description": "缩略图",
+            "nullable": true
+          },
+          "status": {
+            "type": "integer",
+            "description": "任务状态",
+            "format": "int32"
+          },
+          "errorType": {
+            "type": "integer",
+            "description": "错误类型",
+            "format": "int32"
+          },
+          "errorMessage": {
+            "type": "string",
+            "description": "错误类型",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "更新任务信息"
+      },
+      "operateRecord": {
+        "type": "object",
+        "properties": {
+          "itemID": {
+            "type": "integer",
+            "description": "Desc:\r\nDefault:\r\nNullable:False",
+            "format": "int32"
+          },
+          "typeName": {
+            "type": "string",
+            "description": "Desc:模块名称\r\nDefault:\r\nNullable:False",
+            "nullable": true
+          },
+          "batchID": {
+            "type": "integer",
+            "description": "Desc:模型ID\r\nDefault:\r\nNullable:False",
+            "format": "int32"
+          },
+          "userID": {
+            "type": "integer",
+            "description": "Desc:用户ID\r\nDefault:\r\nNullable:False",
+            "format": "int32"
+          },
+          "userName": {
+            "type": "string",
+            "description": "Desc:用户名\r\nDefault:\r\nNullable:False",
+            "nullable": true
+          },
+          "content": {
+            "type": "string",
+            "description": "Desc:详细记录\r\nDefault:\r\nNullable:False",
+            "nullable": true
+          },
+          "createDate": {
+            "type": "string",
+            "description": "Desc:记录时间\r\nDefault:\r\nNullable:False",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false,
+        "description": "用户操作记录"
+      },
+      "settings": {
+        "type": "object",
+        "properties": {
+          "itemID": {
+            "type": "integer",
+            "description": "Desc:\r\nDefault:\r\nNullable:False",
+            "format": "int32"
+          },
+          "itemKey": {
+            "type": "string",
+            "description": "Desc:\r\nDefault:\r\nNullable:False",
+            "nullable": true
+          },
+          "itemVal": {
+            "type": "string",
+            "description": "Desc:\r\nDefault:\r\nNullable:False",
+            "nullable": true
+          },
+          "itemRemark": {
+            "type": "string",
+            "description": "Desc:\r\nDefault:\r\nNullable:True",
+            "nullable": true
+          },
+          "createDate": {
+            "type": "string",
+            "description": "Desc:\r\nDefault:\r\nNullable:False",
+            "format": "date-time"
+          },
+          "updateDate": {
+            "type": "string",
+            "description": "Desc:\r\nDefault:\r\nNullable:False",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false,
+        "description": "系统配置表"
+      }
+    },
+    "securitySchemes": {
+      "loginToken": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "loginToken",
+        "description": "登录后获得的 loginToken；仅 ActionFilter 指定的接口要求。"
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "Common",
+      "description": "公共服务"
+    },
+    {
+      "name": "FileUpload",
+      "description": "UploadFileController"
+    },
+    {
+      "name": "GroupInfo",
+      "description": "群组模块"
+    },
+    {
+      "name": "ModelChangeInfo",
+      "description": "图纸变更模块"
+    },
+    {
+      "name": "ModelfaiInfo",
+      "description": "图纸错误模块"
+    },
+    {
+      "name": "ModelInfo",
+      "description": "图纸推送模块"
+    },
+    {
+      "name": "ModelOther",
+      "description": "图纸下发模块"
+    },
+    {
+      "name": "ModelProvide",
+      "description": "图纸下发模块"
+    },
+    {
+      "name": "OperateRecord",
+      "description": "操作记录"
+    },
+    {
+      "name": "PDMWorkflow",
+      "description": "PDM模块"
+    },
+    {
+      "name": "UserInfo",
+      "description": "用户模块"
+    }
+  ],
+  "servers": [
+    {
+      "url": "http://localhost:8001",
+      "description": "本机服务地址，远程使用时替换主机"
+    },
+    {
+      "url": "http://localhost:8002",
+      "description": "本机服务地址，远程使用时替换主机"
+    }
+  ]
+}

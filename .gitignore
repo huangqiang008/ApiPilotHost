@@ -1,0 +1,8 @@
+bin/
+obj/
+test-output/
+publish/
+.vs/
+*.user
+*.suo
+tools/ApiPilot.Export/artifacts/
