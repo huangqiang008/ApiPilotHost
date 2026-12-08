@@ -6,3 +6,4 @@ publish/
 *.user
 *.suo
 tools/ApiPilot.Export/artifacts/
+.openidea/
