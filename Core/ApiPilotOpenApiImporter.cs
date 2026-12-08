@@ -107,6 +107,17 @@ public static class ApiPilotOpenApiImporter
             {
                 api.Notes = previous.Notes;
                 api.Tags = previous.Tags ?? new List<string>();
+                if (string.IsNullOrWhiteSpace(api.Description) && previous.Description.StartsWith("[AI 推断] ", StringComparison.Ordinal))
+                    api.Description = previous.Description;
+                api.RequestSchema = PreserveAiDescriptions(api.RequestSchema, previous.RequestSchema);
+                api.Responses = PreserveAiDescriptions(api.Responses, previous.Responses) ?? api.Responses;
+                foreach (var parameter in api.Parameters)
+                {
+                    var old = previous.Parameters.FirstOrDefault(p => p.Name == parameter.Name && p.In == parameter.In);
+                    if (old is null) continue;
+                    if (string.IsNullOrWhiteSpace(parameter.Description) && old.Description.StartsWith("[AI 推断] ", StringComparison.Ordinal)) parameter.Description = old.Description;
+                    parameter.Schema = PreserveAiDescriptions(parameter.Schema, old.Schema);
+                }
                 updated++;
             }
             else
@@ -124,10 +135,43 @@ public static class ApiPilotOpenApiImporter
         var mergedSchemas = workspace.Schemas.ValueKind == JsonValueKind.Object
             ? JsonNode.Parse(workspace.Schemas.GetRawText())!.AsObject() : new JsonObject();
         if (schemas.ValueKind == JsonValueKind.Object)
-            foreach (var schema in schemas.EnumerateObject()) mergedSchemas[schema.Name] = JsonNode.Parse(schema.Value.GetRawText());
+            foreach (var schema in schemas.EnumerateObject())
+            {
+                var next = JsonNode.Parse(schema.Value.GetRawText());
+                MergeAiDescriptions(next, mergedSchemas[schema.Name]);
+                mergedSchemas[schema.Name] = next;
+            }
         workspace.Schemas = JsonSerializer.SerializeToElement(mergedSchemas);
         workspace.ApiCatalogInitialized = true;
         return (added, updated);
+    }
+
+    private static JsonElement? PreserveAiDescriptions(JsonElement? next, JsonElement? previous)
+    {
+        if (next is null || previous is null) return next;
+        var currentNode = JsonNode.Parse(next.Value.GetRawText());
+        MergeAiDescriptions(currentNode, JsonNode.Parse(previous.Value.GetRawText()));
+        return JsonSerializer.SerializeToElement(currentNode);
+    }
+
+    private static void MergeAiDescriptions(JsonNode? next, JsonNode? previous)
+    {
+        if (next is JsonObject current && previous is JsonObject old)
+        {
+            foreach (var key in new[] { "type", "format", "$ref", "name", "in" })
+                if ((current[key]?.ToJsonString() ?? "") != (old[key]?.ToJsonString() ?? "")) return;
+            if ((string.IsNullOrWhiteSpace(current["description"]?.ToString()) || current["x-apipilot-description-origin"]?.ToString() == "code-assignment") &&
+                old["description"]?.ToString().StartsWith("[AI 推断] ", StringComparison.Ordinal) == true)
+            {
+                current["description"] = old["description"]!.ToString();
+                current.Remove("x-apipilot-description-origin");
+                current.Remove("x-apipilot-description-source");
+            }
+            foreach (var property in current.ToArray())
+                if (property.Key != "description") MergeAiDescriptions(property.Value, old[property.Key]);
+        }
+        else if (next is JsonArray currentArray && previous is JsonArray oldArray && currentArray.Count == oldArray.Count)
+            for (var i = 0; i < currentArray.Count; i++) MergeAiDescriptions(currentArray[i], oldArray[i]);
     }
 
     private static List<JsonElement> GetParameters(JsonElement value)

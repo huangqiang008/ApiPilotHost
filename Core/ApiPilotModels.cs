@@ -20,6 +20,10 @@ public sealed class ApiPilotWorkspace
     public List<ApiPilotPlan> Plans { get; set; } = new List<ApiPilotPlan>();
     /// <summary>最近的执行记录。</summary>
     public List<ApiPilotRun> Runs { get; set; } = new List<ApiPilotRun>();
+    public List<ApiPilotSuite> Suites { get; set; } = new();
+    public List<ApiPilotSuiteRun> SuiteRuns { get; set; } = new();
+    public ApiPilotScanChanges? LastScan { get; set; }
+    public List<ApiPilotExecution> Executions { get; set; } = new();
     /// <summary>OpenAPI components.schemas 的快照，供 AI 理解请求和响应模型。</summary>
     public JsonElement Schemas { get; set; } = JsonSerializer.SerializeToElement(new { });
     /// <summary>接口目录已初始化或已由用户主动清空，启动时无需导入默认文档。</summary>
@@ -37,7 +41,7 @@ public sealed class ApiPilotProject
     public string Id { get; set; } = "local";
     /// <summary>项目名称。</summary>
     public string Name { get; set; } = "本地项目";
-    /// <summary>源码工作区目录。</summary>
+    /// <summary>源码工作区目录或 .csproj 文件。</summary>
     public string? SourcePath { get; set; }
     /// <summary>项目工作区数据。</summary>
     public ApiPilotWorkspace Workspace { get; set; } = new();
@@ -54,18 +58,24 @@ public sealed class ApiPilotProjectSummary
     public string Id { get; set; } = "";
     /// <summary>项目名称。</summary>
     public string Name { get; set; } = "";
+    /// <summary>绑定的源码目录或项目文件。</summary>
+    public string? SourcePath { get; set; }
     /// <summary>接口数量。</summary>
     public int ApiCount { get; set; }
     /// <summary>计划数量。</summary>
     public int PlanCount { get; set; }
+    /// <summary>环境数量。</summary>
+    public int EnvironmentCount { get; set; }
+    /// <summary>执行记录数量。</summary>
+    public int RunCount { get; set; }
     /// <summary>是否为当前项目。</summary>
     public bool Active { get; set; }
 }
 
-/// <summary>新建项目请求。</summary>
+/// <summary>新建或编辑项目请求。</summary>
 public sealed class ApiPilotCreateProjectRequest
 {
-    /// <summary>源码工作区目录，可选。</summary>
+    /// <summary>源码工作区目录或 .csproj 文件，可选；编辑时留空解除绑定。</summary>
     public string? SourcePath { get; set; }
     /// <summary>项目名称。</summary>
     public string Name { get; set; } = "";
@@ -162,10 +172,14 @@ public sealed class ApiPilotPlan
     public string Id { get; set; } = "";
     /// <summary>执行计划名称。</summary>
     public string Name { get; set; } = "";
+    /// <summary>基于项目业务和风险识别的测试大分类，不限定固定目录。</summary>
+    public string Category { get; set; } = "";
     /// <summary>业务需求和执行注意事项。</summary>
     public string Description { get; set; } = "";
     /// <summary>执行环境标识。</summary>
     public string EnvironmentId { get; set; } = "";
+    /// <summary>用户后续填写的场景参数，null 表示待补；JSON 值保留原始类型。</summary>
+    public List<ApiPilotPlanParameter> Parameters { get; set; } = new();
     /// <summary>按顺序执行的步骤。</summary>
     public List<ApiPilotStep> Steps { get; set; } = new List<ApiPilotStep>();
     /// <summary>计划创建时间。</summary>
@@ -174,8 +188,31 @@ public sealed class ApiPilotPlan
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
     /// <summary>计划生成来源。</summary>
     public string Source { get; set; } = "manual";
+    public bool NeedsReview { get; set; }
+    public List<string> ReviewReasons { get; set; } = new();
+    /// <summary>场景与接口覆盖清单；未覆盖项必须说明原因。</summary>
+    public List<ApiPilotCoverage> Coverage { get; set; } = new();
     /// <summary>保存计划时的 OpenAPI schema 快照，保证旧步骤校验不受目录更新影响。</summary>
     public JsonElement SchemasSnapshot { get; set; } = JsonSerializer.SerializeToElement(new { });
+}
+
+/// <summary>一次生成并分别保存到同一项目的多条场景计划。</summary>
+public sealed class ApiPilotPlanBatch
+{
+    public string ProjectId { get; set; } = "";
+    public List<ApiPilotPlan> Plans { get; set; } = new();
+    /// <summary>整批计划的覆盖检查，包括无执行条件的场景。</summary>
+    public List<ApiPilotCoverage> Coverage { get; set; } = new();
+}
+
+/// <summary>已声明、可留待用户填写的场景输入。</summary>
+public sealed class ApiPilotPlanParameter
+{
+    public string Name { get; set; } = "";
+    public string Description { get; set; } = "";
+    public JsonNode? Value { get; set; }
+    public string Type { get; set; } = "auto";
+    public List<JsonNode?> Choices { get; set; } = new();
 }
 
 /// <summary>
@@ -189,6 +226,17 @@ public sealed class ApiPilotStep
     public string ApiId { get; set; } = "";
     /// <summary>步骤显示名称。</summary>
     public string Name { get; set; } = "";
+    /// <summary>api 为接口步骤，manual 保留尚无接口或运行器能力的必要业务环节。</summary>
+    public string Kind { get; set; } = "api";
+    /// <summary>人工环节的操作、输入输出、验收条件及代码依据；保留此环节时不可自动执行计划。</summary>
+    public string Instructions { get; set; } = "";
+    /// <summary>独立场景名称；同一场景的步骤连续排列。留空兼容旧顺序计划。</summary>
+    public string Scenario { get; set; } = "";
+    /// <summary>显式发送缺参或类型错误负例，仍检查接口、变量和响应断言。</summary>
+    public bool AllowInvalidInput { get; set; }
+    /// <summary>本场景普通步骤失败后仍尝试执行；缺少变量时如实失败。</summary>
+    public bool AlwaysRun { get; set; }
+    public ApiPilotPoll? Poll { get; set; }
     /// <summary>保存计划时固化的接口快照。后续 API 目录修改不会改变此步骤。</summary>
     public ApiPilotOperation? ApiSnapshot { get; set; }
     /// <summary>query、path、headers、cookies、body 与 auth 输入。</summary>
@@ -212,6 +260,16 @@ public sealed class ApiPilotExtraction
     public string Name { get; set; } = "";
     /// <summary>响应 JSON 点路径，例如 $.data.loginToken。</summary>
     public string JsonPath { get; set; } = "";
+}
+
+/// <summary>一个有代码或测例依据的覆盖项；Scenario 留空表示未覆盖。</summary>
+public sealed class ApiPilotCoverage
+{
+    public string ApiId { get; set; } = "";
+    public string Category { get; set; } = "";
+    public string Scenario { get; set; } = "";
+    public string Evidence { get; set; } = "";
+    public string Reason { get; set; } = "";
 }
 
 /// <summary>
@@ -242,6 +300,10 @@ public sealed class ApiPilotStepResult
     public string ApiId { get; set; } = "";
     /// <summary>步骤名称。</summary>
     public string Name { get; set; } = "";
+    /// <summary>独立场景名称。</summary>
+    public string Scenario { get; set; } = "";
+    /// <summary>前置步骤失败时跳过当前场景内的后续步骤。</summary>
+    public bool Skipped { get; set; }
     /// <summary>请求方法。</summary>
     public string Method { get; set; } = "";
     /// <summary>请求 URL。</summary>
@@ -250,6 +312,7 @@ public sealed class ApiPilotStepResult
     public int? StatusCode { get; set; }
     /// <summary>响应耗时毫秒。</summary>
     public long ElapsedMs { get; set; }
+    public int Attempts { get; set; } = 1;
     /// <summary>响应正文（敏感字段已遮盖）。</summary>
     public JsonElement? ResponseBody { get; set; }
     /// <summary>断言结果。</summary>
@@ -296,6 +359,10 @@ public sealed class ApiPilotRun
     public long ElapsedMs { get; set; }
     /// <summary>所有步骤和断言是否通过。</summary>
     public bool Passed { get; set; }
+    public string Status { get; set; } = "completed";
+    public string? CurrentStepId { get; set; }
+    public string? CurrentStepName { get; set; }
+    public int TotalSteps { get; set; }
     /// <summary>逐步骤结果。</summary>
     public List<ApiPilotStepResult> Steps { get; set; } = new List<ApiPilotStepResult>();
     /// <summary>执行中产生的变量（敏感变量已遮盖）。</summary>
@@ -313,6 +380,12 @@ public sealed class ApiPilotGenerateRequest
     public string EnvironmentId { get; set; } = "";
     /// <summary>可选的接口范围；为空时提供全部已导入接口。</summary>
     public List<string> ApiIds { get; set; } = new List<string>();
+    /// <summary>优先采用的测例文本，包含前置条件、步骤、输入和预期结果。</summary>
+    public string TestCases { get; set; } = "";
+    /// <summary>可选的本机测例文本文件；相对路径基于绑定的源码目录。</summary>
+    public List<string> TestCaseFiles { get; set; } = new();
+    /// <summary>未显式提供测例时优先基于代码；false 时先自动发现项目测例。</summary>
+    public bool PreferSourceCode { get; set; } = true;
 }
 
 /// <summary>

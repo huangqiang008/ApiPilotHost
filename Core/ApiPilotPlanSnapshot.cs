@@ -43,7 +43,12 @@ internal static class ApiPilotPlanSnapshot
             incoming.SchemasSnapshot = existing.SchemasSnapshot;
         var old = existing.Steps.ToDictionary(step => step.Id, StringComparer.OrdinalIgnoreCase);
         foreach (var step in incoming.Steps)
-            if (old.TryGetValue(step.Id, out var previous) && step.ApiSnapshot is null)
+        {
+            if (step.ApiSnapshot is not null && !step.ApiSnapshot.Id.Equals(step.ApiId, StringComparison.OrdinalIgnoreCase))
+                step.ApiSnapshot = null;
+            if (old.TryGetValue(step.Id, out var previous) && step.ApiSnapshot is null &&
+                previous.ApiId.Equals(step.ApiId, StringComparison.OrdinalIgnoreCase))
                 step.ApiSnapshot = previous.ApiSnapshot;
+        }
     }
 }
