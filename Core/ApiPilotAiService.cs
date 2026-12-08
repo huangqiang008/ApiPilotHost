@@ -26,18 +26,19 @@ public sealed class ApiPilotAiService
     }
 
     /// <summary>
-    /// 根据选定接口、OpenAPI schema 和用户需求生成严格结构化的顺序计划。
+    /// 根据选定接口、OpenAPI schema 和用户需求按测试场景生成多条独立的结构化计划。
     /// </summary>
-    public async Task<ApiPilotPlan> GenerateAsync(ApiPilotGenerateRequest request, CancellationToken cancellationToken)
+    public async Task<ApiPilotPlanBatch> GenerateAsync(ApiPilotGenerateRequest request, CancellationToken cancellationToken)
     {
         var goal = (request.Goal ?? "").Trim();
-        if (string.IsNullOrWhiteSpace(goal)) throw new ArgumentException("请先描述要自动执行的业务流程。");
+        if (string.IsNullOrWhiteSpace(goal)) goal = ApiPilotPlanContext.DefaultGoal;
         if (goal.Length > MaxGoalCharacters) throw new ArgumentException($"需求最多允许 {MaxGoalCharacters} 个字符。");
 
         var snapshot = await store.ReadAsync(state => new
         {
             Ai = state.Ai,
-            Workspace = state.Workspace
+            Workspace = state.Workspace,
+            Project = state.Projects.First(p => p.Id == state.ActiveProjectId)
         }, cancellationToken);
 
         if (string.IsNullOrWhiteSpace(snapshot.Ai.BaseUrl) || string.IsNullOrWhiteSpace(snapshot.Ai.Model))
@@ -47,6 +48,9 @@ public sealed class ApiPilotAiService
         if (!Uri.TryCreate(snapshot.Ai.BaseUrl, UriKind.Absolute, out var baseUri) || baseUri.Scheme != Uri.UriSchemeHttps)
             throw new InvalidOperationException("AI 服务基址必须使用 HTTPS。");
 
+        if (request.ApiIds is null) throw new ArgumentException("apiIds 不能为 null。");
+        var unknownIds = request.ApiIds.Where(id => !snapshot.Workspace.Apis.Any(api => api.Id.Equals(id, StringComparison.OrdinalIgnoreCase))).ToList();
+        if (unknownIds.Count > 0) throw new ArgumentException("接口不存在：" + string.Join("、", unknownIds));
         var selected = request.ApiIds.Count == 0
             ? snapshot.Workspace.Apis.ToList()
             : snapshot.Workspace.Apis.Where(api => request.ApiIds.Contains(api.Id, StringComparer.OrdinalIgnoreCase)).ToList();
@@ -56,8 +60,8 @@ public sealed class ApiPilotAiService
 
         var environment = snapshot.Workspace.Environments.FirstOrDefault(item => item.Id == request.EnvironmentId);
         if (environment is null) throw new InvalidOperationException("请先选择有效的执行环境。");
+        var context = ApiPilotPlanContext.Read(request, snapshot.Project.SourcePath, selected, snapshot.Workspace.Schemas);
 
-        var planId = $"plan_{Guid.NewGuid():N}";
         var definitionPayload = new
         {
             schemas = snapshot.Workspace.Schemas.ValueKind == JsonValueKind.Object
@@ -82,23 +86,23 @@ public sealed class ApiPilotAiService
         if (Encoding.UTF8.GetByteCount(definitions) > MaxDefinitionsBytes)
             throw new InvalidOperationException("所选接口定义过大，请减少接口数量后重试。");
 
-        var systemPrompt = "你是 API 业务测试计划编排器。只输出一个符合要求的 JSON 对象，不要 Markdown，也不要对原始接口发请求。\n" +
-            "仅能引用给定的 API ID；不得编造 URL、接口、参数、响应字段或环境变量。\n" +
-            "每个 step.apiId 必须是接口库里真实存在的 ID；step.input 只能含 query/path/headers/cookies/body/auth。\n" +
-            "用 {{variableName}} 引用环境变量或前序步骤 extract 定义的变量。响应提取只能引用 $.data.foo 这样的 JSON 路径；断言用已知的接口 Result 契约或 schema 字段，证据不足的断言不要编造。\n" +
-            "修改、删除、审批、推送、上传等有副作用的接口，应该留作候选步骤并在名称或 description 标明副作用；不得把真实业务执行作为‘验证连接’。\n" +
-            "不要写入真实密码、API key 或猜测的凭据；使用现有变量占位符。顺序执行，失败后由运行器停止。";
+        var systemPrompt = ApiPilotPlanContext.Instructions;
         var userPrompt = JsonSerializer.Serialize(new
         {
             goal,
-            environment = new { environment.Name, environment.BaseUrl, variables = environment.Variables.Keys },
+            context.Basis,
+            context.TestCases,
+            context.Sources,
+            environment = new { environment.Name, environment.BaseUrl, variables = environment.Variables.Keys, headerNames = environment.Headers.Keys },
             outputSchema = new
             {
-                id = planId,
-                name = "简明、可读的计划名称",
-                description = "按需求编排，并标注无法由接口定义确定的前提",
+                plans = new[] { new {
+                name = "具体业务场景，按代码确定",
+                category = "按项目代码确定的测试大分类",
+                description = "列出测例或源码场景的对应关系、未覆盖项目及执行前提",
                 environmentId = environment.Id,
                 source = "ai",
+                parameters = new[] { new { name = "inputToFill", description = "实际需要用户填写的参数、类型及来源；不需要时 parameters 为空数组", value = (object?)null } },
                 steps = new[]
                 {
                     new
@@ -106,11 +110,17 @@ public sealed class ApiPilotAiService
                         id = "step_1",
                         apiId = "GET:/api/example",
                         name = "具体业务步骤",
+                        kind = "api",
+                        instructions = "manual 步骤填写必要业务逻辑、输入输出、验收和代码依据，api 步骤留空",
+                        scenario = "S01 正常：业务闭环",
+                        allowInvalidInput = false,
                         input = new { query = new { }, path = new { }, headers = new { }, cookies = new { }, body = new { }, auth = new { } },
                         extract = new[] { new { name = "resourceId", jsonPath = "$.data.id" } },
                         assertions = new[] { new { kind = "jsonPath", path = "$.status.code", @operator = "equals", expected = 1, message = "业务成功" } }
                     }
                 }
+                } },
+                coverage = new[] { new { apiId = "给定 API ID", category = "与对应计划一致的测试大分类", scenario = "对应步骤的场景名称（未覆盖项留空）", evidence = "文件路径、方法和相关分支/测例原文", reason = "未覆盖原因，已覆盖时留空" } }
             },
             apis = definitions
         }, JsonOptions);
@@ -145,32 +155,22 @@ public sealed class ApiPilotAiService
         var content = aiResponse?["choices"]?[0]?["message"]?["content"]?.GetValue<string>();
         if (string.IsNullOrWhiteSpace(content)) throw new InvalidDataException("AI 没有返回执行计划 JSON。");
 
-        var plan = JsonSerializer.Deserialize<ApiPilotPlan>(content, JsonOptions)
-            ?? throw new InvalidDataException("AI 返回的 JSON 不符合执行计划格式。");
-        plan.Id = planId;
-        plan.Name = Truncate((plan.Name ?? "").Trim(), 100);
-        plan.Description = Truncate(plan.Description ?? "", 4000);
-        plan.EnvironmentId = environment.Id;
-        plan.Source = "ai";
-        plan.CreatedAt = DateTimeOffset.UtcNow;
-        plan.UpdatedAt = DateTimeOffset.UtcNow;
-        foreach (var step in plan.Steps)
-        {
-            step.Id = $"step_{Guid.NewGuid():N}";
-            step.Name = Truncate(step.Name ?? "", 200);
-        }
-
-        var validationErrors = await store.ReadAsync(state => ApiPilotRunner.ValidateForStorage(plan, state.Workspace), cancellationToken);
-        if (validationErrors.Count > 0)
-            throw new InvalidDataException("AI 生成的计划未通过校验：" + string.Join("；", validationErrors));
+        var batch = JsonSerializer.Deserialize<ApiPilotPlanBatch>(content, JsonOptions)
+            ?? throw new InvalidDataException("AI 返回的 JSON 不符合多计划格式。");
+        batch.ProjectId = snapshot.Project.Id;
+        ApiPilotPlanContext.PrepareBatch(batch, selected, environment.Id, Truncate(context.Summary, 1200));
 
         await store.WriteAsync(state =>
         {
-            ApiPilotPlanSnapshot.Ensure(plan, state.Workspace);
-            state.Workspace.Plans.Insert(0, plan);
+            var workspace = state.Projects.FirstOrDefault(p => p.Id == snapshot.Project.Id)?.Workspace
+                ?? throw new InvalidOperationException("生成期间项目已被删除。");
+            if (JsonSerializer.Serialize(workspace.Apis, JsonOptions) != JsonSerializer.Serialize(snapshot.Workspace.Apis, JsonOptions) ||
+                workspace.Schemas.GetRawText() != snapshot.Workspace.Schemas.GetRawText())
+                throw new InvalidOperationException("生成期间接口定义已变更，请重新生成。");
+            ApiPilotPlanContext.SaveBatch(batch, workspace);
             return true;
         }, cancellationToken);
-        return plan;
+        return batch;
     }
 
     /// <summary>
@@ -225,7 +225,7 @@ public sealed class ApiPilotAiService
         return uri.AbsoluteUri.TrimEnd('/');
     }
 
-    private static string Truncate(string value, int limit) => value.Length <= limit ? value : value[..limit] + "…";
+    private static string Truncate(string value, int limit) => value.Length <= limit ? value : value[..(limit - 1)] + "…";
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {

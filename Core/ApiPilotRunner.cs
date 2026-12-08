@@ -49,7 +49,9 @@ public sealed partial class ApiPilotRunner
     /// 不执行网络请求地验证计划并检查它是否引用现有接口和环境。
     /// </summary>
     public static List<string> ValidateForStorage(ApiPilotPlan plan, ApiPilotWorkspace workspace) =>
-        Validate(plan, workspace);
+        Validate(plan, workspace, forExecution: false);
+
+    internal static List<string> ValidateForExecution(ApiPilotPlan plan, ApiPilotWorkspace workspace) => Validate(plan, workspace);
 
     /// <summary>
     /// 按接口目录和所选本地环境直接执行单个请求。
@@ -75,13 +77,12 @@ public sealed partial class ApiPilotRunner
     /// <summary>
     /// 执行一个保存的计划，不支持调用者临时指定 URL 或额外目标主机。
     /// </summary>
-    public async Task<ApiPilotRun> RunAsync(string planId, CancellationToken cancellationToken = default)
+    public async Task<ApiPilotRun> RunAsync(string planId, CancellationToken cancellationToken = default,
+        string? projectId = null, Action<ApiPilotRun>? progress = null, ApiPilotWorkspace? frozenWorkspace = null)
     {
-        var snapshot = await store.ReadAsync(state => new
-        {
-            Workspace = state.Workspace,
-            Plan = state.Workspace.Plans.FirstOrDefault(candidate => candidate.Id == planId)
-        }, cancellationToken);
+        var workspaceSnapshot = frozenWorkspace ?? await store.ReadAsync(state => projectId is null ? state.Workspace :
+            state.Projects.FirstOrDefault(p => p.Id == projectId)?.Workspace ?? throw new KeyNotFoundException("项目不存在。"), cancellationToken);
+        var snapshot = new { Workspace = workspaceSnapshot, Plan = workspaceSnapshot.Plans.FirstOrDefault(p => p.Id == planId) };
 
         if (snapshot.Plan is null) throw new KeyNotFoundException("未找到该执行计划。");
         var errors = Validate(snapshot.Plan, snapshot.Workspace);
@@ -95,30 +96,61 @@ public sealed partial class ApiPilotRunner
             PlanId = snapshot.Plan.Id,
             PlanName = snapshot.Plan.Name,
             StartedAt = DateTimeOffset.UtcNow,
+            TotalSteps = snapshot.Plan.Steps.Count,
+            Status = "running",
             Passed = true
         };
+        void Publish()
+        {
+            if (progress is null) return;
+            var copy = JsonSerializer.Deserialize<ApiPilotRun>(JsonSerializer.Serialize(run))!;
+            copy.ElapsedMs = (long)(DateTimeOffset.UtcNow - run.StartedAt).TotalMilliseconds;
+            RedactRun(copy);
+            progress(copy);
+        }
 
-        var variables = new Dictionary<string, string>(environment.Variables, StringComparer.OrdinalIgnoreCase);
+        var variables = PlanVariables(snapshot.Plan, environment);
+        var parameterValues = snapshot.Plan.Parameters.Where(p => p.Value is not null).ToDictionary(p => p.Name, p => p.Value!, StringComparer.OrdinalIgnoreCase);
         var stopwatch = System.Diagnostics.Stopwatch.StartNew();
 
         try
         {
+            string? scenario = null;
+            var scenarioFailed = false;
             foreach (var step in snapshot.Plan.Steps)
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                if (scenario != step.Scenario)
+                {
+                    scenario = step.Scenario;
+                    scenarioFailed = false;
+                    variables = PlanVariables(snapshot.Plan, environment);
+                    parameterValues = snapshot.Plan.Parameters.Where(p => p.Value is not null).ToDictionary(p => p.Name, p => p.Value!, StringComparer.OrdinalIgnoreCase);
+                }
+                if (scenarioFailed && !step.AlwaysRun)
+                {
+                    run.Steps.Add(new ApiPilotStepResult { StepId = step.Id, ApiId = step.ApiId, Name = step.Name,
+                        Scenario = step.Scenario, Skipped = true, Error = "本场景前置步骤失败，已跳过。" });
+                    continue;
+                }
+                run.CurrentStepId = step.Id; run.CurrentStepName = step.Name;
+                Publish();
                 var api = step.ApiSnapshot ?? apis[step.ApiId];
-                var result = await ExecuteStepAsync(step, api, environment, variables, cancellationToken);
+                var result = await ExecuteStepAsync(step, api, environment, variables, cancellationToken, parameterValues);
                 run.Steps.Add(result);
+                Publish();
                 if (!result.Passed)
                 {
                     run.Passed = false;
-                    break;
+                    if (string.IsNullOrWhiteSpace(step.Scenario) && !snapshot.Plan.Steps.Any(s => s.AlwaysRun)) break;
+                    scenarioFailed = true;
                 }
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             run.Passed = false;
+            run.Status = "cancelled";
             if (run.Steps.Count == 0 || run.Steps[^1].Error is null)
             {
                 run.Steps.Add(new ApiPilotStepResult
@@ -144,17 +176,22 @@ public sealed partial class ApiPilotRunner
             stopwatch.Stop();
             run.ElapsedMs = stopwatch.ElapsedMilliseconds;
             run.FinishedAt = DateTimeOffset.UtcNow;
+            run.Status = run.Status == "cancelled" ? "cancelled" : run.Passed ? "passed" : "failed";
+            run.CurrentStepId = null; run.CurrentStepName = null;
             run.Variables = variables.ToDictionary(
                 item => item.Key,
-                item => SensitiveNames.Contains(item.Key) ? "***" : Truncate(item.Value, 2048),
+                item => SensitiveNames.Contains(item.Key) || snapshot.Plan.Parameters.Any(p => p.Name.Equals(item.Key, StringComparison.OrdinalIgnoreCase)) ? "***" : Truncate(item.Value, 2048),
                 StringComparer.OrdinalIgnoreCase);
             RedactRun(run);
 
             await store.WriteAsync(state =>
             {
-                state.Workspace.Runs.Insert(0, run);
-                if (state.Workspace.Runs.Count > 100)
-                    state.Workspace.Runs.RemoveRange(100, state.Workspace.Runs.Count - 100);
+                var workspace = state.Projects.FirstOrDefault(p => p.Id == snapshot.Workspace.ProjectId)?.Workspace;
+                // 项目可能在请求执行期间被删除，结果不得写入其他项目。
+                if (workspace is null) return false;
+                workspace.Runs.Insert(0, run);
+                if (workspace.Runs.Count > 100)
+                    workspace.Runs.RemoveRange(100, workspace.Runs.Count - 100);
                 return true;
             }, CancellationToken.None);
 
@@ -168,12 +205,13 @@ public sealed partial class ApiPilotRunner
         return run;
     }
 
-    private async Task<ApiPilotStepResult> ExecuteStepAsync(
+    private async Task<ApiPilotStepResult> SendStepAsync(
         ApiPilotStep step,
         ApiPilotOperation api,
         ApiPilotEnvironment environment,
         Dictionary<string, string> variables,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Dictionary<string, JsonNode>? parameterValues = null)
     {
         var stopwatch = System.Diagnostics.Stopwatch.StartNew();
         var result = new ApiPilotStepResult
@@ -181,6 +219,7 @@ public sealed partial class ApiPilotRunner
             StepId = step.Id,
             ApiId = api.Id,
             Name = string.IsNullOrWhiteSpace(step.Name) ? api.Name : step.Name,
+            Scenario = step.Scenario,
             Method = api.Method
         };
 
@@ -234,7 +273,7 @@ public sealed partial class ApiPilotRunner
 
             if (step.Input.TryGetPropertyValue("body", out var bodyNode) && bodyNode is not null)
             {
-                var body = RenderNode(bodyNode, variables);
+                var body = RenderNode(bodyNode, variables, parameterValues)!;
                 var contentType = api.RequestContentType ?? "application/json";
                 if (contentType.StartsWith("multipart/form-data", StringComparison.OrdinalIgnoreCase))
                     request.Content = CreateMultipart(body);
@@ -260,7 +299,11 @@ public sealed partial class ApiPilotRunner
             }
             var responseBytes = responseBuffer.ToArray();
             var responseText = Encoding.UTF8.GetString(responseBytes);
-            var responseJson = ParseJson(responseText);
+            var responseJson = step.Kind == "download" ? JsonSerializer.SerializeToNode(new {
+                size = responseBytes.Length, sha256 = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(responseBytes)).ToLowerInvariant(),
+                contentType = response.Content.Headers.ContentType?.MediaType ?? "application/octet-stream",
+                fileName = Path.GetFileName(response.Content.Headers.ContentDisposition?.FileNameStar ?? response.Content.Headers.ContentDisposition?.FileName?.Trim('"') ?? "download")
+            }) : ParseJson(responseText);
             result.StatusCode = (int)response.StatusCode;
             result.ResponseBody = responseJson?.AsJsonElement().Clone();
 
@@ -268,20 +311,31 @@ public sealed partial class ApiPilotRunner
             {
                 var value = ReadJsonPath(responseJson, extraction.JsonPath);
                 if (value is not null)
+                {
                     variables[extraction.Name] = value is JsonValue scalar
                         ? scalar.TryGetValue<string>(out var text) ? text : scalar.ToJsonString()
                         : value.ToJsonString();
+                    if (parameterValues is not null) parameterValues[extraction.Name] = value.DeepClone();
+                }
             }
 
             if (!string.IsNullOrWhiteSpace(step.PostScript))
                 result.Logs.Add("已读取步骤后置脚本；当前版本使用 Extract 字段完成确定性响应提取。");
 
+            var resolvedAssertions = new List<ApiPilotAssertion>();
             foreach (var assertion in step.Assertions)
-                result.Assertions.Add(EvaluateAssertion(assertion, response.StatusCode, responseJson, responseText));
+            {
+                var resolved = new ApiPilotAssertion { Kind = assertion.Kind, Path = assertion.Path, Operator = assertion.Operator, Message = assertion.Message,
+                    Expected = RenderNode(JsonNode.Parse(assertion.Expected.GetRawText()), variables, parameterValues)?.AsJsonElement() ?? JsonSerializer.SerializeToElement<object?>(null) };
+                resolvedAssertions.Add(resolved);
+                result.Assertions.Add(EvaluateAssertion(resolved, response.StatusCode, responseJson, responseText));
+            }
 
             var responseSucceeded = response.StatusCode >= HttpStatusCode.OK && response.StatusCode < HttpStatusCode.MultipleChoices;
-            result.Passed = responseSucceeded && result.Assertions.All(assertion => assertion.Passed);
-            if (!responseSucceeded)
+            var expectedHttpError = resolvedAssertions.Any(assertion => assertion.Kind == "httpStatus" && assertion.Operator == "equals" &&
+                assertion.Expected.ValueKind == JsonValueKind.Number && assertion.Expected.TryGetInt32(out var status) && status == (int)response.StatusCode);
+            result.Passed = (responseSucceeded || expectedHttpError) && result.Assertions.All(assertion => assertion.Passed);
+            if (!responseSucceeded && !expectedHttpError)
                 result.Error = $"HTTP {(int)response.StatusCode} {response.ReasonPhrase}";
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
@@ -298,13 +352,35 @@ public sealed partial class ApiPilotRunner
         return result;
     }
 
-    private static List<string> Validate(ApiPilotPlan plan, ApiPilotWorkspace workspace)
+    private static Dictionary<string, string> PlanVariables(ApiPilotPlan plan, ApiPilotEnvironment environment)
+    {
+        var variables = new Dictionary<string, string>(environment.Variables, StringComparer.OrdinalIgnoreCase);
+        foreach (var p in plan.Parameters.Where(p => p.Value is not null)) variables[p.Name] = GetScalarText(p.Value);
+        return variables;
+    }
+
+    private static JsonNode ResolveParameters(JsonNode input, ApiPilotPlan plan)
+    {
+        var placeholders = FindVariables(input).Distinct(StringComparer.OrdinalIgnoreCase).ToDictionary(n => n, n => "{{" + n + "}}", StringComparer.OrdinalIgnoreCase);
+        var values = plan.Parameters.Where(p => p.Value is not null).ToDictionary(p => p.Name, p => p.Value!, StringComparer.OrdinalIgnoreCase);
+        foreach (var p in values) placeholders[p.Key] = GetScalarText(p.Value);
+        return RenderNode(input, placeholders, values)!;
+    }
+
+    private static List<string> Validate(ApiPilotPlan plan, ApiPilotWorkspace workspace, bool forExecution = true)
     {
         var errors = new List<string>();
+        if (forExecution && plan.NeedsReview) errors.Add("接口定义已变更，请复查计划：" + string.Join("；", plan.ReviewReasons));
+        if (plan.Parameters is null || plan.Parameters.Any(p => p is null)) return new List<string> { "场景参数列表及参数项不能为 null；未填写的 value 可以为 null。" };
+        if (plan.Steps is null || plan.Coverage is null || plan.Coverage.Any(c => c is null) || plan.Parameters.Any(p => p.Choices is null) ||
+            plan.Steps.Any(s => s is null || s.Input is null || s.Extract is null || s.Assertions is null ||
+                s.Extract.Any(e => e is null) || s.Assertions.Any(a => a is null) || s.Poll?.FailureValues is null && s.Poll is not null))
+            return new List<string> { "步骤、参数选项、覆盖清单、提取或断言结构无效，不能为 null。" };
         var schemaSource = plan.SchemasSnapshot.ValueKind == JsonValueKind.Object && plan.SchemasSnapshot.GetRawText() != "{}"
             ? plan.SchemasSnapshot : workspace.Schemas;
         if (string.IsNullOrWhiteSpace(plan.Id)) errors.Add("执行计划必须有 ID。");
         if (string.IsNullOrWhiteSpace(plan.Name)) errors.Add("执行计划必须有名称。");
+        if (plan.Category is null || plan.Category.Length > 60) errors.Add("测试大分类名称最多 60 字，旧计划可留空。");
         if (plan.Steps.Count == 0) errors.Add("执行计划至少要包含一个步骤。");
         if (plan.Steps.Count > 100) errors.Add("执行计划最多包含 100 个步骤。");
         var environment = workspace.Environments.FirstOrDefault(item => item.Id == plan.EnvironmentId);
@@ -316,17 +392,64 @@ public sealed partial class ApiPilotRunner
 
         var apis = workspace.Apis.ToDictionary(api => api.Id, StringComparer.OrdinalIgnoreCase);
         var stepIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var declaredVariables = new HashSet<string>((IEnumerable<string>?)environment?.Variables.Keys ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase);
+        var initialVariables = new HashSet<string>((IEnumerable<string>?)environment?.Variables.Keys ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase);
+        var parameterNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var p in plan.Parameters)
+        {
+            if (p.Type is not ("auto" or "string" or "integer" or "number" or "boolean" or "object" or "array" or "file")) errors.Add("不支持的参数类型：" + p.Name);
+            if (p.Type == "file" && p.Value is not null && (p.Value is not JsonObject file || file["fileName"] is null || file["base64"] is null)) errors.Add("文件参数需要 fileName、base64 和可选 contentType：" + p.Name);
+            if (p.Value is not null && p.Type is not ("auto" or "file") && !ValidateJsonSchema(p.Value,
+                JsonSerializer.SerializeToElement(new { type = p.Type }), workspace.Schemas, p.Name, out var typeError)) errors.Add(typeError);
+            if (p.Value is not null && p.Choices.Count > 0 && !p.Choices.Any(c => ApiPilotJson.DeepEquals(c, p.Value))) errors.Add("参数值不在可选范围内：" + p.Name);
+            if (string.IsNullOrWhiteSpace(p.Name) || !Regex.IsMatch(p.Name, "^[A-Za-z_][A-Za-z0-9_]*$") || !parameterNames.Add(p.Name)) errors.Add("待补参数名称为空、非法或重复：" + p.Name);
+            if (string.IsNullOrWhiteSpace(p.Description)) errors.Add("场景参数必须说明用途和填写要求：" + p.Name);
+            if (p.Value is not null && FindVariables(p.Value).Any()) errors.Add("场景参数值不能再引用其他变量：" + p.Name);
+            if (forExecution && (p.Value is null || p.Value is JsonValue scalar && scalar.TryGetValue<string>(out var text) && string.IsNullOrWhiteSpace(text)))
+                errors.Add($"待补参数 {p.Name}：{p.Description}");
+            initialVariables.Add(p.Name);
+        }
+        var declaredVariables = new HashSet<string>(initialVariables, StringComparer.OrdinalIgnoreCase);
+        var scenarios = new HashSet<string>(StringComparer.Ordinal);
+        string? scenario = null;
+        var hasScenarios = plan.Steps.Any(step => !string.IsNullOrWhiteSpace(step.Scenario));
 
         foreach (var step in plan.Steps)
         {
-            if (string.IsNullOrWhiteSpace(step.Id) || !stepIds.Add(step.Id))
-                errors.Add($"步骤 ID 为空或重复：{step.Name}。");
+            if (hasScenarios && string.IsNullOrWhiteSpace(step.Scenario)) errors.Add($"步骤 {step.Name} 缺少场景名称，不能混用独立场景和旧顺序步骤。");
+            if (scenario != step.Scenario)
+            {
+                scenario = step.Scenario;
+                if (!scenarios.Add(scenario)) errors.Add($"场景 {scenario} 的步骤必须连续排列。");
+                declaredVariables = new HashSet<string>(initialVariables, StringComparer.OrdinalIgnoreCase);
+            }
+            if (step.Kind is not ("api" or "manual" or "download")) errors.Add("不支持的步骤类型：" + step.Kind);
+            if (string.IsNullOrWhiteSpace(step.Id) || !stepIds.Add(step.Id)) errors.Add($"步骤 ID 为空或重复：{step.Name}。");
+            if (step.Kind == "manual")
+            {
+                if (string.IsNullOrWhiteSpace(step.Instructions)) errors.Add("人工步骤必须保留操作、输入输出和验收逻辑：" + step.Name);
+                if (!string.IsNullOrEmpty(step.ApiId) || step.Extract.Count > 0) errors.Add("人工步骤不能冒充接口或自动提取变量：" + step.Name);
+                if (forExecution) errors.Add($"待实现或人工衔接步骤 {step.Name}：{step.Instructions}");
+                continue;
+            }
+            if (hasScenarios && step.Assertions.Count == 0) errors.Add($"场景步骤 {step.Name} 必须包含响应断言。");
+            if (step.AllowInvalidInput && !step.Assertions.Any(a =>
+                (a.Kind == "httpStatus" && a.Operator == "equals" && a.Expected.ValueKind == JsonValueKind.Number && a.Expected.TryGetInt32(out var status) && status >= 400 && status <= 599) ||
+                (a.Kind == "jsonPath" && a.Operator == "equals" && a.Expected.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined))))
+                errors.Add($"步骤 {step.Name} 的非法输入负例必须提供明确的 HTTP 错误码或业务失败值断言。");
             var api = step.ApiSnapshot;
             if (api is null && !apis.TryGetValue(step.ApiId, out api))
             {
                 errors.Add($"步骤 {step.Name} 引用的接口不存在：{step.ApiId}。");
                 continue;
+            }
+            if (step.Kind == "download" && api.Method != "GET") errors.Add("文件下载仅支持 GET 接口。" + step.Name);
+            if (step.Poll is { } poll && (api.Method != "GET" || step.Kind != "api" || string.IsNullOrWhiteSpace(poll.Path) ||
+                poll.Equals is null || poll.IntervalMs is < 100 or > 60000 || poll.TimeoutMs is < 100 or > 300000 || poll.MaxAttempts is < 1 or > 300))
+                errors.Add("轮询仅支持 GET api 步骤，须设置 JSON 路径、期望值、100–60000ms 间隔、最多300秒超时和1–300次尝试。");
+            if (forExecution)
+            {
+                try { ValidateFileValues(ResolveParameters(step.Input, plan)); }
+                catch (Exception e) when (e is ArgumentException or InvalidOperationException or FormatException) { errors.Add(step.Name + "：" + e.Message); }
             }
 
             foreach (var parameter in api.Parameters.Where(item => item.Required))
@@ -335,7 +458,7 @@ public sealed partial class ApiPilotRunner
                 var input = FindInput(step.Input, containerName);
                 var fromEnvironment = parameter.In == "header" && environment?.Headers.ContainsKey(parameter.Name) == true;
                 var fromAuth = parameter.In == "header" && parameter.Name.Equals("Authorization", StringComparison.OrdinalIgnoreCase) && step.Input["auth"] is JsonObject;
-                if (input?[parameter.Name] is null && !fromEnvironment && !fromAuth)
+                if (input?[parameter.Name] is null && !fromEnvironment && !fromAuth && (!step.AllowInvalidInput || parameter.In == "path"))
                     errors.Add($"步骤 {step.Name} 缺少必填 {containerName} 参数 {parameter.Name}。");
             }
 
@@ -344,13 +467,13 @@ public sealed partial class ApiPilotRunner
                 var contentType = api.RequestContentType;
                 if (contentType is null)
                     errors.Add($"步骤 {step.Name} 为无请求体定义的接口设置了 body。");
-                else if (contentType.Contains("json", StringComparison.OrdinalIgnoreCase) &&
+                else if (!step.AllowInvalidInput && contentType.Contains("json", StringComparison.OrdinalIgnoreCase) &&
                          api.RequestSchema is { } schema &&
-                         !ValidateJsonSchema(body, schema, schemaSource, api.Id, out var schemaError))
+                         !ValidateJsonSchema(parameterNames.Count == plan.Parameters.Count && plan.Parameters.All(p => !string.IsNullOrWhiteSpace(p.Name)) ? ResolveParameters(body, plan) : body, schema, schemaSource, api.Id, out var schemaError))
                     errors.Add($"步骤 {step.Name} 请求体未通过 OpenAPI schema 校验：{schemaError}");
             }
 
-            foreach (var name in FindVariables(step.Input))
+            foreach (var name in FindVariables(step.Input).Concat(step.Assertions.SelectMany(a => FindVariables(JsonNode.Parse(a.Expected.GetRawText())))))
                 if (!declaredVariables.Contains(name))
                     errors.Add($"步骤 {step.Name} 使用的变量 {name} 未在环境或之前步骤中声明。");
 
@@ -366,9 +489,26 @@ public sealed partial class ApiPilotRunner
             {
                 if (string.IsNullOrWhiteSpace(extraction.Name) || string.IsNullOrWhiteSpace(extraction.JsonPath))
                     errors.Add($"步骤 {step.Name} 的响应提取必须提供变量名与 JSON 路径。");
+                else if (parameterNames.Contains(extraction.Name)) errors.Add("提取变量不能覆盖计划参数：" + extraction.Name);
                 else declaredVariables.Add(extraction.Name);
             }
         }
+
+        foreach (var item in plan.Coverage)
+        {
+            if (!string.IsNullOrWhiteSpace(item.Scenario) && !apis.ContainsKey(item.ApiId) && !plan.Steps.Any(s => s.ApiSnapshot?.Id == item.ApiId)) errors.Add("覆盖清单引用未知接口：" + item.ApiId);
+            if (string.IsNullOrWhiteSpace(item.Evidence)) errors.Add("覆盖项缺少源码或测例依据：" + item.ApiId);
+            if (string.IsNullOrWhiteSpace(item.Scenario))
+            {
+                if (string.IsNullOrWhiteSpace(item.Reason)) errors.Add("未覆盖项必须说明原因：" + item.ApiId);
+            }
+            else if (!plan.Steps.Any(s => s.ApiId.Equals(item.ApiId, StringComparison.OrdinalIgnoreCase) && s.Scenario == item.Scenario))
+                errors.Add("覆盖项没有对应的可执行场景步骤：" + item.Scenario + " / " + item.ApiId);
+        }
+        if (plan.Coverage.Count > 0)
+            foreach (var step in plan.Steps)
+                if (step.Kind != "manual" && !plan.Coverage.Any(c => c.ApiId.Equals(step.ApiId, StringComparison.OrdinalIgnoreCase) && c.Scenario == step.Scenario))
+                    errors.Add("场景步骤未列入覆盖清单：" + step.Name);
 
         return errors;
     }
@@ -400,8 +540,8 @@ public sealed partial class ApiPilotRunner
                 "object" => body is JsonObject,
                 "array" => body is JsonArray,
                 "string" => body is JsonValue stringValue && stringValue.TryGetValue<string>(out _),
-                "integer" => body is JsonValue integerValue && integerValue.TryGetValue<long>(out _),
-                "number" => body is JsonValue numberValue && numberValue.TryGetValue<double>(out _),
+                "integer" => body is JsonValue integerValue && integerValue.GetValueKind() == JsonValueKind.Number && JsonSerializer.SerializeToElement(integerValue).TryGetInt64(out _),
+                "number" => body is JsonValue numberValue && numberValue.GetValueKind() == JsonValueKind.Number && JsonSerializer.SerializeToElement(numberValue).TryGetDouble(out _),
                 "boolean" => body is JsonValue booleanValue && booleanValue.TryGetValue<bool>(out _),
                 _ => true
             };
@@ -545,8 +685,14 @@ public sealed partial class ApiPilotRunner
         foreach (var field in fields)
         {
             if (field.Value is null) continue;
-            var value = GetScalarText(field.Value);
-            form.Add(new StringContent(value, Encoding.UTF8), field.Key);
+            if (field.Value is JsonObject file && file.ContainsKey("base64"))
+            {
+                ValidateFileValues(file);
+                var content = new ByteArrayContent(Convert.FromBase64String(file["base64"]!.GetValue<string>()));
+                content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(file["contentType"]?.GetValue<string>() ?? "application/octet-stream");
+                form.Add(content, field.Key, Path.GetFileName(file["fileName"]!.GetValue<string>()));
+            }
+            else form.Add(new StringContent(GetScalarText(field.Value), Encoding.UTF8), field.Key);
         }
         return form;
     }
@@ -638,19 +784,25 @@ public sealed partial class ApiPilotRunner
             ? value
             : throw new InvalidOperationException($"变量 {match.Groups["name"].Value} 尚未定义。"));
 
-    private static JsonNode RenderNode(JsonNode node, Dictionary<string, string> variables)
+    private static JsonNode? RenderNode(JsonNode? node, Dictionary<string, string> variables, Dictionary<string, JsonNode>? parameterValues = null)
     {
-        if (node is JsonValue value && value.TryGetValue<string>(out var text)) return JsonValue.Create(Render(text, variables))!;
+        if (node is null) return null;
+        if (node is JsonValue value && value.TryGetValue<string>(out var text))
+        {
+            var match = VariablePattern().Match(text);
+            if (match.Success && match.Length == text.Length && parameterValues?.TryGetValue(match.Groups["name"].Value, out var parameter) == true) return parameter.DeepClone();
+            return JsonValue.Create(Render(text, variables))!;
+        }
         if (node is JsonObject obj)
         {
             var result = new JsonObject();
-            foreach (var pair in obj) result[pair.Key] = pair.Value is null ? null : RenderNode(pair.Value, variables);
+            foreach (var pair in obj) result[pair.Key] = pair.Value is null ? null : RenderNode(pair.Value, variables, parameterValues);
             return result;
         }
         if (node is JsonArray array)
         {
             var result = new JsonArray();
-            foreach (var item in array) result.Add(item is null ? null : RenderNode(item, variables));
+            foreach (var item in array) result.Add(item is null ? null : RenderNode(item, variables, parameterValues));
             return result;
         }
         return node.DeepClone();

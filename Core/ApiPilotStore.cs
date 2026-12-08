@@ -131,7 +131,16 @@ public sealed class ApiPilotStore
         try
         {
             await File.WriteAllBytesAsync(temporaryPath, bytes, cancellationToken);
-            File.Move(temporaryPath, statePath, overwrite: true);
+            for (var attempt = 0; ; attempt++)
+            {
+                try { File.Move(temporaryPath, statePath, overwrite: true); break; }
+                // Windows 文件检查程序可能短暂占用替换目标；持续拒绝访问仍向调用方报错。
+                catch (Exception exception) when (OperatingSystem.IsWindows() && attempt < 5 &&
+                    exception is IOException or UnauthorizedAccessException && (exception.HResult & 0xffff) is 5 or 32 or 33)
+                {
+                    await Task.Delay(TimeSpan.FromMilliseconds(25 * (attempt + 1)), cancellationToken);
+                }
+            }
         }
         finally
         {

@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Microsoft.OpenApi.Models;
 using Microsoft.OpenApi.Writers;
+using Microsoft.AspNetCore.Mvc.ApiExplorer;
 using Swashbuckle.AspNetCore.Swagger;
 using Swashbuckle.AspNetCore.SwaggerGen;
 
@@ -41,16 +42,40 @@ var document = app.Services.GetRequiredService<ISwaggerProvider>().GetSwagger("v
 using var text = new StringWriter();
 document.SerializeAsV3(new OpenApiJsonWriter(text));
 var json = JsonNode.Parse(text.ToString())!.AsObject();
-if (targetProject is not null) ApplyDirectoryGroups(json, Path.GetDirectoryName(targetProject)!);
+if (targetProject is not null)
+{
+    var inference = new ResponseDataInference(targetProject, Path.GetDirectoryName(assembly.Location)!, type =>
+    {
+        var repository = new SchemaRepository();
+        var schema = app.Services.GetRequiredService<ISchemaGenerator>().GenerateSchema(type, repository);
+        var schemas = (JsonObject)(json["components"]!["schemas"] ??= new JsonObject());
+        foreach (var item in repository.Schemas)
+        {
+            using var writer = new StringWriter();
+            item.Value.SerializeAsV3(new OpenApiJsonWriter(writer));
+            schemas[item.Key] ??= JsonNode.Parse(writer.ToString());
+        }
+        using var schemaWriter = new StringWriter();
+        schema.SerializeAsV3(new OpenApiJsonWriter(schemaWriter));
+        return JsonNode.Parse(schemaWriter.ToString())!.AsObject();
+    });
+    var expanded = inference.Apply(json, app.Services.GetRequiredService<IApiDescriptionGroupCollectionProvider>().ApiDescriptionGroups.Items.SelectMany(g => g.Items));
+    Console.WriteLine($"已按代码展开 {expanded} 个接口的返回 data，并从源码注释或赋值生成 {inference.DescriptionCount} 项说明。");
+    ApplyDirectoryGroups(json, Path.GetDirectoryName(targetProject)!);
+}
 // 保留手工核验过的表单、响应和认证说明，同时以编译结果为路由与参数来源。
 var previous = File.Exists(output) ? JsonNode.Parse(await File.ReadAllTextAsync(output)) : null;
 foreach (var path in json["paths"]!.AsObject())
 foreach (var operation in path.Value!.AsObject())
 {
     if (operation.Value is not JsonObject current || operation.Key == "parameters") continue;
-    var sourcePath = Path.Combine(root, "FarmPaperlessSercvice", "Controllers", path.Key.Trim('/').Split('/')[1] + "Controller.cs");
-    if (File.Exists(sourcePath))
-        ApplyInferredResultData(current, await File.ReadAllTextAsync(sourcePath), path.Key.Trim('/').Split('/').Last());
+    var segments = path.Key.Trim('/').Split('/');
+    if (targetProject is null && segments.Length >= 2)
+    {
+        var sourcePath = Path.Combine(root, "FarmPaperlessSercvice", "Controllers", segments[1] + "Controller.cs");
+        if (File.Exists(sourcePath))
+            ApplyInferredResultData(current, await File.ReadAllTextAsync(sourcePath), segments[^1]);
+    }
     var old = previous?["paths"]?[path.Key]?[operation.Key] as JsonObject;
     if (old is not null)
     {

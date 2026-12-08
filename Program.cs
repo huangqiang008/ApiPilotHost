@@ -22,6 +22,11 @@ builder.Services.AddHttpClient("ApiPilotAI").ConfigurePrimaryHttpMessageHandler(
 builder.Services.AddHttpClient<ApiPilotRunner>(c => c.Timeout = TimeSpan.FromSeconds(60))
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
 builder.Services.AddTransient<ApiPilotAiService>();
+builder.Services.AddTransient<ApiPilotDescriptionService>();
+builder.Services.AddTransient<ApiPilotSuites>();
+builder.Services.AddSingleton<ApiPilotScans>();
+builder.Services.AddSingleton<ApiPilotExecutions>();
+builder.Services.AddSingleton<ApiPilotBackups>();
 builder.Services.AddControllers();
 var app = builder.Build();
 app.Use(async (context, next) =>
@@ -39,6 +44,8 @@ app.MapControllers();
 var store = app.Services.GetRequiredService<ApiPilotStore>();
 await store.WriteAsync(state =>
 {
+    foreach (var execution in state.Projects.SelectMany(p => p.Workspace.Executions).Where(e => e.Status == "running"))
+    { execution.Status = "interrupted"; execution.Error = "服务重启，原执行已中断，请检查远端状态后重测。"; execution.FinishedAt = DateTimeOffset.UtcNow; }
     if (state.Workspace.Environments.Count == 0)
         state.Workspace.Environments.Add(new ApiPilotEnvironment { Id = "local", Name = "本机开发", BaseUrl = "http://localhost:8001" });
     return true;
