@@ -5,9 +5,9 @@ const { mkdtempSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const path = require('node:path');
 const root = path.resolve(__dirname, '..');
-const dll = process.env.APIPILOT_TEST_DLL || path.join(root, 'bin/Debug/net10.0/ApiPilotHost.dll');
-const data = mkdtempSync(path.join(tmpdir(), 'apipilot-clear-'));
-const base = 'http://127.0.0.1:17885/api/apipilot/';
+const dll = process.env.APIPILOT_TEST_DLL || path.join(root, 'bin/Debug/net10.0/ApiVerifyHost.dll');
+const data = mkdtempSync(path.join(tmpdir(), 'apiverify-clear-'));
+const base = 'http://127.0.0.1:17885/api/apiverify/';
 let host;
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function api(route, method = 'GET', body, status = 200) {

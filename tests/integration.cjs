@@ -31,11 +31,11 @@ const fixtureOpenApi = { openapi:'3.0.1', info:{title:'Fixture',version:'1'}, co
 let host, browser, hostLog='';
 fixtureOpenApi.components.schemas.RecursiveData={type:'object',properties:{id:{type:'integer'},child:{$ref:'#/components/schemas/RecursiveData'}}};
 fixtureOpenApi.paths['/fixture/read'].get.responses['200'].content={'application/json':{schema:{type:'object',properties:{data:{$ref:'#/components/schemas/RecursiveData'}}}}};
-async function api(p, method='GET', body, expected=200){const r=await fetch(base+'/api/apipilot/'+p,{method,headers:body===undefined?{}:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});const text=await r.text();assert.equal(r.status,expected,text);return text?JSON.parse(text):null;}
+async function api(p, method='GET', body, expected=200){const r=await fetch(base+'/api/apiverify/'+p,{method,headers:body===undefined?{}:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});const text=await r.text();assert.equal(r.status,expected,text);return text?JSON.parse(text):null;}
 async function main(){
  await new Promise(r=>fixture.listen(17883,'127.0.0.1',r));
  const data=fs.mkdtempSync(path.join(out,'state-'));
- host=spawn('dotnet',[process.env.APIPILOT_HOST_DLL || path.join(root,'bin/Debug/net10.0/ApiPilotHost.dll'),'--Port','17882'],{cwd:root,env:{...process.env,APIPILOT_DATA_DIR:data},stdio:['ignore','pipe','pipe']});
+ host=spawn('dotnet',[process.env.APIPILOT_HOST_DLL || path.join(root,'bin/Debug/net10.0/ApiVerifyHost.dll'),'--Port','17882'],{cwd:root,env:{...process.env,APIPILOT_DATA_DIR:data},stdio:['ignore','pipe','pipe']});
  host.stdout.on('data',d=>hostLog+=d);host.stderr.on('data',d=>hostLog+=d);
  for(let i=0;i<60;i++){try{if((await fetch(base)).ok)break;}catch{}await delay(150);if(i===59)throw Error(hostLog);}
  const initial=await api('workspace');assert.equal(initial.apis.length,117);assert.equal(Object.keys(initial.schemas).length,69);
@@ -65,24 +65,24 @@ async function main(){
  const independent=structuredClone(suite.steps.slice(1));independent.forEach((s,i)=>{s.id='independent-'+i;s.scenario='S03 独立主链路';});suite.steps.push(expectedError,...independent);suite.coverage=suite.steps.map(s=>({apiId:s.apiId,scenario:s.scenario,evidence:'integration fixture handler'}));
  await api('plans/smoke-suite','PUT',suite);const suiteRun=await api('plans/smoke-suite/execute','POST');assert.equal(suiteRun.passed,false);assert.deepEqual(suiteRun.steps.map(s=>s.skipped),[false,true,true,false,false,false]);assert.equal(suiteRun.steps[3].passed,true);assert.equal(suiteRun.steps[5].passed,true);assert.equal(suiteRun.steps[3].scenario,'S02 依赖失败');
  await api('plans/fixture/execute','POST');
- const origin=await fetch(base+'/api/apipilot/plans/fixture/execute',{method:'POST',headers:{Origin:'https://foreign.example'}});assert.equal(origin.status,403);
- const mcp=await api('mcp/config','PUT',{enabled:true,rotateToken:true,baseUrl:base});const conf=JSON.parse(mcp.configuration.claude).mcpServers['apipilot-local'];
- const rpc=async(method,params)=>{const r=await fetch(base+'/api/apipilot/mcp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})});assert.equal(r.status,200);return r.json();};
- assert.equal((await rpc('initialize',{})).result.serverInfo.name,'apipilot-local');
- const tools=(await rpc('tools/list',{})).result.tools;assert.ok(tools.some(t=>t.name==='apipilot_generate_plan'));assert.ok(tools.some(t=>t.name==='apipilot_complete_descriptions'));
- const stepSchema=tools.find(t=>t.name==='apipilot_create_plan').inputSchema.properties.plan.properties.steps.items;
- assert.deepEqual(stepSchema.required,['id','apiId','name']);assert.ok(stepSchema.properties.scenario);assert.ok(stepSchema.properties.allowInvalidInput);assert.equal(tools.find(t=>t.name==='apipilot_create_plan').inputSchema.properties.plan.properties.coverage.items.properties.category.enum,undefined);assert.ok(stepSchema.properties.input.properties.body);assert.ok(stepSchema.properties.extract.items.properties.jsonPath);assert.ok(stepSchema.properties.assertions.items.properties.expected);
+ const origin=await fetch(base+'/api/apiverify/plans/fixture/execute',{method:'POST',headers:{Origin:'https://foreign.example'}});assert.equal(origin.status,403);
+ const mcp=await api('mcp/config','PUT',{enabled:true,rotateToken:true,baseUrl:base});const conf=JSON.parse(mcp.configuration.claude).mcpServers['apiverify-local'];
+ const rpc=async(method,params)=>{const r=await fetch(base+'/api/apiverify/mcp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})});assert.equal(r.status,200);return r.json();};
+ assert.equal((await rpc('initialize',{})).result.serverInfo.name,'apiverify-local');
+ const tools=(await rpc('tools/list',{})).result.tools;assert.ok(tools.some(t=>t.name==='apiverify_generate_plan'));assert.ok(tools.some(t=>t.name==='apiverify_complete_descriptions'));
+ const stepSchema=tools.find(t=>t.name==='apiverify_create_plan').inputSchema.properties.plan.properties.steps.items;
+ assert.deepEqual(stepSchema.required,['id','apiId','name']);assert.ok(stepSchema.properties.scenario);assert.ok(stepSchema.properties.allowInvalidInput);assert.equal(tools.find(t=>t.name==='apiverify_create_plan').inputSchema.properties.plan.properties.coverage.items.properties.category.enum,undefined);assert.ok(stepSchema.properties.input.properties.body);assert.ok(stepSchema.properties.extract.items.properties.jsonPath);assert.ok(stepSchema.properties.assertions.items.properties.expected);
  const mcpPlan=structuredClone(plan);mcpPlan.id='mcp-fixture';mcpPlan.steps[0].input.body.addedAfterPlanSaved='test';
- const countsBeforePlan={...counts};const created=await rpc('tools/call',{name:'apipilot_create_plan',arguments:{plan:mcpPlan}});assert.equal(created.result.isError,false,JSON.stringify(created));assert.equal(created.result.structuredContent.steps[0].apiId,'POST:/fixture/create');assert.deepEqual(counts,countsBeforePlan);
- const mcpValidation=await rpc('tools/call',{name:'apipilot_validate_plan',arguments:{plan_id:'mcp-fixture'}});assert.equal(mcpValidation.result.structuredContent.valid,true,JSON.stringify(mcpValidation));
+ const countsBeforePlan={...counts};const created=await rpc('tools/call',{name:'apiverify_create_plan',arguments:{plan:mcpPlan}});assert.equal(created.result.isError,false,JSON.stringify(created));assert.equal(created.result.structuredContent.steps[0].apiId,'POST:/fixture/create');assert.deepEqual(counts,countsBeforePlan);
+ const mcpValidation=await rpc('tools/call',{name:'apiverify_validate_plan',arguments:{plan_id:'mcp-fixture'}});assert.equal(mcpValidation.result.structuredContent.valid,true,JSON.stringify(mcpValidation));
  const editablePlan=structuredClone(mcpPlan);editablePlan.id='editable-ai';editablePlan.source='ai';editablePlan.steps=editablePlan.steps.slice(0,1);editablePlan.steps[0].scenario='S01 原场景';editablePlan.coverage=[{apiId:'POST:/fixture/create',scenario:'S01 原场景',evidence:'本地替身创建接口'}];
  const originalEditable=await api('plans/editable-ai','PUT',editablePlan);
  const replacedApi=structuredClone(originalEditable);replacedApi.steps[0].apiId='GET:/fixture/fail';replacedApi.steps[0].input={};replacedApi.steps[0].assertions=[{kind:'httpStatus',operator:'equals',expected:503}];replacedApi.coverage[0].apiId='GET:/fixture/fail';replacedApi.coverage[0].evidence='本地替身失败接口';
  const replacedSaved=await api('plans/editable-ai','PUT',replacedApi);assert.equal(replacedSaved.steps[0].id,originalEditable.steps[0].id);assert.equal(replacedSaved.steps[0].apiSnapshot.id,'GET:/fixture/fail');assert.equal(replacedSaved.steps[0].apiSnapshot.path,'/fixture/fail');assert.deepEqual(counts,countsBeforePlan);
- for(const tool of tools.filter(t=>['apipilot_list_apis','apipilot_get_api_detail','apipilot_list_environments','apipilot_list_plans','apipilot_get_plan','apipilot_validate_plan','apipilot_get_run_result','apipilot_get_overview','apipilot_list_suites'].includes(t.name))){const args=tool.name==='apipilot_get_api_detail'?{api_id:'GET:/fixture/read'}:tool.name==='apipilot_get_run_result'?{run_id:run.id}:tool.name.includes('plan')?{plan_id:'fixture'}:{};assert.notEqual((await rpc('tools/call',{name:tool.name,arguments:args})).result.isError,true,tool.name);}
- assert.equal((await rpc('tools/call',{name:'apipilot_scan_current_openapi',arguments:{}})).result.isError,true);
+ for(const tool of tools.filter(t=>['apiverify_list_apis','apiverify_get_api_detail','apiverify_list_environments','apiverify_list_plans','apiverify_get_plan','apiverify_validate_plan','apiverify_get_run_result','apiverify_get_overview','apiverify_list_suites'].includes(t.name))){const args=tool.name==='apiverify_get_api_detail'?{api_id:'GET:/fixture/read'}:tool.name==='apiverify_get_run_result'?{run_id:run.id}:tool.name.includes('plan')?{plan_id:'fixture'}:{};assert.notEqual((await rpc('tools/call',{name:tool.name,arguments:args})).result.isError,true,tool.name);}
+ assert.equal((await rpc('tools/call',{name:'apiverify_scan_current_openapi',arguments:{}})).result.isError,true);
  const bridge=spawn(conf.command,conf.args,{cwd:root,env:{...process.env,...conf.env},stdio:['pipe','pipe','pipe']});let bridgeOut='';bridge.stdout.on('data',x=>bridgeOut+=x);bridge.stdin.end(JSON.stringify({jsonrpc:'2.0',id:9,method:'tools/list'})+'\n');await new Promise((resolve,reject)=>{bridge.on('close',code=>code===0?resolve():reject(Error('bridge '+code)));bridge.on('error',reject);});assert.equal(JSON.parse(bridgeOut.trim()).result.tools.length,tools.length);
- const denied=await fetch(base+'/api/apipilot/mcp',{method:'POST',headers:{'Content-Type':'application/json'},body:'{"jsonrpc":"2.0","id":1,"method":"tools/list"}'});assert.equal(denied.status,200);
+ const denied=await fetch(base+'/api/apiverify/mcp',{method:'POST',headers:{'Content-Type':'application/json'},body:'{"jsonrpc":"2.0","id":1,"method":"tools/list"}'});assert.equal(denied.status,200);
  const pkg=process.env.PLAYWRIGHT_PATH || 'playwright';const {chromium}=require(pkg);
  browser=await chromium.launch({executablePath:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',headless:true});
  const page=await browser.newPage({viewport:{width:1440,height:950}});const errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -118,9 +118,9 @@ async function main(){
  const sourceProject=await api('projects','POST',{name:'源码场景计划验证',sourcePath:sourceFixture});await api('apis/import','POST',fixtureOpenApi);
  await api('environments/local','PUT',{name:'本地场景自检',baseUrl:'http://127.0.0.1:17883',headers:{},variables:{name:'test'}});
  const selectedApis=['GET:/fixture/fail','POST:/fixture/create','GET:/fixture/read','GET:/fixture/protected'];
- const contextResult=await rpc('tools/call',{name:'apipilot_generate_plan',arguments:{environment_id:'local',api_ids:selectedApis}});
+ const contextResult=await rpc('tools/call',{name:'apiverify_generate_plan',arguments:{environment_id:'local',api_ids:selectedApis}});
  assert.equal(contextResult.result.isError,false,JSON.stringify(contextResult));const ctx=contextResult.result.structuredContent;
- assert.equal(ctx.mode,'client_ai');assert.equal(ctx.completed,false);assert.equal(ctx.input.basis,'sourceCode');assert.ok(ctx.instruction.includes('apipilot_create_plans'));assert.ok(ctx.instruction.includes('不是必填目录'));assert.ok(ctx.instruction.includes('数据正确性与一致性'));assert.ok(ctx.instruction.includes('资源生命周期与清理'));assert.ok(ctx.input.sources.length>0);assert.deepEqual([...ctx.selectedApiIds].sort(),selectedApis.sort());
+ assert.equal(ctx.mode,'client_ai');assert.equal(ctx.completed,false);assert.equal(ctx.input.basis,'sourceCode');assert.ok(ctx.instruction.includes('apiverify_create_plans'));assert.ok(ctx.instruction.includes('不是必填目录'));assert.ok(ctx.instruction.includes('数据正确性与一致性'));assert.ok(ctx.instruction.includes('资源生命周期与清理'));assert.ok(ctx.input.sources.length>0);assert.deepEqual([...ctx.selectedApiIds].sort(),selectedApis.sort());
  const normal=structuredClone(plan);delete normal.id;normal.name='创建后查询';normal.category='本项目的结果正确性';normal.steps.forEach(s=>s.scenario='S01 创建后查询');
  const dependency={name:'依赖服务失败',category:'外部依赖与故障处理',environmentId:'local',steps:[{...expectedError}]};
  const permission={name:'无权限访问',category:'身份、权限与数据隔离',environmentId:'local',steps:[{id:'permission',apiId:'GET:/fixture/protected',name:'验证权限拒绝',scenario:'S03 权限拒绝',input:{},extract:[],assertions:[{kind:'httpStatus',operator:'equals',expected:403}]}]};
@@ -129,20 +129,20 @@ async function main(){
  const coverage=plans.flatMap(p=>p.steps.map(s=>({apiId:s.apiId,category:p.category,scenario:s.scenario,evidence:'Fixture.cs: '+s.scenario,reason:''})));
  coverage.push({apiId:'GET:/fixture/protected',category:'待确认的跨账号权限',scenario:'',evidence:'Fixture.cs: 跨账号资源规则待明确',reason:'权限契约 <待确认>，本批未设计跨账号场景'});
  const args={project_id:ctx.projectId,revision:ctx.revision,environment_id:'local',api_ids:ctx.selectedApiIds,plans,coverage};
- const batchSchema=tools.find(t=>t.name==='apipilot_create_plans').inputSchema;assert.ok(batchSchema.properties.plans.items.properties.steps.items.properties.extract);assert.ok(batchSchema.properties.coverage.items.properties.category);assert.ok(batchSchema.properties.plans.items.required.includes('category'));assert.equal(batchSchema.properties.plans.items.properties.category.enum,undefined);assert.equal(batchSchema.properties.coverage.items.properties.category.enum,undefined);assert.ok(batchSchema.properties.plans.items.properties.steps.items.required.includes('scenario'));
+ const batchSchema=tools.find(t=>t.name==='apiverify_create_plans').inputSchema;assert.ok(batchSchema.properties.plans.items.properties.steps.items.properties.extract);assert.ok(batchSchema.properties.coverage.items.properties.category);assert.ok(batchSchema.properties.plans.items.required.includes('category'));assert.equal(batchSchema.properties.plans.items.properties.category.enum,undefined);assert.equal(batchSchema.properties.coverage.items.properties.category.enum,undefined);assert.ok(batchSchema.properties.plans.items.properties.steps.items.required.includes('scenario'));
  // Save all plans to the original project even if the active project changes.
  await api('projects/'+newProject.id+'/activate','PUT',undefined,204);
- const callsBeforeSave={...counts};const savedGenerated=await rpc('tools/call',{name:'apipilot_create_plans',arguments:args});
+ const callsBeforeSave={...counts};const savedGenerated=await rpc('tools/call',{name:'apiverify_create_plans',arguments:args});
  assert.equal(savedGenerated.result.isError,false,JSON.stringify(savedGenerated));const savedBatch=savedGenerated.result.structuredContent;
  assert.equal(savedBatch.plans.length,plans.length);assert.equal(new Set(savedBatch.plans.map(p=>p.id)).size,plans.length);assert.equal((await api('workspace')).plans.length,0);assert.deepEqual(counts,callsBeforeSave);
  await api('projects/'+sourceProject.id+'/activate','PUT',undefined,204);assert.equal((await api('workspace')).plans.length,plans.length);
  const invalidBatch=structuredClone(args);invalidBatch.plans[2].steps[0].input={query:{id:'{{fromAnotherPlan}}'}};
- const failedBatch=await rpc('tools/call',{name:'apipilot_create_plans',arguments:invalidBatch});assert.equal(failedBatch.result.isError,true);assert.equal((await api('workspace')).plans.length,plans.length);
+ const failedBatch=await rpc('tools/call',{name:'apiverify_create_plans',arguments:invalidBatch});assert.equal(failedBatch.result.isError,true);assert.equal((await api('workspace')).plans.length,plans.length);
  const combined=structuredClone(args);combined.plans=[{...normal,steps:[...normal.steps,...dependency.steps,...permission.steps]}];
- assert.equal((await rpc('tools/call',{name:'apipilot_create_plans',arguments:combined})).result.isError,true);
+ assert.equal((await rpc('tools/call',{name:'apiverify_create_plans',arguments:combined})).result.isError,true);
  const incomplete=structuredClone(args);incomplete.coverage=incomplete.coverage.filter(c=>c.apiId!=='GET:/fixture/protected');
- assert.equal((await rpc('tools/call',{name:'apipilot_create_plans',arguments:incomplete})).result.isError,true);
- const emptyPlan=structuredClone(args);emptyPlan.plans[2].steps=[];assert.equal((await rpc('tools/call',{name:'apipilot_create_plans',arguments:emptyPlan})).result.isError,true);
+ assert.equal((await rpc('tools/call',{name:'apiverify_create_plans',arguments:incomplete})).result.isError,true);
+ const emptyPlan=structuredClone(args);emptyPlan.plans[2].steps=[];assert.equal((await rpc('tools/call',{name:'apiverify_create_plans',arguments:emptyPlan})).result.isError,true);
  assert.equal((await api('workspace')).plans.length,plans.length);
  // Each plan can be executed by itself, in reverse order, with no cross-plan variables.
  for(const p of [...savedBatch.plans].reverse()){const r=await api('plans/'+p.id+'/execute','POST');assert.equal(r.passed,true,JSON.stringify(r));}
@@ -159,7 +159,7 @@ async function main(){
  await page.locator('#search').fill(normal.category);assert.equal(await page.locator('.plan-category-group').count(),1);assert.equal(await page.locator('[data-plan]').count(),2);await page.locator('#search').fill('');
  await page.screenshot({path:path.join(out,'classified-scene-plans.png'),fullPage:true});
  // Check the batch response handled by the page without contacting a real AI provider.
- let generatedRequest;await page.route('**/api/apipilot/ai/generate-plan',async route=>{generatedRequest=route.request().postDataJSON();await route.fulfill({json:savedBatch});});
+ let generatedRequest;await page.route('**/api/apiverify/ai/generate-plan',async route=>{generatedRequest=route.request().postDataJSON();await route.fulfill({json:savedBatch});});
  await page.getByText('✦ 基于代码生成多条场景计划',{exact:true}).click();await page.locator('#ai-goal').fill('基于代码分别生成正常、异常和权限校验计划');await page.locator('#generate-plan').click();
  await page.getByText('已在所属项目分别保存 4 条场景计划，可在左侧逐条查看和执行',{exact:true}).waitFor();assert.equal(generatedRequest.preferSourceCode,true);assert.equal(await page.locator('#plan-name').inputValue(),savedBatch.plans[0].name);
  await page.locator('#plan-category').fill('自定义分类 <结果核对>');await page.locator('#save-plan').click();await page.getByText('计划已保存',{exact:true}).waitFor();const renamedPlan=(await api('workspace')).plans.find(p=>p.id===savedBatch.plans[0].id);assert.equal(renamedPlan.category,'自定义分类 <结果核对>');assert.ok(renamedPlan.coverage.filter(c=>c.scenario).every(c=>c.category===renamedPlan.category));
@@ -168,12 +168,12 @@ async function main(){
  const pending=structuredClone(normal);pending.name='待补参数仍保留创建与结果查询';pending.parameters=[{name:'recordName',description:'隔离测试记录名，字符串',value:null},{name:'expectedId',description:'本地fixture返回的ID，JSON整数',value:42}];
  pending.steps[0].input.body.name='{{recordName}}';pending.steps[1].assertions[0].expected='{{expectedId}}';
  const pendingArgs={...args,api_ids:['POST:/fixture/create','GET:/fixture/read'],plans:[pending],coverage:pending.steps.map(s=>({apiId:s.apiId,category:pending.category,scenario:s.scenario,evidence:'Fixture create followed by read'}))};
- const beforePending={...counts};const pendingResult=await rpc('tools/call',{name:'apipilot_create_plans',arguments:pendingArgs});assert.equal(pendingResult.result.isError,false,JSON.stringify(pendingResult));
+ const beforePending={...counts};const pendingResult=await rpc('tools/call',{name:'apiverify_create_plans',arguments:pendingArgs});assert.equal(pendingResult.result.isError,false,JSON.stringify(pendingResult));
  let pendingPlan=pendingResult.result.structuredContent.plans[0];assert.equal(pendingPlan.steps.length,2);assert.equal(pendingPlan.parameters[0].value,null);
  const notReady=await api('plans/'+pendingPlan.id+'/validate','POST');assert.equal(notReady.valid,false);assert.ok(notReady.errors.some(e=>e.includes('recordName')));
  await api('plans/'+pendingPlan.id+'/execute','POST',undefined,400);assert.deepEqual(counts,beforePending);
  const manualArgs=structuredClone(pendingArgs);manualArgs.plans[0].name='保留上传与等待的完整流程';manualArgs.plans[0].steps.splice(1,0,{id:'manual-wait',kind:'manual',apiId:'',name:'等待后台任务完成并检查结果文件',scenario:pending.steps[0].scenario,instructions:'使用本次创建ID等待任务成功，验证结果文件存在；超时应失败。来源 Fixture asynchronous workflow。',input:{},extract:[],assertions:[]});
- const manualResult=await rpc('tools/call',{name:'apipilot_create_plans',arguments:manualArgs});assert.equal(manualResult.result.isError,false,JSON.stringify(manualResult));const manualPlan=manualResult.result.structuredContent.plans[0];assert.equal(manualPlan.steps.length,3);assert.equal(manualPlan.steps[1].kind,'manual');
+ const manualResult=await rpc('tools/call',{name:'apiverify_create_plans',arguments:manualArgs});assert.equal(manualResult.result.isError,false,JSON.stringify(manualResult));const manualPlan=manualResult.result.structuredContent.plans[0];assert.equal(manualPlan.steps.length,3);assert.equal(manualPlan.steps[1].kind,'manual');
  const manualReady=await api('plans/'+manualPlan.id+'/validate','POST');assert.ok(manualReady.errors.some(e=>e.includes('人工衔接')));await api('plans/'+manualPlan.id+'/execute','POST',undefined,400);assert.deepEqual(counts,beforePending);
  const pendingSchema=batchSchema.properties.plans.items.properties;assert.ok(pendingSchema.parameters.items.properties.value);assert.ok(pendingSchema.steps.items.properties.kind.enum.includes('manual'));assert.ok(pendingSchema.steps.items.properties.instructions);
  await page.reload();await page.locator('nav [data-view="plans"]').click();await page.locator('[data-plan="'+pendingPlan.id+'"]').click();assert.ok((await page.locator('#plan-parameters').inputValue()).includes('recordName'));

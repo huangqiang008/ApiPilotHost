@@ -6,4 +6,8 @@ publish/
 *.user
 *.suo
 tools/ApiPilot.Export/artifacts/
+tools/ApiVerify.Export/artifacts/
 .openidea/
+.presentation-build/
+.slidep/
+.workbuddy/

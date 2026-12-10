@@ -1,7 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using FarmPaperlessService.ApiPilot;
+using FarmPaperlessService.ApiVerify;
 using Microsoft.AspNetCore.DataProtection;
 
 internal static class WorkbenchFeatureChecks
@@ -10,10 +10,10 @@ internal static class WorkbenchFeatureChecks
     {
         var suffix = Guid.NewGuid().ToString("N");
         var oldData = Environment.GetEnvironmentVariable("APIPILOT_DATA_DIR");
-        Environment.SetEnvironmentVariable("APIPILOT_DATA_DIR", Path.Combine(Path.GetTempPath(), "apipilot-features-" + suffix));
-        var store = new ApiPilotStore(new EphemeralDataProtectionProvider());
+        Environment.SetEnvironmentVariable("APIPILOT_DATA_DIR", Path.Combine(Path.GetTempPath(), "apiverify-features-" + suffix));
+        var store = new ApiVerifyStore(new EphemeralDataProtectionProvider());
         Environment.SetEnvironmentVariable("APIPILOT_DATA_DIR", oldData);
-        var source = Path.Combine(Path.GetTempPath(), "apipilot-scan-" + suffix);
+        var source = Path.Combine(Path.GetTempPath(), "apiverify-scan-" + suffix);
         Directory.CreateDirectory(source);
         var first = Path.Combine(source, "First.csproj");
         await File.WriteAllTextAsync(first, "<Project Sdk=\"Microsoft.NET.Sdk.Web\" />");
@@ -24,7 +24,7 @@ internal static class WorkbenchFeatureChecks
         string Id(object preview) => JsonSerializer.SerializeToElement(preview, new JsonSerializerOptions(JsonSerializerDefaults.Web)).GetProperty("previewId").GetString()!;
         void Check(bool value, string message) { if (!value) throw new Exception(message); }
         await store.WriteAsync(s => { s.Projects.Clear(); s.ActiveProjectId = suffix; s.Projects.Add(new() { Id = suffix, SourcePath = source, Workspace = new() { ProjectId = suffix, Environments = new() { new() { Id = "local", BaseUrl = "http://fixture.test" } } } }); return true; });
-        var scans = new ApiPilotScans(store);
+        var scans = new ApiVerifyScans(store);
         await scans.ApplyAsync(Id(await scans.PrepareAsync(source + Path.DirectorySeparatorChar, default, Scan)), default);
         Check(await store.ReadAsync(s => s.Projects.Count == 1 && s.Workspace.Apis.Count == 1), "目录扫描没有复用已有项目");
         await File.WriteAllTextAsync(Path.Combine(source, "Second.csproj"), "<Project Sdk=\"Microsoft.NET.Sdk.Web\" />");

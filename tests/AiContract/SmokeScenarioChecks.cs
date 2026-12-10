@@ -1,21 +1,21 @@
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using FarmPaperlessService.ApiPilot;
+using FarmPaperlessService.ApiVerify;
 
 internal static class SmokeScenarioChecks
 {
-    internal static async Task RunAsync(ApiPilotStore store)
+    internal static async Task RunAsync(ApiVerifyStore store)
     {
         var originalId = await store.ReadAsync(s => s.ActiveProjectId);
-        var workspace = new ApiPilotWorkspace();
-        workspace.Environments.Add(new ApiPilotEnvironment { Id = "smoke-env", BaseUrl = "http://fixture.invalid" });
-        workspace.Apis.Add(new ApiPilotOperation { Id = "GET:/missing", Path = "/missing", Method = "GET",
-            Parameters = new() { new ApiPilotParameter { Name = "id", In = "query", Required = true } } });
-        workspace.Apis.Add(new ApiPilotOperation { Id = "POST:/ok", Path = "/ok", Method = "POST", RequestContentType = "application/json",
+        var workspace = new ApiVerifyWorkspace();
+        workspace.Environments.Add(new ApiVerifyEnvironment { Id = "smoke-env", BaseUrl = "http://fixture.invalid" });
+        workspace.Apis.Add(new ApiVerifyOperation { Id = "GET:/missing", Path = "/missing", Method = "GET",
+            Parameters = new() { new ApiVerifyParameter { Name = "id", In = "query", Required = true } } });
+        workspace.Apis.Add(new ApiVerifyOperation { Id = "POST:/ok", Path = "/ok", Method = "POST", RequestContentType = "application/json",
             RequestSchema = JsonSerializer.SerializeToElement(new { type = "object", required = new[] { "name" }, properties = new { name = new { type = "string" } } }) });
-        ApiPilotAssertion Status(int code) => new() { Kind = "httpStatus", Operator = "equals", Expected = JsonSerializer.SerializeToElement(code) };
-        var plan = new ApiPilotPlan { Id = "smoke", Name = "冒烟测试集", EnvironmentId = "smoke-env", Steps = new()
+        ApiVerifyAssertion Status(int code) => new() { Kind = "httpStatus", Operator = "equals", Expected = JsonSerializer.SerializeToElement(code) };
+        var plan = new ApiVerifyPlan { Id = "smoke", Name = "冒烟测试集", EnvironmentId = "smoke-env", Steps = new()
         {
             new() { Id = "negative", ApiId = "GET:/missing", Name = "缺参负例", Scenario = "S01 缺参", AllowInvalidInput = true, Assertions = new() { Status(400) } },
             new() { Id = "fail", ApiId = "GET:/missing", Name = "非预期错误", Scenario = "S02 主链路", Input = new JsonObject { ["query"] = new JsonObject { ["id"] = 1 } }, Assertions = new() { Status(200) } },
@@ -23,19 +23,19 @@ internal static class SmokeScenarioChecks
             new() { Id = "independent", ApiId = "POST:/ok", Name = "独立场景继续", Scenario = "S03 正常", Input = new JsonObject { ["body"] = new JsonObject { ["name"] = "isolated" } }, Assertions = new() { Status(200) } }
         } };
         foreach (var step in plan.Steps)
-            plan.Coverage.Add(new ApiPilotCoverage { ApiId = step.ApiId, Scenario = step.Scenario, Evidence = "SyntheticFixture controller branch" });
+            plan.Coverage.Add(new ApiVerifyCoverage { ApiId = step.ApiId, Scenario = step.Scenario, Evidence = "SyntheticFixture controller branch" });
         void ExpectInvalid(string label)
         {
-            if (ApiPilotRunner.ValidateForStorage(plan, workspace).Count == 0) throw new Exception(label);
+            if (ApiVerifyRunner.ValidateForStorage(plan, workspace).Count == 0) throw new Exception(label);
         }
-        if (ApiPilotRunner.ValidateForStorage(plan, workspace).Count != 0) throw new Exception("有效多场景测试集未通过校验");
+        if (ApiVerifyRunner.ValidateForStorage(plan, workspace).Count != 0) throw new Exception("有效多场景测试集未通过校验");
         plan.Steps[0].AllowInvalidInput = false;
         ExpectInvalid("未显式开启非法输入就绕过了必填校验");
         plan.Steps[0].AllowInvalidInput = true;
         plan.Steps[0].Assertions.Clear();
         ExpectInvalid("负例没有失败断言仍可保存");
         plan.Steps[0].Assertions.Add(Status(400));
-        plan.Steps[2].Extract.Add(new ApiPilotExtraction { Name = "previousId", JsonPath = "$.data.id" });
+        plan.Steps[2].Extract.Add(new ApiVerifyExtraction { Name = "previousId", JsonPath = "$.data.id" });
         plan.Steps[3].Input["body"]!["name"] = "{{previousId}}";
         ExpectInvalid("跨场景变量引用被接受");
         plan.Steps[3].Input["body"]!["name"] = "isolated";
@@ -48,28 +48,28 @@ internal static class SmokeScenarioChecks
         plan.Coverage[0].Scenario = "不存在的场景";
         ExpectInvalid("覆盖清单可以虚构已覆盖场景");
         plan.Coverage[0].Scenario = "S01 缺参";
-        try { ApiPilotPlanContext.ValidateCoverage(plan, new[] { new ApiPilotOperation { Id = "GET:/uncovered" } }); throw new Exception("接口覆盖缺口被忽略"); }
+        try { ApiVerifyPlanContext.ValidateCoverage(plan, new[] { new ApiVerifyOperation { Id = "GET:/uncovered" } }); throw new Exception("接口覆盖缺口被忽略"); }
         catch (InvalidDataException) { }
         foreach (var c in plan.Coverage) c.Category = "正常链路";
-        ApiPilotPlanContext.ValidateCoverage(plan, workspace.Apis);
+        ApiVerifyPlanContext.ValidateCoverage(plan, workspace.Apis);
         plan.Coverage[0].Category = "  ";
-        try { ApiPilotPlanContext.ValidateCoverage(plan, workspace.Apis); throw new Exception("空白测试分类被接受"); }
+        try { ApiVerifyPlanContext.ValidateCoverage(plan, workspace.Apis); throw new Exception("空白测试分类被接受"); }
         catch (InvalidDataException) { }
         plan.Coverage[0].Category = new string('分', 61);
-        try { ApiPilotPlanContext.ValidateCoverage(plan, workspace.Apis); throw new Exception("超长测试分类被接受"); }
+        try { ApiVerifyPlanContext.ValidateCoverage(plan, workspace.Apis); throw new Exception("超长测试分类被接受"); }
         catch (InvalidDataException) { }
         plan.Coverage[0].Category = "本项目的数据回滚风险";
-        ApiPilotPlanContext.ValidateCoverage(plan, workspace.Apis);
+        ApiVerifyPlanContext.ValidateCoverage(plan, workspace.Apis);
 
-        await store.WriteAsync(s => { s.Projects.Add(new ApiPilotProject { Id = "smoke-fixture", Workspace = workspace }); s.ActiveProjectId = "smoke-fixture"; s.Workspace.Plans.Add(plan); return true; });
+        await store.WriteAsync(s => { s.Projects.Add(new ApiVerifyProject { Id = "smoke-fixture", Workspace = workspace }); s.ActiveProjectId = "smoke-fixture"; s.Workspace.Plans.Add(plan); return true; });
         var handler = new BusinessHandler();
-        var runner = new ApiPilotRunner(new HttpClient(handler), store);
+        var runner = new ApiVerifyRunner(new HttpClient(handler), store);
         var run = await runner.RunAsync(plan.Id);
         if (run.Passed || run.Steps.Count != 4 || !run.Steps[0].Passed || run.Steps[1].Passed || !run.Steps[2].Skipped || !run.Steps[3].Passed || handler.Calls != 3)
             throw new Exception("场景级失败隔离或预期 HTTP 错误判断失败");
         await store.WriteAsync(s => {
             var steps = s.Workspace.Plans[0].Steps;
-            steps[0].Assertions.Add(new ApiPilotAssertion { Kind = "jsonPath", Path = "$.error", Expected = JsonSerializer.SerializeToElement("different") });
+            steps[0].Assertions.Add(new ApiVerifyAssertion { Kind = "jsonPath", Path = "$.error", Expected = JsonSerializer.SerializeToElement("different") });
             return true;
         });
         var wrongBusinessValue = await runner.RunAsync(plan.Id);

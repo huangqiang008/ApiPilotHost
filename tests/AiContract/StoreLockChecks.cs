@@ -1,8 +1,8 @@
-using FarmPaperlessService.ApiPilot;
+using FarmPaperlessService.ApiVerify;
 
 internal static class StoreLockChecks
 {
-    internal static async Task RunAsync(ApiPilotStore store)
+    internal static async Task RunAsync(ApiVerifyStore store)
     {
         if (!OperatingSystem.IsWindows()) return;
         var path = Path.Combine(Environment.GetEnvironmentVariable("APIPILOT_DATA_DIR")!, "workspace.v1.protected");
