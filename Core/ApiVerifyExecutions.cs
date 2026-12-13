@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
+using System.Security.Cryptography;
 using Microsoft.Extensions.Hosting;
 
 namespace FarmPaperlessService.ApiVerify;
@@ -16,6 +17,8 @@ public sealed class ApiVerifyExecutions(ApiVerifyStore store, IServiceScopeFacto
     private readonly ConcurrentDictionary<string, Active> active = new();
     private readonly SemaphoreSlim startGate = new(1, 1);
     private static T Copy<T>(T value) => JsonSerializer.Deserialize<T>(JsonSerializer.Serialize(value))!;
+    internal static string BatchRevision(ApiVerifyWorkspace workspace) => Convert.ToHexString(SHA256.HashData(
+        JsonSerializer.SerializeToUtf8Bytes(new { workspace.ProjectId, workspace.Plans, workspace.Environments, workspace.Apis, workspace.Schemas })));
 
     internal async Task<ApiVerifyExecution> StartAsync(ApiVerifyExecutionRequest request, CancellationToken ct)
     {
@@ -26,15 +29,25 @@ public sealed class ApiVerifyExecutions(ApiVerifyStore store, IServiceScopeFacto
             var workspace = await store.ReadAsync(s => s.Workspace, ct);
             var plan = workspace.Plans.FirstOrDefault(p => p.Id == request.TargetId);
             var suite = workspace.Suites.FirstOrDefault(p => p.Id == request.TargetId);
+            if (request.Kind == "batch")
+            {
+                if (request.ProjectId != workspace.ProjectId || request.Revision != BatchRevision(workspace))
+                    throw new InvalidOperationException("项目、计划或环境已变化，请重新打开批量执行页面确认。");
+                if (request.PlanIds is null || request.PlanIds.Count is < 1 or > 50 || request.PlanIds.Any(string.IsNullOrWhiteSpace) || request.PlanIds.Distinct().Count() != request.PlanIds.Count)
+                    throw new ArgumentException("每批请选择1–50条不重复的计划。");
+                suite = new() { Id = "batch_" + Guid.NewGuid().ToString("N"), Name = "批量执行 · " + request.PlanIds.Count + " 条计划", PlanIds = request.PlanIds.ToList() };
+            }
             var errors = request.Kind switch
             {
                 "plan" when plan is not null => ApiVerifyRunner.ValidateForExecution(plan, workspace),
                 "suite" when suite is not null => ApiVerifySuites.Check(suite, workspace).SelectMany(i => i.Errors.Select(e => i.Name + "：" + e)).ToList(),
+                "batch" => ApiVerifySuites.Check(suite!, workspace).SelectMany(i => i.Errors.Select(e => i.Name + "：" + e)).ToList(),
                 _ => throw new ArgumentException("计划或测试集不存在。")
             };
             if (errors.Count > 0) throw new InvalidOperationException(string.Join("；", errors));
             var execution = new ApiVerifyExecution { ProjectId = workspace.ProjectId, Kind = request.Kind, TargetId = request.TargetId,
-                Name = request.Kind == "plan" ? plan!.Name : suite!.Name };
+                Name = request.Kind == "plan" ? plan!.Name : suite!.Name,
+                SuiteRun = request.Kind == "batch" ? new() { SuiteId = suite!.Id, Name = suite.Name, ProjectId = workspace.ProjectId, Items = ApiVerifySuites.Check(suite, workspace) } : null };
             await store.WriteAsync(s =>
             {
                 var target = s.Projects.FirstOrDefault(p => p.Id == workspace.ProjectId)?.Workspace ?? throw new InvalidOperationException("项目已被删除。");
@@ -93,6 +106,20 @@ public sealed class ApiVerifyExecutions(ApiVerifyStore store, IServiceScopeFacto
         if (active.TryGetValue(id, out var current))
         { lock (current.Gate) return current.Value.ProjectId == projectId ? Copy(current.Value) : null; }
         return await store.ReadAsync(s => s.Projects.First(p => p.Id == projectId).Workspace.Executions.FirstOrDefault(e => e.Id == id), ct);
+    }
+
+    internal async Task<object> CleanupAsync(ApiVerifyCleanupRequest request, CancellationToken ct)
+    {
+        // Serialize with starts so a selected plan cannot begin between validation and removal.
+        await startGate.WaitAsync(ct);
+        try
+        {
+            var tasks = new List<ApiVerifyExecution>();
+            foreach (var current in active.Values)
+                lock (current.Gate) tasks.Add(Copy(current.Value));
+            return await store.WriteAsync(s => ApiVerifyCleanup.Apply(s.Workspace, request, tasks), ct);
+        }
+        finally { startGate.Release(); }
     }
 
     internal async Task<bool> StopAsync(string id, CancellationToken ct)

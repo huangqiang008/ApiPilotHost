@@ -18,6 +18,9 @@ public sealed class ApiVerifyExecutionRequest
 {
     public string Kind { get; set; } = "plan";
     public string TargetId { get; set; } = "";
+    public string ProjectId { get; set; } = "";
+    public string Revision { get; set; } = "";
+    public List<string> PlanIds { get; set; } = new();
 }
 
 public sealed class ApiVerifyExecution

@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using Microsoft.OpenApi.Models;
 using Microsoft.OpenApi.Writers;
 using Microsoft.AspNetCore.Mvc.ApiExplorer;
+using Microsoft.AspNetCore.Mvc.Controllers;
 using Swashbuckle.AspNetCore.Swagger;
 using Swashbuckle.AspNetCore.SwaggerGen;
 
@@ -42,6 +43,7 @@ var document = app.Services.GetRequiredService<ISwaggerProvider>().GetSwagger("v
 using var text = new StringWriter();
 document.SerializeAsV3(new OpenApiJsonWriter(text));
 var json = JsonNode.Parse(text.ToString())!.AsObject();
+ApplyControllerGroups(json, app.Services.GetRequiredService<IApiDescriptionGroupCollectionProvider>().ApiDescriptionGroups.Items.SelectMany(g => g.Items));
 if (targetProject is not null)
 {
     var inference = new ResponseDataInference(targetProject, Path.GetDirectoryName(assembly.Location)!, type =>
@@ -61,7 +63,6 @@ if (targetProject is not null)
     });
     var expanded = inference.Apply(json, app.Services.GetRequiredService<IApiDescriptionGroupCollectionProvider>().ApiDescriptionGroups.Items.SelectMany(g => g.Items));
     Console.WriteLine($"已按代码展开 {expanded} 个接口的返回 data，并从源码注释或赋值生成 {inference.DescriptionCount} 项说明。");
-    ApplyDirectoryGroups(json, Path.GetDirectoryName(targetProject)!);
 }
 // 保留手工核验过的表单、响应和认证说明，同时以编译结果为路由与参数来源。
 var previous = File.Exists(output) ? JsonNode.Parse(await File.ReadAllTextAsync(output)) : null;
@@ -117,24 +118,14 @@ Assembly? TryLoad(string path)
     catch (FileLoadException) { return null; }
 }
 
-void ApplyDirectoryGroups(JsonObject document, string projectDirectory)
+void ApplyControllerGroups(JsonObject document, IEnumerable<ApiDescription> descriptions)
 {
-    var controllerDirectories = Directory.EnumerateFiles(projectDirectory, "*Controller.cs", SearchOption.AllDirectories)
-        .Where(path => !path.Contains(Path.DirectorySeparatorChar + "bin" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) &&
-                       !path.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
-        .GroupBy(path => Path.GetFileNameWithoutExtension(path), StringComparer.OrdinalIgnoreCase)
-        .ToDictionary(group => group.Key, group => group.First(), StringComparer.OrdinalIgnoreCase);
-    if (document["paths"] is not JsonObject paths) return;
-    foreach (var path in paths)
-    foreach (var operation in (path.Value as JsonObject ?? new JsonObject()))
+    foreach (var api in descriptions)
     {
-        if (operation.Value is not JsonObject details || details["tags"] is not JsonArray tags || tags.Count == 0) continue;
-        var controllerName = tags[0]?.GetValue<string>();
-        if (string.IsNullOrWhiteSpace(controllerName)) continue;
-        var fileName = controllerName.EndsWith("Controller", StringComparison.OrdinalIgnoreCase) ? controllerName : controllerName + "Controller";
-        if (!controllerDirectories.TryGetValue(fileName, out var controllerPath)) continue;
-        var relativeDirectory = Path.GetRelativePath(projectDirectory, Path.GetDirectoryName(controllerPath)!);
-        tags[0] = relativeDirectory == "." ? "根目录" : relativeDirectory.Replace(Path.DirectorySeparatorChar, '/');
+        if (api.ActionDescriptor is not ControllerActionDescriptor action || api.RelativePath is null || api.HttpMethod is null) continue;
+        var path = "/" + api.RelativePath.Split('?')[0].TrimStart('/');
+        if (document["paths"]?[path]?[api.HttpMethod.ToLowerInvariant()] is not JsonObject operation) continue;
+        operation["tags"] = new JsonArray(action.ControllerName);
     }
 }
 

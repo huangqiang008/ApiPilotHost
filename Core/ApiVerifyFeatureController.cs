@@ -52,9 +52,19 @@ public sealed partial class ApiVerifyController
     [HttpPost("executions")]
     public async Task<IActionResult> StartExecution([FromBody] ApiVerifyExecutionRequest request, CancellationToken ct)
     {
-        if (request.Kind != "plan") return BadRequest(new { error = "当前版本仅支持执行单条计划。" });
+        if (request.Kind is not ("plan" or "batch")) return BadRequest(new { error = "请选择单条或批量执行计划。" });
         try { return Ok(await HttpContext.RequestServices.GetRequiredService<ApiVerifyExecutions>().StartAsync(request, ct)); }
         catch (Exception e) when (e is InvalidOperationException or ArgumentException) { return BadRequest(new { error = e.Message }); }
+    }
+
+    [HttpGet("executions/batch-preparation")]
+    public async Task<IActionResult> BatchPreparation(CancellationToken ct)
+    {
+        var workspace = await store.ReadAsync(s => s.Workspace, ct);
+        return Ok(new { projectId = workspace.ProjectId, revision = ApiVerifyExecutions.BatchRevision(workspace),
+            items = workspace.Plans.Select(plan => new { planId = plan.Id, plan.Name, plan.Category, steps = plan.Steps.Count,
+                environment = workspace.Environments.FirstOrDefault(e => e.Id == plan.EnvironmentId) is { } env ? env.Name + " · " + env.BaseUrl : "未配置环境",
+                errors = ApiVerifyRunner.ValidateForExecution(plan, workspace) }) });
     }
 
     [HttpGet("executions/{id}")]

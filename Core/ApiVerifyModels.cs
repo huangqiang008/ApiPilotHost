@@ -18,8 +18,12 @@ public sealed class ApiVerifyWorkspace
     public List<ApiVerifyEnvironment> Environments { get; set; } = new List<ApiVerifyEnvironment>();
     /// <summary>AI 生成或手工编辑的执行计划。</summary>
     public List<ApiVerifyPlan> Plans { get; set; } = new List<ApiVerifyPlan>();
+    /// <summary>智能体的计划生成记录，保留未自动覆盖的场景，不替代外部用例库。</summary>
+    public List<ApiVerifyGeneration> Generations { get; set; } = new();
     /// <summary>最近的执行记录。</summary>
     public List<ApiVerifyRun> Runs { get; set; } = new List<ApiVerifyRun>();
+    /// <summary>每条计划的最近执行摘要，完整报告按原有历史保留策略处理。</summary>
+    public List<ApiVerifyLatestResult> LatestResults { get; set; } = new();
     public List<ApiVerifySuite> Suites { get; set; } = new();
     public List<ApiVerifySuiteRun> SuiteRuns { get; set; } = new();
     public ApiVerifyScanChanges? LastScan { get; set; }
@@ -190,6 +194,8 @@ public sealed class ApiVerifyPlan
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
     /// <summary>计划生成来源。</summary>
     public string Source { get; set; } = "manual";
+    public string? GenerationId { get; set; }
+    public ApiVerifyPlanDesign? Design { get; set; }
     public bool NeedsReview { get; set; }
     public List<string> ReviewReasons { get; set; } = new();
     /// <summary>场景与接口覆盖清单；未覆盖项必须说明原因。</summary>
@@ -376,6 +382,11 @@ public sealed class ApiVerifyRun
     public string PlanId { get; set; } = "";
     /// <summary>计划名称。</summary>
     public string PlanName { get; set; } = "";
+    /// <summary>执行时的计划分类；null 表示旧记录未保存此信息。</summary>
+    public string? PlanCategory { get; set; }
+    /// <summary>执行时的环境标识及名称，不包含凭据。</summary>
+    public string? EnvironmentId { get; set; }
+    public string? EnvironmentName { get; set; }
     /// <summary>开始时间。</summary>
     public DateTimeOffset StartedAt { get; set; }
     /// <summary>结束时间。</summary>

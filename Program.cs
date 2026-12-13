@@ -24,6 +24,7 @@ builder.Services.AddHttpClient<ApiVerifyRunner>(c => c.Timeout = TimeSpan.FromSe
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
 builder.Services.AddTransient<ApiVerifyAiService>();
 builder.Services.AddTransient<ApiVerifyDescriptionService>();
+builder.Services.AddSingleton<ApiVerifyDescriptionSchemas>();
 builder.Services.AddTransient<ApiVerifySuites>();
 builder.Services.AddSingleton<ApiVerifyScans>();
 builder.Services.AddSingleton<ApiVerifyExecutions>();

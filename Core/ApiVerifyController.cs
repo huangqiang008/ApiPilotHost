@@ -458,7 +458,7 @@ public sealed partial class ApiVerifyController : ControllerBase
                     protocolVersion = "2024-11-05",
                     capabilities = new { tools = new { listChanged = false } },
                     serverInfo = new { name = "apiverify-local", version = "1.0.0" },
-                    instructions = "本机 API 工作台 MCP。访问受当前 OpenAPI API 库和用户批准的环境限制。先检查并编辑执行计划，再显式调用 apiverify_execute_plan 执行。"
+                    instructions = "本机 API 集成测试工作台 MCP，不生成单元测试。访问受当前 OpenAPI API 库和用户批准的环境限制。先检查并编辑执行计划，再显式调用 apiverify_execute_plan 执行。"
                 }),
                 "notifications/initialized" => McpAccepted(),
                 "ping" => JsonRpcOk(id, new { }),

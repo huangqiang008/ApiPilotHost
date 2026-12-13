@@ -9,8 +9,11 @@ using System.Xml.Linq;
 namespace FarmPaperlessService.ApiVerify;
 
 /// <summary>从相关源码推断当前项目的缺失说明，显式调用后逐个接口保存。</summary>
-public sealed class ApiVerifyDescriptionService(IHttpClientFactory clients, ApiVerifyStore store)
+public sealed class ApiVerifyDescriptionService(IHttpClientFactory clients, ApiVerifyStore store, ApiVerifyDescriptionSchemas sourceSchemas)
 {
+    public ApiVerifyDescriptionService(IHttpClientFactory clients, ApiVerifyStore store)
+        : this(clients, store, new ApiVerifyDescriptionSchemas(store)) { }
+
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) { MaxDepth = 64 };
     private const string Marker = "[AI 推断] ";
     private const string DescriptionScope = "同时检查接口说明、请求参数、请求体及全部响应状态和媒体类型中的返回字段，" +
@@ -21,11 +24,13 @@ public sealed class ApiVerifyDescriptionService(IHttpClientFactory clients, ApiV
     {
         var project = await store.ReadAsync(state => state.Projects.First(p => p.Id == state.ActiveProjectId), cancellationToken);
         if (!string.IsNullOrWhiteSpace(apiId)) return await GetContextForProjectAsync(project.Id, apiId, cancellationToken);
+        var sourceSchema = await sourceSchemas.RefreshAsync(project.Id, cancellationToken);
+        project = await store.ReadAsync(state => state.Projects.First(p => p.Id == project.Id), cancellationToken);
         return new {
-            mode = "client_ai", projectId = project.Id, total = project.Workspace.Apis.Count, added = 0, completed = false,
+            mode = "client_ai", projectId = project.Id, total = project.Workspace.Apis.Count, added = 0, completed = false, sourceSchema,
             apis = project.Workspace.Apis.Select(api => new { apiId = api.Id, api.Method, api.Path }),
             instruction = "这是全项目补充任务清单，不是补充完成结果。不需要配置工作台 AI。请使用你自身的模型依次完成所有接口：" +
-                DescriptionScope +
+                DescriptionScope + "已先尝试从绑定源码更新返回结构。检查 sourceSchema：failed/unavailable 表示未能更新；partial 的 unresolvedApis 仍无法确定，不能宣称返回结构已完整。" +
                 "使用本次 projectId、每项 apiId 调用 apiverify_complete_descriptions(action=context)；根据 input.sources 为 input.targets 生成说明；" +
                 "调用 apiverify_complete_descriptions(action=save)，提交 project_id、api_id、revision、items（id、description、evidence）。" +
                 "每个接口先读取再保存，避免共享模型版本过期；已有说明跳过，证据不足留空，单个接口失败继续处理其余接口。" +
@@ -67,6 +72,7 @@ public sealed class ApiVerifyDescriptionService(IHttpClientFactory clients, ApiV
 
     private async Task<DescriptionResult> CompleteApiAsync(string projectId, string apiId, CancellationToken cancellationToken)
     {
+        await sourceSchemas.RefreshAsync(projectId, cancellationToken);
         var snapshot = await store.ReadAsync(state => new {
             Project = state.Projects.FirstOrDefault(p => p.Id == projectId) ?? throw new InvalidOperationException("项目已删除，请重新尝试。"), state.Ai
         }, cancellationToken);
@@ -111,9 +117,12 @@ public sealed class ApiVerifyDescriptionService(IHttpClientFactory clients, ApiV
     {
         var project = await store.ReadAsync(state => state.Projects.FirstOrDefault(p => p.Id == projectId)
             ?? throw new InvalidOperationException("项目不存在，请重新获取任务清单。"), cancellationToken);
+        if (!project.Workspace.Apis.Any(a => a.Id.Equals(apiId, StringComparison.OrdinalIgnoreCase))) throw new KeyNotFoundException("接口不存在。");
+        var sourceSchema = await sourceSchemas.RefreshAsync(projectId, cancellationToken);
+        project = await store.ReadAsync(state => state.Projects.First(p => p.Id == projectId), cancellationToken);
         var context = BuildContext(project, apiId);
-        return new { mode = "client_ai", projectId = context.ProjectId, apiId, context.Revision, context.Input,
-            instruction = DescriptionScope + "仅为 targets 生成有 sources 原文证据支持的说明；证据不足留空。使用 apiverify_complete_descriptions(action=save) 提交 id、description、evidence。" };
+        return new { mode = "client_ai", projectId = context.ProjectId, apiId, context.Revision, sourceSchema, context.Input,
+            instruction = DescriptionScope + "已先尝试从源码展开 data，sourceSchema 报告结构更新结果；失败或仍未确定的结构必须如实报告。仅为 targets 生成有 sources 原文证据支持的说明；证据不足留空。使用 apiverify_complete_descriptions(action=save) 提交 id、description、evidence。" };
     }
 
     public async Task<object> SaveAsync(string projectId, string apiId, string revision, JsonArray items, CancellationToken cancellationToken)
@@ -221,7 +230,8 @@ public sealed class ApiVerifyDescriptionService(IHttpClientFactory clients, ApiV
         };
         var prompt = JsonSerializer.Serialize(input, JsonOptions);
         if (Encoding.UTF8.GetByteCount(prompt) > 300_000) throw new InvalidOperationException("接口定义及相关源码过大，无法一次提交给 AI。 ");
-        var revision = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { project.Id, api, schemas = project.Workspace.Schemas, sources }, JsonOptions))));
+        var sourceRevision = ApiVerifyDescriptionSchemas.SourceRevision(project.SourcePath);
+        var revision = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { project.Id, api, schemas = project.Workspace.Schemas, sources, sourceRevision }, JsonOptions))));
         return new DescriptionContext(project.Id, apiId, revision, apiNode, schemas, candidates, sources, prompt, input);
     }
 

@@ -8,13 +8,15 @@ namespace FarmPaperlessService.ApiVerify;
 public sealed partial class ApiVerifyController
 {
     private static string WorkspaceRevision(ApiVerifyWorkspace workspace) => Convert.ToHexString(SHA256.HashData(
-        JsonSerializer.SerializeToUtf8Bytes(new { workspace.Apis, workspace.Schemas, workspace.Environments, workspace.Plans }, JsonOptions)));
+        JsonSerializer.SerializeToUtf8Bytes(new { workspace.Apis, workspace.Schemas, workspace.Environments, workspace.Plans, workspace.Generations }, JsonOptions)));
 
     private static object CompactPlanSchema()
     {
         var schema = JsonSerializer.SerializeToNode(PlanSchema(), JsonOptions)!.AsObject();
         var properties = schema["properties"]!.AsObject();
         properties.Remove("dataRows"); properties.Remove("coverage");
+        properties["generationId"] = JsonSerializer.SerializeToNode(new { type = "string" });
+        properties["design"] = ApiVerifyGenerationPolicy.DesignSchema();
         var step = properties["steps"]!["items"]!["properties"]!.AsObject();
         step.Remove("scenario"); step.Remove("instructions");
         step["kind"] = JsonSerializer.SerializeToNode(new { type = "string", @enum = new[] { "api", "download" } });
@@ -30,9 +32,9 @@ public sealed partial class ApiVerifyController
         return new[] {
             T("apiverify_scan_apis", "扫描接口。action=preview返回变更和previewId，不写入；确认后action=apply提交preview_id。source_path省略用当前绑定，不调用业务接口。", new { action = Choice("preview", "apply"), source_path = Text(), preview_id = Text() }, "action"),
             T("apiverify_get_apis", "搜索接口，指定api_id读完整详情。分页返回total/offset/limit；查询不发送业务请求。", new { api_id = Text(), keyword = Text(), group = Text(), offset = new { type = "integer", minimum = 0 }, limit = new { type = "integer", minimum = 1, maximum = 200 } }),
-            T("apiverify_complete_descriptions", "使用当前智能体补说明。action=context无api_id时返回全项目任务清单；有api_id时返回缺失字段/源码/revision。智能体分析后action=save提交project_id/api_id/revision/items。先读后存、逐个接口完成，added才算保存数。", new { action = Choice("context", "save"), project_id = Text(), api_id = Text(), revision = Text(), items = new { type = "array", maxItems = 200, items = new { type = "object", properties = new { id = Text(), description = new { type = "string", maxLength = 500 }, evidence = new { type = "string", minLength = 8 } }, required = new[] { "id", "description", "evidence" }, additionalProperties = false } } }, "action"),
-            T("apiverify_get_plan_context", "列出计划和环境；指定plan_id读取已有计划与结构；include_source=true或给goal/test_cases/test_case_files时读取源码/测例帮助生成或修改。返回projectId/revision，供save_plans。无独立AI调用，不执行。", new { plan_id = Text(), keyword = Text(), environment_id = Text(), goal = Text(), include_source = new { type = "boolean" }, api_ids = new { type = "array", items = Text() }, test_cases = Text(), test_case_files = new { type = "array", items = Text() } }),
-            T("apiverify_save_plans", "原子保存1–50条计划。新建省略id；更新保留id。必须使用get_plan_context的project_id/revision。adopt_latest_apis仅在已复查接口变化后设true。拒绝数据驱动/人工/多场景/脚本，不执行请求。", new { project_id = Text(), revision = Text(), adopt_latest_apis = new { type = "boolean" }, plans = new { type = "array", minItems = 1, maxItems = 50, items = CompactPlanSchema() } }, "project_id", "revision", "plans"),
+            T("apiverify_complete_descriptions", "使用当前智能体补说明。action=context先从绑定源码更新已有接口的响应结构并展开data，sourceSchema报告更新/未确定/失败；无api_id返回全项目任务清单，有api_id返回缺失字段/源码/revision。智能体分析后action=save提交project_id/api_id/revision/items。保留已有说明，不执行业务接口。先读后存、逐个完成，added才算说明保存数。", new { action = Choice("context", "save"), project_id = Text(), api_id = Text(), revision = Text(), items = new { type = "array", maxItems = 200, items = new { type = "object", properties = new { id = Text(), description = new { type = "string", maxLength = 500 }, evidence = new { type = "string", minLength = 8 } }, required = new[] { "id", "description", "evidence" }, additionalProperties = false } } }, "action"),
+            T("apiverify_get_plan_context", "仅生成/维护HTTP接口集成测试计划，不生成单元测试，先筛选集成范围。generation_mode=auto/selfTest/testCases。没有测例时用目标、需求和源码做开发自测；有测例时保留用例预期及来源。reference_material传智能体阅读的需求/设计摘录，changes传变更范围。指定generation_id读取生成摘要和缺口。返回projectId/revision，无独立AI调用，不执行。", new { plan_id = Text(), generation_id = Text(), generation_mode = Choice("auto", "selfTest", "testCases"), reference_material = Text(), changes = Text(), keyword = Text(), environment_id = Text(), goal = Text(), include_source = new { type = "boolean" }, api_ids = new { type = "array", items = Text() }, test_cases = Text(), test_case_files = new { type = "array", items = Text() } }),
+            T("apiverify_save_plans", "原子保存接口集成测试计划，不应提交单元测试。新一轮生成提交generation范围/来源/缺口及每条plan.design；仅有缺口或全部输入不属于集成范围时允许plans=[]，后者在generation.summary说明排除理由、不编造缺口。已有计划更新保留id和generationId。project_id/revision来自上下文。拒绝数据驱动/人工/多场景/脚本，不执行请求。", new { project_id = Text(), revision = Text(), adopt_latest_apis = new { type = "boolean" }, generation = ApiVerifyGenerationPolicy.GenerationSchema(), plans = new { type = "array", minItems = 0, maxItems = 50, items = CompactPlanSchema() } }, "project_id", "revision", "plans"),
             T("apiverify_validate_plan", "检查已保存计划的参数、文件、接口、变量和断言，汇总就绪错误。不发送业务请求。", new { plan_id = Text() }, "plan_id"),
             T("apiverify_execute_plan", "仅用户明确要求时启动后台执行已保存计划，开始前自动检查。返回executionId，通过apiverify_execution查询或停止；远端副作用不会回滚。", new { plan_id = Text() }, "plan_id"),
             T("apiverify_execution", "action=get按execution_id查询进度及最终报告，或按run_id读取历史报告；action=stop须execution_id，停止后续请求。只看结果不会触发执行。", new { action = Choice("get", "stop"), execution_id = Text(), run_id = Text() }, "action")
@@ -93,7 +95,15 @@ public sealed partial class ApiVerifyController
         var plan = id is null ? null : w.Plans.FirstOrDefault(x => x.Id == id) ?? throw new KeyNotFoundException("计划不存在。");
         var keyword = args.TryGetProperty("keyword", out var k) ? k.GetString() : null;
         var envId = args.TryGetProperty("environment_id", out var e) ? e.GetString() : plan?.EnvironmentId;
-        var wantsSource = args.TryGetProperty("include_source", out var inc) && inc.ValueKind == JsonValueKind.True || args.TryGetProperty("goal", out _) || args.TryGetProperty("test_cases", out _) || args.TryGetProperty("test_case_files", out _);
+        var generationId = args.TryGetProperty("generation_id", out var gid) ? gid.GetString() : plan?.GenerationId;
+        var generation = generationId is null ? null : w.Generations.FirstOrDefault(g => g.Id == generationId) ?? throw new KeyNotFoundException("生成记录不存在。");
+        var hasCases = args.TryGetProperty("test_cases", out var tc) && !string.IsNullOrWhiteSpace(tc.GetString()) || args.TryGetProperty("test_case_files", out var tcf) && tcf.GetArrayLength() > 0;
+        var mode = ApiVerifyGenerationPolicy.ResolveMode(args.TryGetProperty("generation_mode", out var gm) ? gm.GetString() : null, hasCases);
+        if (!hasCases && !args.TryGetProperty("generation_mode", out _) && generation is not null) mode = generation.Mode;
+        var references = args.TryGetProperty("reference_material", out var rm) ? rm.GetString() ?? "" : "";
+        var changes = args.TryGetProperty("changes", out var ch) ? ch.GetString() ?? "" : "";
+        if (references.Length > 100_000 || changes.Length > 30_000) throw new ArgumentException("需求/设计摘录最多100000字，变更范围最多30000字，请缩小范围。");
+        var wantsSource = args.TryGetProperty("include_source", out var inc) && inc.ValueKind == JsonValueKind.True || args.TryGetProperty("goal", out _) || hasCases || args.TryGetProperty("generation_mode", out _) || references.Length > 0 || changes.Length > 0;
         ApiVerifyPlanContext.Context? context = null;
         var apiIds = args.TryGetProperty("api_ids", out var selected) ? selected.Deserialize<List<string>>(JsonOptions) ?? throw new ArgumentException("api_ids不能为空") : plan?.Steps.Where(s => s.Kind != "manual").Select(s => s.ApiId).Distinct().ToList();
         var apis = apiIds is null || apiIds.Count == 0 ? w.Apis : w.Apis.Where(a => apiIds.Contains(a.Id, StringComparer.OrdinalIgnoreCase)).ToList();
@@ -103,7 +113,7 @@ public sealed partial class ApiVerifyController
             if (apis.Count is < 1 or > 250) throw new ArgumentException("请选择1–250个接口。");
             if (!w.Environments.Any(x => x.Id == envId)) throw new ArgumentException("请提供有效environment_id。");
             if (System.Text.Encoding.UTF8.GetByteCount(JsonSerializer.Serialize(new { apis, w.Schemas }, JsonOptions)) > 128_000) throw new ArgumentException("接口定义过大，请用api_ids缩小范围。");
-            context = ApiVerifyPlanContext.Read(new() { EnvironmentId = envId!, Goal = args.TryGetProperty("goal", out var goal) ? goal.GetString() ?? "" : "", TestCases = args.TryGetProperty("test_cases", out var cases) ? cases.GetString() ?? "" : "", TestCaseFiles = args.TryGetProperty("test_case_files", out var files) ? files.Deserialize<List<string>>() ?? new() : new() }, project.SourcePath, apis, w.Schemas);
+            context = ApiVerifyPlanContext.Read(new() { EnvironmentId = envId!, Goal = args.TryGetProperty("goal", out var goal) ? goal.GetString() ?? "" : "", TestCases = args.TryGetProperty("test_cases", out var cases) ? cases.GetString() ?? "" : "", TestCaseFiles = args.TryGetProperty("test_case_files", out var files) ? files.Deserialize<List<string>>() ?? new() : new(), PreferSourceCode = true }, project.SourcePath, apis, w.Schemas, includeSourceWithCases: true);
         }
         return new
         {
@@ -112,6 +122,12 @@ public sealed partial class ApiVerifyController
             projectId = project.Id,
             revision = WorkspaceRevision(w),
             environmentId = envId,
+            generationMode = mode,
+            referenceMaterial = references,
+            changes,
+            goal = args.TryGetProperty("goal", out var userGoal) ? userGoal.GetString() : null,
+            generation,
+            generations = w.Generations.Select(g => new { g.Id, g.Mode, g.Goal, g.Summary, gaps = g.Gaps.Count, g.CreatedAt }),
             plans = w.Plans.Where(x => string.IsNullOrWhiteSpace(keyword) || (x.Name + x.Description).Contains(keyword, StringComparison.OrdinalIgnoreCase)).Select(x => new { x.Id, x.Name, x.Category, steps = x.Steps.Count, x.UpdatedAt }),
             plan,
             environments = w.Environments.Select(x => new { x.Id, x.Name, x.BaseUrl, variableNames = x.Variables.Keys, headerNames = x.Headers.Keys }),
@@ -125,7 +141,9 @@ public sealed partial class ApiVerifyController
     {
         var projectId = RequiredString(args, "project_id"); var revision = RequiredString(args, "revision");
         var plans = args.GetProperty("plans").Deserialize<List<ApiVerifyPlan>>(JsonOptions) ?? throw new ArgumentException("plans不能为null。");
-        if (plans.Count is < 1 or > 50 || plans.Any(p => p is null || p.Steps is null || p.Parameters is null || p.Coverage is null || p.DataRows is null || p.Parameters.Any(x => x is null) || p.Coverage.Any(x => x is null) || p.Steps.Any(s => s is null)) || plans.Sum(p => p.Steps.Count) > 500) throw new ArgumentException("每批1–50条有效计划，总计最多500步。");
+        var generation = args.TryGetProperty("generation", out var gen) ? gen.Deserialize<ApiVerifyGeneration>(JsonOptions) ?? throw new ArgumentException("generation不能为null。") : null;
+        if (generation is not null) { ApiVerifyGenerationPolicy.Validate(generation); generation.Id = "gen_" + Guid.NewGuid().ToString("N"); generation.CreatedAt = DateTimeOffset.UtcNow; }
+        if (plans.Count > 50 || plans.Count == 0 && generation is null || plans.Any(p => p is null || p.Steps is null || p.Parameters is null || p.Coverage is null || p.DataRows is null || p.Parameters.Any(x => x is null) || p.Coverage.Any(x => x is null) || p.Steps.Any(s => s is null)) || plans.Sum(p => p.Steps.Count) > 500) throw new ArgumentException("每批最多50条有效计划，总计最多500步；无计划时须保存生成范围摘要及来源。");
         var adopt = args.TryGetProperty("adopt_latest_apis", out var a) && a.ValueKind == JsonValueKind.True;
         return await store.WriteAsync(state =>
         {
@@ -138,6 +156,10 @@ public sealed partial class ApiVerifyController
                 if (!SafeIdPattern(plan.Id) || !ids.Add(plan.Id)) throw new ArgumentException("计划ID非法或重复。");
                 ApiVerifyCompactPolicy.Prepare(plan);
                 var existing = workspace.Plans.FirstOrDefault(p => p.Id == plan.Id);
+                if (generation is not null) plan.GenerationId = generation.Id;
+                else if (existing is not null && plan.GenerationId is null) { plan.GenerationId = existing.GenerationId; plan.Design ??= existing.Design; }
+                var basis = generation ?? (plan.GenerationId is null ? null : workspace.Generations.FirstOrDefault(g => g.Id == plan.GenerationId) ?? throw new ArgumentException("计划引用的生成记录不存在于当前项目。"));
+                ApiVerifyGenerationPolicy.ValidateDesign(plan, basis);
                 plan.Name = plan.Name?.Trim() ?? ""; plan.Description ??= "";
                 if (plan.Name.Length is < 1 or > 120 || plan.Description.Length > 4000) throw new ArgumentException("计划名称/说明长度无效。");
                 plan.CreatedAt = existing?.CreatedAt ?? DateTimeOffset.UtcNow; plan.UpdatedAt = DateTimeOffset.UtcNow; plan.Source = "ai";
@@ -152,7 +174,8 @@ public sealed partial class ApiVerifyController
                 ApiVerifyPlanSnapshot.Ensure(plan, workspace);
             }
             foreach (var plan in plans) { var index = workspace.Plans.FindIndex(p => p.Id == plan.Id); if (index < 0) workspace.Plans.Insert(0, plan); else workspace.Plans[index] = plan; }
-            return new { projectId, saved = plans.Count, plans, revision = WorkspaceRevision(workspace) };
+            if (generation is not null) workspace.Generations.Insert(0, generation);
+            return new { projectId, saved = plans.Count, plans, generation, revision = WorkspaceRevision(workspace) };
         }, ct);
     }
 }

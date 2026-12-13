@@ -21,6 +21,129 @@ const step=(id,apiId,extra={})=>({id,apiId,name:id,input:{},extract:[],assertion
 const plan=(name,steps,parameters=[])=>({name,category:'核心业务',description:'需求：完整创建查询链路；前序ID传递，检查业务结果。',environmentId:'local',parameters,steps});
 async function save(plans,ctx,extra={}){ctx??=await context();return rpc('apiverify_save_plans',{project_id:ctx.projectId,revision:ctx.revision,plans,...extra});}
 async function finished(id){for(let i=0;i<100;i++){const e=await rpc('apiverify_execution',{action:'get',execution_id:id});if(e.status!=='running')return e;await delay(50);}throw Error('execution timeout');}
+async function pageLayoutChecks(page){
+ for(const width of [1440,900,640]){
+  await page.setViewportSize({width,height:1000});
+  for(const view of ['overview','mcp','settings','apis','plans','runs']){
+   await page.locator(`nav [data-view="${view}"]`).click();
+   const sidebar=['apis','plans','runs'].includes(view);assert.equal(await page.locator('aside').isVisible(),sidebar);
+   const boxes=await page.evaluate(()=>Object.fromEntries(['nav','aside','main'].map(selector=>{const box=document.querySelector(selector).getBoundingClientRect();return [selector,{left:box.left,right:box.right}];})));
+   assert.ok(Math.abs(boxes.main.left-(sidebar?boxes.aside.right:boxes.nav.right))<1,view+' retains an empty sidebar column');
+   assert.ok(Math.abs(boxes.main.right-width)<1,view+' does not fill available width');
+   if(width===1440&&!sidebar)await page.screenshot({path:path.join(out,'wide-'+view+'.png'),fullPage:true});
+  }
+ }
+ await page.setViewportSize({width:1440,height:1000});
+ console.log('PASS: overview/MCP/settings use full content width; APIs/plans/runs retain sidebar at desktop/tablet/narrow sizes.');
+}
+async function groupControlsChecks(page,view,selector,query){
+ await page.locator(`nav [data-view="${view}"]`).click();assert.ok(await page.locator(selector).count()>0);assert.equal(await page.locator(selector+'[open]').count(),0);
+ await page.locator('#expand-groups').click();assert.equal(await page.locator(selector+'[open]').count(),await page.locator(selector).count());
+ await page.locator('#collapse-groups').click();assert.equal(await page.locator(selector+'[open]').count(),0);
+ await page.locator('#search').fill(query);assert.ok(await page.locator(selector+'[open]').count()>0);await page.locator('#search').fill('');assert.equal(await page.locator(selector+'[open]').count(),0);
+ await page.locator(selector+' > summary').first().press('Enter');assert.equal(await page.locator(selector+'[open]').count(),1);
+ await page.locator('#search').fill(query);await page.locator('#search').fill('');assert.equal(await page.locator(selector+'[open]').count(),1);
+ await page.locator('#expand-groups').click();
+ console.log('PASS: '+view+' defaults collapsed; expand/collapse all, search restoration and keyboard toggle.');
+}
+async function runHistoryChecks(page){
+ const before={writes,reads,uploads},history=(await api('workspace')).runs;
+ assert.ok(history.every(r=>r.planCategory!=null&&r.environmentId==='local'&&r.environmentName==='隔离测试环境'));
+ await groupControlsChecks(page,'runs','.run-category-group','核心业务');
+ await page.locator('#run-status-filter').selectOption('failed');const failed=history.filter(r=>r.status==='failed');assert.equal(await page.locator('[data-run]').count(),failed.length);
+ await page.locator('#run-time-filter').selectOption('1');assert.equal(await page.locator('[data-run]').count(),failed.length);
+ await page.locator('[data-run]').first().click();await page.locator('#run-context').getByText(/批量验证 <结果>/).waitFor();assert.ok((await page.locator('#run-context').innerText()).includes('隔离测试环境'));assert.equal(await page.locator('#run-context script').count(),0);
+ await page.screenshot({path:path.join(out,'run-categories.png'),fullPage:true});
+ await page.locator('#run-status-filter').selectOption('cancelled');assert.equal(await page.locator('[data-run]').count(),history.filter(r=>r.status==='cancelled').length);assert.equal(await page.locator('[data-run] > .fail').count(),0);assert.ok((await page.locator('#counts').innerText()).includes('0 次失败'));assert.equal(await page.locator('#main .section-head > span').innerText(),'已取消');
+ await page.locator('#search').fill('不存在的执行记录');assert.equal(await page.locator('[data-run]').count(),0);assert.ok((await page.locator('#main').innerText()).includes('没有符合搜索或筛选条件'));assert.equal(await page.locator('.report-link').count(),0);
+ await page.locator('#search').fill('');await page.locator('#run-status-filter').selectOption('all');await page.locator('#run-time-filter').selectOption('all');
+ const savedFailure=failed[0],c=await context({plan_id:savedFailure.planId});c.plan.category='修改后的分类';await save([c.plan],c);
+ await page.locator('#refresh').click();await page.locator('#run-context').waitFor();assert.equal((await api('workspace')).runs.find(r=>r.id===savedFailure.id).planCategory,savedFailure.planCategory);
+ await page.locator('#search').fill(savedFailure.planCategory);assert.ok(await page.locator('[data-run]').count()>0);await page.locator(`[data-run="${savedFailure.id}"]`).click();assert.ok((await page.locator('#run-context').innerText()).includes(savedFailure.planCategory));
+ const html=await (await fetch(base+'/api/apiverify/runs/'+savedFailure.id+'/report?format=html')).text();assert.ok(html.includes('批量验证 &lt;结果&gt;'));assert.ok(html.includes('隔离测试环境'));assert.ok(!html.includes('修改后的分类'));
+ // Opening a known report from the overview resets incompatible history filters.
+ await page.locator('#search').fill('');await page.locator('#run-status-filter').selectOption('cancelled');await page.locator('nav [data-view="overview"]').click();await page.locator('[data-open-run]').first().click();await page.locator('.report-link').waitFor();assert.equal(await page.locator('#run-status-filter').inputValue(),'all');
+ await page.reload();await page.locator('nav [data-view="runs"]').click();assert.equal(await page.locator('.run-category-group[open]').count(),0);assert.equal(await page.locator('#run-status-filter').inputValue(),'all');
+ assert.deepEqual({writes,reads,uploads},before);
+ console.log('PASS: run category snapshots, grouped filters/counts, cancelled styling, empty state, escaped report metadata, plan rename, report navigation and reload.');
+}
+async function batchChecks(page,id,uploadId){
+ const bad=plan('批次失败仍继续',[step('read','GET:/Test/read',{input:{query:{id:42}},assertions:[status(418)]})]);
+ bad.category='批量验证 <结果>';const failureId=(await save([bad])).plans[0].id;
+ const prep=await api('executions/batch-preparation');const before={writes,reads,uploads};
+ assert.ok(prep.items.find(i=>i.planId===uploadId).errors.length);
+ await api('executions','POST',{kind:'batch',projectId:prep.projectId,revision:prep.revision,planIds:[id,uploadId]},400);
+ assert.deepEqual({writes,reads,uploads},before);
+ await page.locator('nav [data-view="plans"]').click();await page.locator('#prepare-batch').click();await page.locator('#start-batch').waitFor();
+ assert.equal(await page.locator('#start-batch').isDisabled(),true);assert.equal(await page.locator(`[data-batch-plan="${uploadId}"]`).isDisabled(),true);
+ assert.equal(await page.locator('.batch-category').filter({hasText:'批量验证 <结果>'}).count(),1);assert.equal(await page.locator('.batch-category script').count(),0);
+ await page.locator('.batch-category').filter({hasText:'核心业务'}).locator('[data-batch-category]').check();assert.equal(await page.locator('[data-batch-plan]:checked').count(),2);assert.equal(await page.locator(`[data-batch-plan="${uploadId}"]`).isChecked(),false);await page.locator('#batch-clear').click();
+ await page.locator('#batch-select-ready').click();assert.ok(await page.locator('[data-batch-plan]:checked').count()>0);await page.locator('#batch-clear').click();assert.equal(await page.locator('[data-batch-plan]:checked').count(),0);
+ await page.locator(`[data-batch-plan="${id}"]`).check();await page.locator(`[data-batch-plan="${failureId}"]`).check();
+ assert.ok((await page.locator('#batch-count').innerText()).includes('已选 2 条'));
+ await page.screenshot({path:path.join(out,'batch-preparation.png'),fullPage:true});
+ page.once('dialog',d=>d.dismiss());await page.locator('#start-batch').click();assert.deepEqual({writes,reads,uploads},before);
+ page.once('dialog',d=>{assert.ok(d.message().includes('2 条计划'));assert.ok(d.message().includes('127.0.0.1'));return d.accept();});await page.locator('#start-batch').click();
+ await page.waitForFunction(()=>document.querySelector('#execution-progress h2')?.textContent.includes('失败'));
+ assert.ok((await page.locator('#execution-progress').innerText()).includes('1 条通过 · 1 条失败'));
+ assert.equal(await page.locator('[data-execution-run]').count(),2);assert.equal(writes,before.writes+1);assert.equal(reads,before.reads+2);assert.equal(uploads,before.uploads);
+ await page.screenshot({path:path.join(out,'batch-plan.png'),fullPage:true});
+ await page.locator('[data-execution-run]').first().click();await page.getByRole('link',{name:'导出HTML报告'}).waitFor();await page.locator('#close-progress').click();
+ await page.locator('nav [data-view="plans"]').click();await page.locator('#prepare-batch').click();await page.locator('#start-batch').waitFor();await page.locator(`[data-batch-plan="${id}"]`).check();
+ // A plan changed after review must not run with the old confirmation context.
+ const c=await context({plan_id:id});c.plan.description+=' 更新批次版本';await save([c.plan],c);
+ const unchanged={writes,reads,uploads};page.once('dialog',d=>d.accept());await page.locator('#start-batch').click();await page.getByText('项目、计划或环境已变化，请重新打开批量执行页面确认。',{exact:true}).waitFor();assert.deepEqual({writes,reads,uploads},unchanged);
+ await page.locator('#batch-recheck').click();await page.locator('#batch-count').getByText('已选 0 条 · 每批最多 50 条',{exact:true}).waitFor();
+ console.log('PASS: batch category selection, readiness exclusions, confirmation cancellation, sequential results/reports and stale revision rejection.');
+}
+async function generationChecks(page){
+ const callsBefore={writes,reads,uploads};
+ const ctx=await context({environment_id:'local',generation_mode:'selfTest',goal:'读取功能开发自测',reference_material:'需求 R1 v2：返回创建后的原始ID',changes:'TestController.Read'});
+ assert.equal(ctx.generationMode,'selfTest');assert.ok(ctx.context.sources.length);assert.equal(ctx.context.testCases.length,0);assert.ok(ctx.referenceMaterial.includes('R1'));assert.equal(ctx.changes,'TestController.Read');
+ const cases=await context({environment_id:'local',generation_mode:'testCases',test_cases:'TC-1 v3：读取已有资源返回原ID'});
+ assert.equal(cases.generationMode,'testCases');assert.equal(cases.context.basis,'testCases');assert.ok(cases.context.sources.length);assert.ok(cases.context.testCases[0].text.includes('TC-1'));
+ for(const result of [ctx,cases]){assert.ok(result.instruction.includes('不生成单元测试'));assert.ok(result.instruction.includes('接口数量不是判断标准'));assert.ok(result.instruction.includes('不将纯单元测试列为generation.gaps'));}
+ await rpc('apiverify_get_plan_context',{generation_mode:'testCases',environment_id:'local'},true);
+ const generation={mode:'selfTest',goal:'读取功能开发自测',summary:'仅分析读取模块；权限规则待确认，不代表完整业务覆盖',sources:[{id:'R1',kind:'requirement',location:'需求说明 R1',version:'v2',excerpt:'查询返回原始资源ID'},{id:'code',kind:'sourceCode',location:'TestController.Read',version:'工作区',excerpt:'return new { id };'}],gaps:[{scenario:'故障恢复',reason:'缺少故障构造条件',impact:'未验证存储异常后的恢复'}]};
+ const generated=plan('按需求读取原资源',[step('read','GET:/Test/read',{input:{query:{id:42}},assertions:[status(200),{kind:'jsonPath',path:'$.id',operator:'equals',expected:42}]})]);
+ generated.design={scenario:'读取原始资源',preconditions:'资源已准备',operations:'查询资源并核对ID',expectedResult:'返回原始资源ID',basis:'requirement',sourceIds:['R1'],pendingConfirmations:['跨组织查询权限待确认']};
+ const saved=await save([generated],ctx,{generation});const p=saved.plans[0],gid=saved.generation.id;
+ assert.equal(p.generationId,gid);assert.equal((await context({plan_id:p.id})).generation.sources[0].version,'v2');
+ assert.ok((await rpc('apiverify_validate_plan',{plan_id:p.id})).errors.some(e=>e.includes('待确认')));
+ await rpc('apiverify_execute_plan',{plan_id:p.id},true);
+ const invalid=structuredClone(generated);invalid.design.sourceIds=['unknown'];
+ const beforeInvalid=await context();await save([invalid],beforeInvalid,{generation}).then(()=>assert.fail('invalid source saved'),()=>{});
+ assert.equal((await context()).generations.length,beforeInvalid.generations.length);
+ const testCaseGeneration={...generation,mode:'testCases',goal:'正式用例转换',sources:[{id:'TC-1',kind:'testCase',location:'用例平台/TC-1',version:'v3',excerpt:'查询后返回原始资源ID'}],gaps:[]};
+ const casePlan=structuredClone(generated);casePlan.name='正式用例读取';casePlan.design.basis='testCase';casePlan.design.sourceIds=['TC-1'];casePlan.design.pendingConfirmations=[];
+ const caseSaved=await save([casePlan],null,{generation:testCaseGeneration});assert.equal(caseSaved.generation.mode,'testCases');
+ assert.equal((await context({plan_id:caseSaved.plans[0].id})).generationMode,'testCases');
+ const foreign=structuredClone(caseSaved.plans[0]);delete foreign.id;foreign.generationId='gen_foreign';await save([foreign]).then(()=>assert.fail('foreign generation saved'),()=>{});
+ const stale=await context();const gapSaved=await save([],stale,{generation:{...generation,goal:'仅保留未实现功能',gaps:[{scenario:'需求存在但接口未实现',reason:'源码未发现实现',impact:'无法生成可执行步骤，待开发核实'}]}});
+ assert.equal(gapSaved.saved,0);assert.ok((await context({generation_id:gapSaved.generation.id})).generation.gaps.length);
+ const plansBeforeExclusion=(await context()).plans.map(p=>p.id);
+ const exclusion=await save([],undefined,{generation:{mode:'testCases',goal:'筛选已有用例的集成范围',summary:'排除 UT-1：只调用纯函数检查字符串长度，无HTTP及真实依赖交互，属于单元测试；本批无适用集成场景。',sources:[{id:'UT-1',kind:'testCase',location:'unit-cases.md#UT-1',version:'v1',excerpt:'UT-1：直接调用字符串长度函数，检查长度为3。'}],gaps:[]}});
+ assert.equal(exclusion.saved,0);assert.equal(exclusion.generation.gaps.length,0);const exclusionRecord=(await context({generation_id:exclusion.generation.id})).generation;assert.ok(exclusionRecord.summary.includes('属于单元测试'));assert.equal(exclusionRecord.sources[0].id,'UT-1');assert.deepEqual((await context()).plans.map(p=>p.id),plansBeforeExclusion);
+ const noGeneration=await context();await rpc('apiverify_save_plans',{project_id:noGeneration.projectId,revision:noGeneration.revision,plans:[]},true);
+ await rpc('apiverify_save_plans',{project_id:stale.projectId,revision:stale.revision,plans:[casePlan],generation:testCaseGeneration},true);
+ const update=await context({plan_id:p.id});delete update.plan.design;delete update.plan.generationId;update.plan.description='保留生成依据的更新';await save([update.plan],update);
+ assert.equal((await context({plan_id:p.id})).plan.generationId,gid);
+ assert.deepEqual({writes,reads,uploads},callsBefore);
+ await api('projects','POST',{name:'生成记录隔离验证'});
+ assert.equal((await context()).generations.length,0);await rpc('apiverify_get_plan_context',{generation_id:gid},true);
+ const crossProject=structuredClone(saved.plans[0]);delete crossProject.id;await save([crossProject]).then(()=>assert.fail('cross-project generation reference saved'),()=>{});
+ await api('projects/'+ctx.projectId+'/activate','PUT',undefined,204);
+ await page.reload();await page.locator('nav [data-view="plans"]').click();assert.equal(await page.locator('.plan-category-group[open]').count(),0);await page.locator('#expand-groups').click();await page.locator('#prepare-generation').click();
+ await page.locator('#generation-goal').fill('读取开发自测');await page.locator('#build-generation-prompt').click();assert.ok((await page.locator('#generation-prompt').inputValue()).includes('generation_mode=selfTest'));
+ await page.locator('#generation-mode').selectOption('testCases');await page.locator('#build-generation-prompt').click();assert.ok((await page.locator('#generation-prompt').inputValue()).includes('generation_mode=testCases'));
+ assert.ok((await page.locator('#generation-prompt').inputValue()).includes('不生成纯函数'));assert.ok((await page.locator('#generation-prompt').inputValue()).includes('单接口有明确集成价值也可纳入'));
+ await page.screenshot({path:path.join(out,'generation-start.png'),fullPage:true});
+ await page.locator(`[data-plan="${p.id}"]`).click();await page.locator('#plan-design').waitFor();assert.ok((await page.locator('#readiness').innerText()).includes('预期待确认'));await page.locator('#view-generation').click();assert.ok((await page.locator('#main').innerText()).includes('故障恢复'));assert.ok((await page.locator('#main').innerText()).includes('需求说明 R1'));
+ await page.locator(`[data-generation="${gapSaved.generation.id}"]`).click();assert.ok((await page.locator('#main').innerText()).includes('需求存在但接口未实现'));
+ await page.screenshot({path:path.join(out,'generation-gaps.png'),fullPage:true});
+ await page.locator(`[data-plan="${caseSaved.plans[0].id}"]`).click();await page.locator('#plan-design').waitFor();assert.ok((await page.locator('#plan-design').innerText()).includes('已有用例自动化'));assert.ok((await page.locator('#readiness').innerText()).includes('已就绪'));
+ await page.screenshot({path:path.join(out,'generation-plan.png'),fullPage:true});
+}
 async function main(){
  await new Promise(r=>fixture.listen(0,'127.0.0.1',r));const port=await freePort();base='http://127.0.0.1:'+port;
  host=spawn('dotnet',[process.env.APIPILOT_HOST_DLL||path.join(out,'simple-build/ApiVerifyHost.dll'),'--Port',String(port)],{cwd:root,env:{...process.env,APIVERIFY_DATA_DIR:state},stdio:['ignore','pipe','pipe']});host.stdout.on('data',d=>log+=d);host.stderr.on('data',d=>log+=d);
@@ -54,11 +177,16 @@ async function main(){
  public int Count {get;set;}
  }
  `);
+ fs.writeFileSync(path.join(source,'CatalogController.cs'),'using Microsoft.AspNetCore.Mvc;using Microsoft.AspNetCore.Http;[ApiController][Route("public/catalog")][Tags("Controllers")] public class CatalogController:ControllerBase {[HttpGet] public CatalogResult List()=>CatalogResult.Success(new {total=1,rows=new[]{new {id=42}}});} public class CatalogResult {public object Data {get;set;} public static CatalogResult Success(object value)=>new(){Data=value};}');
  const restored=spawnSync('dotnet',['restore',path.join(source,'Fixture.csproj'),'-v:quiet'],{cwd:root,encoding:'utf8'});assert.equal(restored.status,0,restored.stdout+restored.stderr);
  const projectCount=(await api('projects')).length;
  const preview=await rpc('apiverify_scan_apis',{action:'preview',source_path:source});assert.equal(preview.failures.length,0,JSON.stringify(preview));assert.equal((await api('projects')).length,projectCount);assert.equal(writes,0);
  await rpc('apiverify_scan_apis',{action:'apply',preview_id:preview.previewId});
- const catalog=await rpc('apiverify_get_apis',{limit:2});assert.equal(catalog.total,5);assert.equal(catalog.apis.length,2);assert.equal((await rpc('apiverify_get_apis',{offset:2,limit:2})).apis.length,2);
+ const catalog=await rpc('apiverify_get_apis',{limit:2});assert.equal(catalog.total,6);assert.equal(catalog.apis.length,2);assert.equal((await rpc('apiverify_get_apis',{offset:2,limit:2})).apis.length,2);
+ const controllerGroups=(await api('workspace')).apis;assert.ok(controllerGroups.filter(a=>a.path.startsWith('/Test/')).every(a=>a.group==='Test'));assert.equal(controllerGroups.find(a=>a.path==='/public/catalog').group,'Catalog');
+ for(const media of Object.values(controllerGroups.find(a=>a.path==='/public/catalog').responses['200'].content)){
+  const data=media.schema.properties.data;assert.deepEqual(Object.keys(data.properties),['total','rows']);assert.equal(data.properties.rows.items.properties.id.type,'integer');assert.ok(data['x-apiverify-source'].length);
+ }
  assert.equal((await rpc('apiverify_get_apis',{api_id:'POST:/Test/create'})).method,'POST');
  const scannedSchemas=(await api('workspace')).schemas;assert.equal(scannedSchemas.Input.properties.count.description,'创建数量，依据业务规则填写');assert.ok(!scannedSchemas.Input.properties.enabled.description);assert.ok(!JSON.stringify(scannedSchemas).includes('"description":"!:'));
  const manifest=await rpc('apiverify_complete_descriptions',{action:'context'});assert.equal(manifest.completed,false);assert.ok(manifest.instruction.includes('apiverify_complete_descriptions'));
@@ -85,7 +213,19 @@ async function main(){
  // Browser: actual six-menu contract, read-only plan, fill/save/execute/report, file validation.
  const {chromium}=require(process.env.PLAYWRIGHT_PATH||'playwright');browser=await chromium.launch({executablePath:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',headless:true});const page=await browser.newPage({viewport:{width:1440,height:1000}});const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto(base);
  await page.locator('.metric-grid').waitFor();assert.deepEqual(await page.locator('nav [data-view]').evaluateAll(els=>els.map(e=>e.dataset.view)),['overview','apis','plans','runs','mcp','settings']);
+ await pageLayoutChecks(page);
+ await groupControlsChecks(page,'plans','.plan-category-group','核心业务');
+ await groupControlsChecks(page,'apis','.api-controller-group','Catalog');
  await page.locator('nav [data-view="apis"]').click();await page.locator('h3').first().waitFor();assert.equal(await page.locator('#import-api,#try-api,#scan-api,#save-notes').count(),0);
+ assert.equal(await page.locator('.api-controller-group').count(),2);
+ const testController=page.locator('.api-controller-group').filter({has:page.locator('summary').getByText('Test (5)',{exact:true})});assert.equal(await testController.locator('[data-api]').count(),5);
+ await testController.locator('summary').click();assert.equal(await testController.locator('[data-api]').first().isVisible(),false);
+ await page.locator('#search').fill('Test');assert.equal(await page.locator('.api-controller-group').count(),1);assert.equal(await testController.locator('[data-api]').first().isVisible(),true);
+ await page.locator('#search').fill('');assert.equal(await testController.locator('[data-api]').first().isVisible(),false);await testController.locator('summary').click();
+ await page.locator('#search').fill('Catalog');await page.locator('[data-api="GET:/public/catalog"]').click();await page.locator('#main .route').getByText('/public/catalog',{exact:true}).waitFor();await page.locator('#search').fill('');
+ await page.screenshot({path:path.join(out,'controller-groups.png'),fullPage:true});console.log('PASS: source-controller groups including custom routes/tags, API search, collapse restoration and detail selection.');
+ await batchChecks(page,id,uploadId);
+ await runHistoryChecks(page);await page.locator('nav [data-view="plans"]').click();await page.locator('#expand-groups').click();
  await page.locator('nav [data-view="plans"]').click();await page.locator(`[data-plan="${id}"]`).click();await page.locator('#execute-plan').waitFor();assert.equal(await page.locator('.step-scenario,.step-kind,.step-input,#generate-plan,#plan-data-rows,#plan-coverage,#new-plan').count(),0);assert.equal(await page.locator('[data-param="1"]').inputValue(),'false');assert.ok((await page.locator('.inherited-input').innerText()).includes('无需重复填写'));assert.ok(!(await page.locator('#readiness').innerText()).includes('待补参数 authToken'));
  const blockedRoute='**/plans/'+id+'/preparation';await page.route(blockedRoute,route=>route.fulfill({json:{projectId:ctx.projectId,revision:'legacy',unsupported:['旧计划含人工步骤，需整理'],errors:['旧计划含人工步骤，需整理']}}));await page.locator(`[data-plan="${id}"]`).click();await page.getByRole('button',{name:'需整理后执行'}).waitFor();assert.equal(await page.locator('#execute-plan').isDisabled(),true);assert.equal(await page.locator('#plan-environment').isDisabled(),true);assert.ok((await page.locator('#readiness').innerText()).includes('人工步骤'));await page.unroute(blockedRoute);await page.locator(`[data-plan="${id}"]`).click();await page.getByRole('button',{name:'执行测试',exact:true}).waitFor();
  await page.locator('[data-param="0"]').fill('7');await page.locator('#save-inputs').click();await page.getByText('执行输入已保存',{exact:true}).waitFor();await page.locator('[data-param="0"]').fill('8');await page.locator('#save-inputs').click();await page.getByText('执行输入已保存',{exact:true}).waitFor();assert.equal((await context({plan_id:id})).plan.parameters[0].value,8);
@@ -95,8 +235,13 @@ async function main(){
  await page.locator('input[type="file"]').setInputFiles({name:'sample.txt',mimeType:'text/plain',buffer:largeFile});await page.waitForFunction(()=>document.querySelector('[data-param="0"]').validity.valid);page.once('dialog',d=>d.accept());await page.locator('#execute-plan').click();await page.waitForFunction(()=>document.querySelector('#execution-progress')?.textContent.includes('通过'),null,{timeout:60000});assert.equal(uploads,1);assert.ok(largeUploadBytes>7000000);assert.ok(largeUploadBytes<7001000);
  await page.locator('nav [data-view="settings"]').click();await page.locator('#env-token').waitFor();assert.equal(await page.locator('#ai-model,#backup-file,#compare-runs').count(),0);await page.locator('#env-token').fill('CHANGED');await page.locator('#save-environment').click();await page.getByText('环境已保存',{exact:true}).waitFor();assert.equal((await api('workspace')).environments[0].headers.token,'CHANGED');
  await page.locator('nav [data-view="mcp"]').click();await page.locator('table tbody tr').first().waitFor();assert.equal(await page.locator('table tbody tr').count(),8);await page.locator('#enable-mcp').click();await page.locator('#mcp-config').waitFor();assert.ok((await page.locator('#mcp-config').inputValue()).includes('--mcp-stdio'));assert.deepEqual(errors,[]);
+ await generationChecks(page);
+ await require('./preparation-workbench.cjs')({page,api,context,save,plan,step,status,out,path,counters:()=>({writes,reads,uploads})});
+ await require('./result-overview.cjs')({page,api,rpc,context,save,plan,step,status,finished,out,path});
+ await require('./cleanup-workbench.cjs')({page,api,rpc,save,plan,step,finished,out,path});
+ assert.deepEqual(errors,[]);
  // Removed operations must not make the old plan unreadable to the agent repairing it.
  fs.writeFileSync(controller,fs.readFileSync(controller,'utf8').replace('[HttpGet("read")]','[HttpGet("renamed-read")]'));const removal=await rpc('apiverify_scan_apis',{action:'preview',source_path:source});await rpc('apiverify_scan_apis',{action:'apply',preview_id:removal.previewId});assert.equal((await context({plan_id:id})).plan.needsReview,true);
- const result={passed:true,tools:8,menus:6,checks:['source scan preview/apply and explicit plan review','stdio eight-tool schema and foreign-origin rejection','description context and evidence-backed save','atomic create/update and stale revision rejection','removed tools and HTTP entry rejection','single-plan variable transfer','typed execution preparation and concurrency','parameter-only HTTP cannot edit steps','read-only interface and plan UI','file selection/oversize guard and multipart upload','background execution/stop/report','HTML export','environment settings and MCP config','old plans readable after route removal'],businessRequests:0,liveAiTested:false};fs.writeFileSync(path.join(out,'simple-result.json'),JSON.stringify(result,null,2));console.log(JSON.stringify(result,null,2));
+ const result={passed:true,tools:8,menus:6,checks:['source scan preview/apply and explicit plan review','stdio eight-tool schema and foreign-origin rejection','description context and evidence-backed save','atomic create/update and stale revision rejection','removed tools and HTTP entry rejection','single-plan variable transfer','typed execution preparation and concurrency','parameter-only HTTP cannot edit steps','read-only interface definitions and plan UI with local deletion','file selection/oversize guard and multipart upload','background execution/stop/report','HTML export','environment settings and MCP config','old plans readable after route removal','no-case self-test and case-first source context','atomic generation/source/gap persistence and revision conflicts','pending business expectation execution block','generation prompt and browser provenance/gaps','centralized preparation with explicit input reuse, atomic saves and no business requests','latest result per plan, grouped filters and selected retry handoff','API single/batch/search/all deletion, retained plan snapshots and rescan restoration'],businessRequests:0,liveAiTested:false};fs.writeFileSync(path.join(out,'simple-result.json'),JSON.stringify(result,null,2));console.log(JSON.stringify(result,null,2));
 }
 main().catch(e=>{console.error(e);process.exitCode=1;}).finally(async()=>{if(browser)await browser.close();if(host){host.kill();await new Promise(r=>host.once('exit',r));}fixture.closeAllConnections();fixture.close();fs.writeFileSync(path.join(out,'simple-host.log'),log);});

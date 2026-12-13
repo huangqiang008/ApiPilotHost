@@ -96,6 +96,9 @@ public sealed partial class ApiVerifyRunner
             Id = $"run_{Guid.NewGuid():N}",
             PlanId = snapshot.Plan.Id,
             PlanName = snapshot.Plan.Name,
+            PlanCategory = snapshot.Plan.Category?.Trim() ?? "",
+            EnvironmentId = environment.Id,
+            EnvironmentName = environment.Name,
             StartedAt = DateTimeOffset.UtcNow,
             TotalSteps = ApiVerifyDataRows.StepCount(snapshot.Plan),
             Status = "running",
@@ -229,6 +232,7 @@ public sealed partial class ApiVerifyRunner
                 // 项目可能在请求执行期间被删除，结果不得写入其他项目。
                 if (workspace is null) return false;
                 workspace.Runs.Insert(0, run);
+                ApiVerifyResultOverview.Remember(workspace, run);
                 if (workspace.Runs.Count > 100)
                     workspace.Runs.RemoveRange(100, workspace.Runs.Count - 100);
                 return true;
@@ -442,6 +446,8 @@ public sealed partial class ApiVerifyRunner
         plan = BindEnvironmentInputs(plan, workspace.Environments.FirstOrDefault(e => e.Id == plan.EnvironmentId));
         var errors = new List<string>();
         if (forExecution && plan.NeedsReview) errors.Add("接口定义已变更，请复查计划：" + string.Join("；", plan.ReviewReasons));
+        if (forExecution && plan.Design?.PendingConfirmations.Count > 0)
+            errors.AddRange(plan.Design.PendingConfirmations.Select(p => "业务预期待确认：" + p));
         if (plan.Parameters is null || plan.Parameters.Any(p => p is null)) return new List<string> { "场景参数列表及参数项不能为 null；未填写的 value 可以为 null。" };
         if (plan.Steps is null || plan.Coverage is null || plan.Coverage.Any(c => c is null) || plan.Parameters.Any(p => p.Choices is null) ||
             plan.Steps.Any(s => s is null || s.Input is null || s.Extract is null || s.Assertions is null ||

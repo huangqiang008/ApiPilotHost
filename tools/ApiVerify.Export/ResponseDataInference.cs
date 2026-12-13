@@ -19,6 +19,12 @@ internal sealed class ResponseDataInference
     private readonly HashSet<string> evidence = new();
     private readonly Dictionary<ISymbol, List<ExpressionSyntax>> propertyAssignments = new(SymbolEqualityComparer.Default);
     private readonly Dictionary<string, INamedTypeSymbol> sourceTypes = new(StringComparer.Ordinal);
+    // Each argument keeps its caller context, including when the same parameter is forwarded.
+    private sealed record BoundValue(ExpressionSyntax Expression, CallContext Context);
+    private sealed class CallContext
+    {
+        public Dictionary<IParameterSymbol, BoundValue> Arguments { get; } = new(SymbolEqualityComparer.Default);
+    }
     private bool partial;
     public int DescriptionCount { get; private set; }
 
@@ -88,7 +94,7 @@ internal sealed class ResponseDataInference
             if (method is null) continue;
             partial = false; evidence.Clear();
             var shapes = new List<JsonObject>();
-            AnalyzeMethod(method, shapes, new HashSet<ISymbol>(SymbolEqualityComparer.Default), 0);
+            AnalyzeMethod(method, shapes, new HashSet<ISymbol>(SymbolEqualityComparer.Default), 0, new CallContext());
             var distinct = shapes.GroupBy(s => s.ToJsonString()).Select(g => g.First()).ToList();
             if (distinct.Count == 0) continue;
             var changed = false;
@@ -109,6 +115,7 @@ internal sealed class ResponseDataInference
                     inferred["description"] = string.Join("\n", new[] { data["description"]?.ToString(),
                         "[代码推断] 根据返回值及 data 赋值展开；可能因业务分支返回空值。" + (partial ? " 部分路径或字段无法静态确定，此结构不代表完整覆盖。" : "") }.Where(s => !string.IsNullOrWhiteSpace(s)));
                     inferred["x-apiverify-source"] = new JsonArray(evidence.Select(s => (JsonNode?)JsonValue.Create(s)).ToArray());
+                    if (partial) inferred["x-apiverify-inference-partial"] = true;
                     specialized["properties"]![dataName] = inferred;
                     mediaObject["schema"] = specialized;
                     changed = true;
@@ -147,7 +154,7 @@ internal sealed class ResponseDataInference
         return node as JsonObject;
     }
 
-    private void AnalyzeMethod(IMethodSymbol method, List<JsonObject> shapes, HashSet<ISymbol> seen, int depth)
+    private void AnalyzeMethod(IMethodSymbol method, List<JsonObject> shapes, HashSet<ISymbol> seen, int depth, CallContext context, bool payload = false)
     {
         method = method.OriginalDefinition;
         if (depth > 12 || !seen.Add(method)) { partial = true; return; }
@@ -157,23 +164,39 @@ internal sealed class ResponseDataInference
         {
             if (declaration.GetSyntax() is not MethodDeclarationSyntax syntax) continue;
             evidence.Add(syntax.SyntaxTree.FilePath + ":" + (syntax.GetLocation().GetLineSpan().StartLinePosition.Line + 1));
-            if (syntax.ExpressionBody is { } expression) Analyze(expression.Expression, shapes, seen, depth + 1);
+            void ReadValue(ExpressionSyntax value)
+            {
+                if (payload) AddShape(value, shapes, seen, depth + 1, context);
+                else Analyze(value, shapes, seen, depth + 1, context);
+            }
+            if (syntax.ExpressionBody is { } expression) ReadValue(expression.Expression);
             foreach (var statement in syntax.DescendantNodes().OfType<ReturnStatementSyntax>()
                 .Where(r => r.Ancestors().FirstOrDefault(a => a is MethodDeclarationSyntax or LocalFunctionStatementSyntax or AnonymousFunctionExpressionSyntax) == syntax))
-                if (statement.Expression is { } value) Analyze(value, shapes, seen, depth + 1);
+                if (statement.Expression is { } value) ReadValue(value);
         }
         seen.Remove(method);
     }
 
-    private void Analyze(ExpressionSyntax expression, List<JsonObject> shapes, HashSet<ISymbol> seen, int depth)
+    private CallContext BindCall(InvocationExpressionSyntax call, IMethodSymbol method, CallContext caller)
+    {
+        var context = new CallContext();
+        if (Model(call).GetOperation(call) is IInvocationOperation invocation)
+            foreach (var argument in invocation.Arguments)
+                if (argument.Parameter is { } parameter && argument.Value.Syntax is ExpressionSyntax value &&
+                    parameter.Ordinal < method.OriginalDefinition.Parameters.Length)
+                    context.Arguments[method.OriginalDefinition.Parameters[parameter.Ordinal]] = new(value, caller);
+        return context;
+    }
+
+    private void Analyze(ExpressionSyntax expression, List<JsonObject> shapes, HashSet<ISymbol> seen, int depth, CallContext context)
     {
         if (depth > 16) { partial = true; return; }
         switch (expression)
         {
-            case AwaitExpressionSyntax awaited: Analyze(awaited.Expression, shapes, seen, depth + 1); return;
-            case ParenthesizedExpressionSyntax paren: Analyze(paren.Expression, shapes, seen, depth + 1); return;
+            case AwaitExpressionSyntax awaited: Analyze(awaited.Expression, shapes, seen, depth + 1, context); return;
+            case ParenthesizedExpressionSyntax paren: Analyze(paren.Expression, shapes, seen, depth + 1, context); return;
             case ConditionalExpressionSyntax conditional:
-                Analyze(conditional.WhenTrue, shapes, seen, depth + 1); Analyze(conditional.WhenFalse, shapes, seen, depth + 1); return;
+                Analyze(conditional.WhenTrue, shapes, seen, depth + 1, context); Analyze(conditional.WhenFalse, shapes, seen, depth + 1, context); return;
             case InvocationExpressionSyntax call:
                 if (Model(call).GetSymbolInfo(call).Symbol is IMethodSymbol invoked)
                 {
@@ -181,8 +204,8 @@ internal sealed class ResponseDataInference
                     if (call.ArgumentList.Arguments.Count == 1 &&
                         (invoked.ContainingNamespace.ToDisplayString().StartsWith("Microsoft.AspNetCore.Mvc", StringComparison.Ordinal) ||
                          invoked.ContainingType.ToDisplayString() == "System.Threading.Tasks.Task" && invoked.Name == "FromResult"))
-                        Analyze(call.ArgumentList.Arguments[0].Expression, shapes, seen, depth + 1);
-                    else AnalyzeMethod(invoked, shapes, seen, depth + 1);
+                        Analyze(call.ArgumentList.Arguments[0].Expression, shapes, seen, depth + 1, context);
+                    else AnalyzeMethod(invoked, shapes, seen, depth + 1, BindCall(call, invoked, context));
                 }
                 else partial = true;
                 return;
@@ -193,30 +216,35 @@ internal sealed class ResponseDataInference
             foreach (var argument in creation.Arguments)
             {
                 if (argument.Parameter is null || creation.Constructor is null || !FeedsData(creation.Constructor, argument.Parameter)) continue;
-                if (argument.Value.Syntax is ExpressionSyntax value) AddShape(value, shapes);
+                if (argument.Value.Syntax is ExpressionSyntax value) AddShape(value, shapes, seen, depth + 1, context);
                 found = true;
             }
             if (creation.Initializer?.Syntax is InitializerExpressionSyntax initializer)
                 foreach (var assignment in initializer.Expressions.OfType<AssignmentExpressionSyntax>())
-                    if (IsData(assignment.Left)) { AddShape(assignment.Right, shapes); found = true; }
+                    if (IsData(assignment.Left)) { AddShape(assignment.Right, shapes, seen, depth + 1, context); found = true; }
             // Constructors without a data argument commonly represent status-only branches.
             if (!found && creation.Constructor?.DeclaringSyntaxReferences.Length == 0) partial = true;
             return;
         }
         var symbol = Model(expression).GetSymbolInfo(expression).Symbol;
+        if (symbol is IParameterSymbol parameter && context.Arguments.TryGetValue(parameter.OriginalDefinition, out var bound))
+        {
+            Analyze(bound.Expression, shapes, seen, depth + 1, bound.Context);
+            return;
+        }
         if (symbol is ILocalSymbol local && seen.Add(local))
         {
             foreach (var declaration in local.DeclaringSyntaxReferences)
                 if (declaration.GetSyntax() is VariableDeclaratorSyntax variable && variable.Initializer is { } initializer)
-                    Analyze(initializer.Value, shapes, seen, depth + 1);
+                    Analyze(initializer.Value, shapes, seen, depth + 1, context);
             var method = expression.Ancestors().OfType<MethodDeclarationSyntax>().FirstOrDefault();
             if (method is not null)
                 foreach (var assignment in method.DescendantNodes().OfType<AssignmentExpressionSyntax>())
                 {
                     if (SymbolEqualityComparer.Default.Equals(Model(assignment).GetSymbolInfo(assignment.Left).Symbol, local))
-                        Analyze(assignment.Right, shapes, seen, depth + 1);
+                        Analyze(assignment.Right, shapes, seen, depth + 1, context);
                     if (assignment.Left is MemberAccessExpressionSyntax member && IsData(member) &&
-                        SymbolEqualityComparer.Default.Equals(Model(member.Expression).GetSymbolInfo(member.Expression).Symbol, local)) AddShape(assignment.Right, shapes);
+                        SymbolEqualityComparer.Default.Equals(Model(member.Expression).GetSymbolInfo(member.Expression).Symbol, local)) AddShape(assignment.Right, shapes, seen, depth + 1, context);
                 }
             seen.Remove(local);
         }
@@ -236,13 +264,64 @@ internal sealed class ResponseDataInference
     private bool IsData(ExpressionSyntax expression) => Model(expression).GetSymbolInfo(expression).Symbol is ISymbol symbol &&
         symbol is IPropertySymbol or IFieldSymbol && symbol.Name.Equals("data", StringComparison.OrdinalIgnoreCase);
 
-    private void AddShape(ExpressionSyntax value, List<JsonObject> shapes)
+    private void AddShape(ExpressionSyntax value, List<JsonObject> shapes, HashSet<ISymbol> seen, int depth, CallContext context)
     {
+        if (depth > 32) { partial = true; return; }
         if (value.IsKind(SyntaxKind.NullLiteralExpression)) return;
+        switch (value)
+        {
+            case ParenthesizedExpressionSyntax paren:
+                AddShape(paren.Expression, shapes, seen, depth + 1, context); return;
+            case ConditionalExpressionSyntax conditional:
+                AddShape(conditional.WhenTrue, shapes, seen, depth + 1, context);
+                AddShape(conditional.WhenFalse, shapes, seen, depth + 1, context); return;
+        }
+        var symbol = Model(value).GetSymbolInfo(value).Symbol;
+        if (symbol is IParameterSymbol parameter && context.Arguments.TryGetValue(parameter.OriginalDefinition, out var bound))
+        {
+            AddShape(bound.Expression, shapes, seen, depth + 1, bound.Context);
+            return;
+        }
         var type = Model(value).GetTypeInfo(value).Type;
-        if (type?.SpecialType == SpecialType.System_Object && value is IdentifierNameSyntax && Model(value).GetSymbolInfo(value).Symbol is ILocalSymbol local)
-            foreach (var declaration in local.DeclaringSyntaxReferences)
-                if (declaration.GetSyntax() is VariableDeclaratorSyntax variable && variable.Initializer is { } initializer) type = Model(initializer.Value).GetTypeInfo(initializer.Value).Type;
+        if (type?.SpecialType == SpecialType.System_Object || type is ITypeParameterSymbol)
+        {
+            if (value is AwaitExpressionSyntax awaited && awaited.Expression is InvocationExpressionSyntax awaitedCall &&
+                Model(awaitedCall).GetSymbolInfo(awaitedCall).Symbol is IMethodSymbol awaitedMethod)
+            {
+                AnalyzeMethod(awaitedMethod, shapes, seen, depth + 1, BindCall(awaitedCall, awaitedMethod, context), payload: true);
+                return;
+            }
+            if (value is CastExpressionSyntax cast)
+            {
+                AddShape(cast.Expression, shapes, seen, depth + 1, context);
+                return;
+            }
+            if (symbol is ILocalSymbol local && seen.Add(local))
+            {
+                var found = false;
+                foreach (var declaration in local.DeclaringSyntaxReferences)
+                    if (declaration.GetSyntax() is VariableDeclaratorSyntax variable && variable.Initializer is { } initializer)
+                    {
+                        AddShape(initializer.Value, shapes, seen, depth + 1, context);
+                        found = true;
+                    }
+                var method = value.Ancestors().OfType<MethodDeclarationSyntax>().FirstOrDefault();
+                if (method is not null)
+                    foreach (var assignment in method.DescendantNodes().OfType<AssignmentExpressionSyntax>())
+                        if (SymbolEqualityComparer.Default.Equals(Model(assignment).GetSymbolInfo(assignment.Left).Symbol, local))
+                        {
+                            AddShape(assignment.Right, shapes, seen, depth + 1, context);
+                            found = true;
+                        }
+                seen.Remove(local);
+                if (found) return;
+            }
+            if (value is InvocationExpressionSyntax call && symbol is IMethodSymbol invoked)
+            {
+                AnalyzeMethod(invoked, shapes, seen, depth + 1, BindCall(call, invoked, context), payload: true);
+                return;
+            }
+        }
         var schema = Shape(type, new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default), 0);
         if (schema is not null) shapes.Add(schema); else partial = true;
     }
