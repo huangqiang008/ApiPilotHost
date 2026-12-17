@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "691294a7-2acc-4a9e-925b-b45aa7031311",
+  "status": "current",
+  "command": "deliver",
+  "type": "workflow",
+  "input": "F:\\AI\\ApiPilotHost\\docs\\设计文档\\08-执行结果与报告统计.workflow.json",
+  "output": "F:\\AI\\ApiPilotHost\\docs\\设计文档\\08-执行结果与报告统计.html",
+  "specification": {
+    "sha256": "441c803935c37fe2187b9379a676a0ae277d35a8bad77d66ef94da87ca52f61b",
+    "bytes": 11437
+  },
+  "artifact": {
+    "sha256": "c370f4245039c299990781d1b17e11dad85208e52c64c4c3531b967f73d5f69a",
+    "bytes": 949502
+  }
+}

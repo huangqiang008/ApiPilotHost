@@ -1,10 +1,10 @@
 // Isolated run grouping/filter checks; no network or user data.
-const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const assert=require('node:assert/strict'),vm=require('node:vm');
 const fixedNow=new Date(2026,11,10,12),elements=new Map();
 class Clock extends Date{constructor(...args){super(...(args.length?args:[fixedNow.getTime()]));}static now(){return fixedNow.getTime();}}
 const element=selector=>{if(!elements.has(selector))elements.set(selector,{value:'',innerHTML:'',classList:{toggle(){}},insertAdjacentHTML(where,text){this.innerHTML=where==='afterbegin'?text+this.innerHTML:this.innerHTML+text;}});return elements.get(selector);};
 const context=vm.createContext({Date:Clock,document:{querySelector:element,querySelectorAll:()=>[]}});
-const source=fs.readFileSync(path.join(__dirname,'../wwwroot/app.js'),'utf8');vm.runInContext(source.slice(0,source.lastIndexOf("\ndocument.querySelectorAll('nav [data-view]')")),context);
+require('./load-workbench.cjs')(context);
 const date=days=>{const d=new Date(fixedNow);d.setDate(d.getDate()-days);d.setHours(0,0,0,0);return d.toISOString();};
 const run=(id,days,status,extra={})=>({id,planId:'plan',planName:id,startedAt:date(days),elapsedMs:1250,status,passed:status==='passed',steps:[],...extra});
 context.fixture={projectId:'one',apis:[],plans:[{id:'plan',category:'当前分类'}],runs:[

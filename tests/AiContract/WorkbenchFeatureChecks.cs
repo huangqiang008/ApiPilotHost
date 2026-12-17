@@ -9,10 +9,10 @@ internal static class WorkbenchFeatureChecks
     internal static async Task RunAsync()
     {
         var suffix = Guid.NewGuid().ToString("N");
-        var oldData = Environment.GetEnvironmentVariable("APIPILOT_DATA_DIR");
-        Environment.SetEnvironmentVariable("APIPILOT_DATA_DIR", Path.Combine(Path.GetTempPath(), "apiverify-features-" + suffix));
+        var oldData = Environment.GetEnvironmentVariable("APIVERIFY_DATA_DIR");
+        Environment.SetEnvironmentVariable("APIVERIFY_DATA_DIR", Path.Combine(Path.GetTempPath(), "apiverify-features-" + suffix));
         var store = new ApiVerifyStore(new EphemeralDataProtectionProvider());
-        Environment.SetEnvironmentVariable("APIPILOT_DATA_DIR", oldData);
+        Environment.SetEnvironmentVariable("APIVERIFY_DATA_DIR", oldData);
         var source = Path.Combine(Path.GetTempPath(), "apiverify-scan-" + suffix);
         Directory.CreateDirectory(source);
         var first = Path.Combine(source, "First.csproj");

@@ -2,19 +2,31 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),http=require('node:http'),net=require('node:net');
 const {spawn,spawnSync}=require('node:child_process');
 const root=path.resolve(__dirname,'..'),out=path.join(root,'test-output');
-const state=fs.mkdtempSync(path.join(out,'simple-state-')),source=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'apiverify-simple-source-'));
-let host,browser,base,log='';let writes=0,uploads=0,reads=0,largeUploadBytes=0;
+// Keep screenshots and logs under test-output even when the fixture workspace is on a different volume.
+const state=fs.mkdtempSync(path.join(process.env.APIVERIFY_TEST_STATE_ROOT||out,'simple-state-'));
+const source=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'apiverify-simple-source-'));
+let host,browser,base,log='';let writes=0,uploads=0,reads=0,largeUploadBytes=0;const roleRequests=[];
 const fixture=http.createServer(async(req,res)=>{let body='';for await(const chunk of req)body+=chunk;res.setHeader('content-type','application/json');
  const url=new URL(req.url,'http://fixture');if(url.pathname==='/Test/create'){assert.equal(req.headers.token,'SECRET-TOKEN');writes++;const input=JSON.parse(body);assert.equal(typeof input.count,'number');assert.equal(typeof input.enabled,'boolean');res.end(JSON.stringify({id:42,count:input.count}));}
  else if(url.pathname==='/Test/read'){reads++;assert.equal(url.searchParams.get('id'),'42');res.end('{"id":42}');}
  else if(url.pathname==='/Test/upload'){uploads++;assert.ok(req.headers['content-type'].includes('multipart/form-data'));assert.ok(body.includes('sample.txt'));assert.ok(body.includes('file-fixture'));largeUploadBytes=Buffer.byteLength(body);res.end('{"uploaded":true}');}
  else if(url.pathname==='/Test/slow'){setTimeout(()=>res.end('{"ok":true}'),2000);}
  else if(url.pathname==='/Test/download'){res.setHeader('content-type','application/octet-stream');res.end('fixture file');}
- else{res.end('{"ok":true}');}});
+ else{if(url.pathname==='/public/catalog')roleRequests.push({token:req.headers.token??null,authorization:req.headers.authorization??null,cookie:req.headers.cookie??null});res.end('{"ok":true}');}});
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 async function freePort(){const s=net.createServer();await new Promise(r=>s.listen(0,'127.0.0.1',r));const p=s.address().port;await new Promise(r=>s.close(r));return p;}
-async function api(p,method='GET',body,status=200){const r=await fetch(base+'/api/apiverify/'+p,{method,headers:body===undefined?{}:{'content-type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});const text=await r.text();assert.equal(r.status,status,p+': '+text);return text?JSON.parse(text):null;}
-async function rpc(name,args={},error=false){const r=await api('mcp','POST',{jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:args}});assert.equal(r.result.isError,error,JSON.stringify(r));return r.result.structuredContent;}
+async function api(p,method='GET',body,status=200){
+ if(method==='PUT'&&p.startsWith('environments/')&&!p.includes('?')){
+  const w=await api('workspace');
+  p+='?projectId='+encodeURIComponent(w.projectId)+'&revision='+encodeURIComponent(w.environmentRevision);
+ }
+ const r=await fetch(base+'/api/apiverify/'+p,{method,headers:body===undefined?{}:{'content-type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});const text=await r.text();assert.equal(r.status,status,p+': '+text);return text?JSON.parse(text):null;}
+async function rpc(name,args={},error=false){
+ if(name==='apiverify_execute_plan'&&!args.revision){
+  const check=(await rpc('apiverify_validate_plan',{plan_id:args.plan_id}));
+  args={...args,project_id:check.projectId,revision:check.revision};
+ }
+ const r=await api('mcp','POST',{jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:args}});assert.equal(r.result.isError,error,JSON.stringify(r));return r.result.structuredContent;}
 async function context(args={}){return rpc('apiverify_get_plan_context',args);}
 const status=n=>({kind:'httpStatus',operator:'equals',expected:n});
 const step=(id,apiId,extra={})=>({id,apiId,name:id,input:{},extract:[],assertions:[status(200)],...extra});
@@ -103,6 +115,20 @@ async function generationChecks(page){
  const cases=await context({environment_id:'local',generation_mode:'testCases',test_cases:'TC-1 v3：读取已有资源返回原ID'});
  assert.equal(cases.generationMode,'testCases');assert.equal(cases.context.basis,'testCases');assert.ok(cases.context.sources.length);assert.ok(cases.context.testCases[0].text.includes('TC-1'));
  for(const result of [ctx,cases]){assert.ok(result.instruction.includes('不生成单元测试'));assert.ok(result.instruction.includes('接口数量不是判断标准'));assert.ok(result.instruction.includes('不将纯单元测试列为generation.gaps'));}
+ const overview=await context(),filtered=await context({keyword:'读取'});
+ assert.equal(filtered.instruction,overview.instruction);
+ assert.ok(overview.instruction.includes('plan_id')&&overview.instruction.includes('environment_id'));
+ assert.ok(overview.instruction.length<ctx.instruction.length/2);
+ assert.equal(overview.revision,ctx.revision);
+ assert.equal(overview.projectId,ctx.projectId);
+ for(const result of [overview,ctx,cases])assert.ok(result.instruction.includes('用户明确要求'));
+ function checkDesignGuidance(result){
+  for(const field of ['sourceIds','pendingConfirmations','{{变量}}','authRole','anonymous','alwaysRun','adopt_latest_apis'])
+   assert.ok(result.instruction.includes(field),'缺少计划设计指引 '+field);
+ }
+ checkDesignGuidance(ctx);checkDesignGuidance(cases);
+ checkDesignGuidance(await context({api_ids:['GET:/Test/read']}));
+ console.log('MCP instruction characters', {list:overview.instruction.length,selfTest:ctx.instruction.length,testCases:cases.instruction.length});
  await rpc('apiverify_get_plan_context',{generation_mode:'testCases',environment_id:'local'},true);
  const generation={mode:'selfTest',goal:'读取功能开发自测',summary:'仅分析读取模块；权限规则待确认，不代表完整业务覆盖',sources:[{id:'R1',kind:'requirement',location:'需求说明 R1',version:'v2',excerpt:'查询返回原始资源ID'},{id:'code',kind:'sourceCode',location:'TestController.Read',version:'工作区',excerpt:'return new { id };'}],gaps:[{scenario:'故障恢复',reason:'缺少故障构造条件',impact:'未验证存储异常后的恢复'}]};
  const generated=plan('按需求读取原资源',[step('read','GET:/Test/read',{input:{query:{id:42}},assertions:[status(200),{kind:'jsonPath',path:'$.id',operator:'equals',expected:42}]})]);
@@ -117,7 +143,9 @@ async function generationChecks(page){
  const testCaseGeneration={...generation,mode:'testCases',goal:'正式用例转换',sources:[{id:'TC-1',kind:'testCase',location:'用例平台/TC-1',version:'v3',excerpt:'查询后返回原始资源ID'}],gaps:[]};
  const casePlan=structuredClone(generated);casePlan.name='正式用例读取';casePlan.design.basis='testCase';casePlan.design.sourceIds=['TC-1'];casePlan.design.pendingConfirmations=[];
  const caseSaved=await save([casePlan],null,{generation:testCaseGeneration});assert.equal(caseSaved.generation.mode,'testCases');
- assert.equal((await context({plan_id:caseSaved.plans[0].id})).generationMode,'testCases');
+ const reopenedCase=await context({plan_id:caseSaved.plans[0].id});
+ assert.equal(reopenedCase.generationMode,'testCases');checkDesignGuidance(reopenedCase);
+ checkDesignGuidance(await context({generation_id:gid}));
  const foreign=structuredClone(caseSaved.plans[0]);delete foreign.id;foreign.generationId='gen_foreign';await save([foreign]).then(()=>assert.fail('foreign generation saved'),()=>{});
  const stale=await context();const gapSaved=await save([],stale,{generation:{...generation,goal:'仅保留未实现功能',gaps:[{scenario:'需求存在但接口未实现',reason:'源码未发现实现',impact:'无法生成可执行步骤，待开发核实'}]}});
  assert.equal(gapSaved.saved,0);assert.ok((await context({generation_id:gapSaved.generation.id})).generation.gaps.length);
@@ -138,7 +166,7 @@ async function generationChecks(page){
  await page.locator('#generation-mode').selectOption('testCases');await page.locator('#build-generation-prompt').click();assert.ok((await page.locator('#generation-prompt').inputValue()).includes('generation_mode=testCases'));
  assert.ok((await page.locator('#generation-prompt').inputValue()).includes('不生成纯函数'));assert.ok((await page.locator('#generation-prompt').inputValue()).includes('单接口有明确集成价值也可纳入'));
  await page.screenshot({path:path.join(out,'generation-start.png'),fullPage:true});
- await page.locator(`[data-plan="${p.id}"]`).click();await page.locator('#plan-design').waitFor();assert.ok((await page.locator('#readiness').innerText()).includes('预期待确认'));await page.locator('#view-generation').click();assert.ok((await page.locator('#main').innerText()).includes('故障恢复'));assert.ok((await page.locator('#main').innerText()).includes('需求说明 R1'));
+ await page.locator(`[data-plan="${p.id}"]`).click();await page.locator('#plan-design').waitFor();assert.ok((await page.locator('#readiness').innerText()).includes('预期待确认'));await page.locator('#plan-design > summary').click();await page.locator('#view-generation').click();assert.ok((await page.locator('#main').innerText()).includes('故障恢复'));assert.ok((await page.locator('#main').innerText()).includes('需求说明 R1'));
  await page.locator(`[data-generation="${gapSaved.generation.id}"]`).click();assert.ok((await page.locator('#main').innerText()).includes('需求存在但接口未实现'));
  await page.screenshot({path:path.join(out,'generation-gaps.png'),fullPage:true});
  await page.locator(`[data-plan="${caseSaved.plans[0].id}"]`).click();await page.locator('#plan-design').waitFor();assert.ok((await page.locator('#plan-design').innerText()).includes('已有用例自动化'));assert.ok((await page.locator('#readiness').innerText()).includes('已就绪'));
@@ -227,7 +255,7 @@ async function main(){
  await batchChecks(page,id,uploadId);
  await runHistoryChecks(page);await page.locator('nav [data-view="plans"]').click();await page.locator('#expand-groups').click();
  await page.locator('nav [data-view="plans"]').click();await page.locator(`[data-plan="${id}"]`).click();await page.locator('#execute-plan').waitFor();assert.equal(await page.locator('.step-scenario,.step-kind,.step-input,#generate-plan,#plan-data-rows,#plan-coverage,#new-plan').count(),0);assert.equal(await page.locator('[data-param="1"]').inputValue(),'false');assert.ok((await page.locator('.inherited-input').innerText()).includes('无需重复填写'));assert.ok(!(await page.locator('#readiness').innerText()).includes('待补参数 authToken'));
- const blockedRoute='**/plans/'+id+'/preparation';await page.route(blockedRoute,route=>route.fulfill({json:{projectId:ctx.projectId,revision:'legacy',unsupported:['旧计划含人工步骤，需整理'],errors:['旧计划含人工步骤，需整理']}}));await page.locator(`[data-plan="${id}"]`).click();await page.getByRole('button',{name:'需整理后执行'}).waitFor();assert.equal(await page.locator('#execute-plan').isDisabled(),true);assert.equal(await page.locator('#plan-environment').isDisabled(),true);assert.ok((await page.locator('#readiness').innerText()).includes('人工步骤'));await page.unroute(blockedRoute);await page.locator(`[data-plan="${id}"]`).click();await page.getByRole('button',{name:'执行测试',exact:true}).waitFor();
+ const blockedRoute='**/plans/'+id+'/preparation',current=await api('plans/'+id+'/preparation');await page.route(blockedRoute,route=>route.fulfill({json:{...current,revision:'legacy',unsupported:['旧计划含人工步骤，需整理'],errors:['旧计划含人工步骤，需整理']}}));await page.locator(`[data-plan="${id}"]`).click();await page.getByRole('button',{name:'需整理后执行'}).waitFor();assert.equal(await page.locator('#execute-plan').isDisabled(),true);assert.equal(await page.locator('#plan-environment').isDisabled(),true);assert.ok((await page.locator('#readiness').innerText()).includes('人工步骤'));await page.unroute(blockedRoute);await page.locator(`[data-plan="${id}"]`).click();await page.getByRole('button',{name:'执行测试',exact:true}).waitFor();
  await page.locator('[data-param="0"]').fill('7');await page.locator('#save-inputs').click();await page.getByText('执行输入已保存',{exact:true}).waitFor();await page.locator('[data-param="0"]').fill('8');await page.locator('#save-inputs').click();await page.getByText('执行输入已保存',{exact:true}).waitFor();assert.equal((await context({plan_id:id})).plan.parameters[0].value,8);
  await page.screenshot({path:path.join(out,'simple-plan.png'),fullPage:true});page.once('dialog',d=>d.accept());await page.locator('#execute-plan').click();await page.locator('#execution-progress').waitFor();await page.waitForFunction(()=>document.querySelector('#execution-progress')?.textContent.includes('通过'));await page.locator('#open-execution-report').click();await page.getByRole('link',{name:'导出HTML报告'}).waitFor();await page.screenshot({path:path.join(out,'simple-report.png'),fullPage:true});
  await page.locator('nav [data-view="plans"]').click();await page.locator(`[data-plan="${uploadId}"]`).click();await page.locator('input[type="file"]').setInputFiles({name:'sample.txt',mimeType:'text/plain',buffer:Buffer.from('file-fixture')});await page.waitForFunction(()=>document.querySelector('[data-param="0"]').validity.valid);await page.locator('#save-inputs').click();await page.getByText('执行输入已保存',{exact:true}).waitFor();await page.locator('input[type="file"]').setInputFiles({name:'too-big',mimeType:'application/octet-stream',buffer:Buffer.alloc(50000001)});await page.getByText('单文件最多50MB，请重新选择',{exact:true}).waitFor();await page.locator('#save-inputs').click();await page.getByText('请修正执行参数',{exact:true}).waitFor();assert.equal((await context({plan_id:uploadId})).plan.parameters[0].value.fileName,'sample.txt');
@@ -241,6 +269,8 @@ async function main(){
  await require('./cleanup-workbench.cjs')({page,api,rpc,save,plan,step,finished,out,path});
  assert.deepEqual(errors,[]);
  // Removed operations must not make the old plan unreadable to the agent repairing it.
+ await require('./role-credentials.cjs')({page,api,rpc,context,save,plan,step,finished,out,path,roleRequests});
+ assert.deepEqual(errors,[]);
  fs.writeFileSync(controller,fs.readFileSync(controller,'utf8').replace('[HttpGet("read")]','[HttpGet("renamed-read")]'));const removal=await rpc('apiverify_scan_apis',{action:'preview',source_path:source});await rpc('apiverify_scan_apis',{action:'apply',preview_id:removal.previewId});assert.equal((await context({plan_id:id})).plan.needsReview,true);
  const result={passed:true,tools:8,menus:6,checks:['source scan preview/apply and explicit plan review','stdio eight-tool schema and foreign-origin rejection','description context and evidence-backed save','atomic create/update and stale revision rejection','removed tools and HTTP entry rejection','single-plan variable transfer','typed execution preparation and concurrency','parameter-only HTTP cannot edit steps','read-only interface definitions and plan UI with local deletion','file selection/oversize guard and multipart upload','background execution/stop/report','HTML export','environment settings and MCP config','old plans readable after route removal','no-case self-test and case-first source context','atomic generation/source/gap persistence and revision conflicts','pending business expectation execution block','generation prompt and browser provenance/gaps','centralized preparation with explicit input reuse, atomic saves and no business requests','latest result per plan, grouped filters and selected retry handoff','API single/batch/search/all deletion, retained plan snapshots and rescan restoration'],businessRequests:0,liveAiTested:false};fs.writeFileSync(path.join(out,'simple-result.json'),JSON.stringify(result,null,2));console.log(JSON.stringify(result,null,2));
 }

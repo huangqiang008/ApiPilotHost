@@ -1,20 +1,16 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <PropertyGroup>
+    <DefaultItemExcludes>$(DefaultItemExcludes);data/**;ClientApp/**;publish/**;test-output/**;tools/**;output/**;tests/**</DefaultItemExcludes>
     <TargetFramework>net10.0</TargetFramework>
+    <!-- 已有 MCP 客户端可能常驻 bin/Debug 下的程序，Web 调试使用独立输出。 -->
+    <OutputPath Condition="'$(Configuration)' == 'Debug' and '$(UseArtifactsOutput)' != 'true'">bin/Web/Debug/</OutputPath>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Remove="tests/**/*.cs" />
-    <Compile Remove="test-output/**/*.cs" />
-    <Compile Remove="tools/**/*.cs" />
-    <Content Remove="tests/**;test-output/**" />
-    <Content Update="wwwroot/schema.js" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <Content Update="wwwroot/app.js" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <Content Update="wwwroot/preparation.js" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <Content Update="wwwroot/results.js" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <Content Update="wwwroot/cleanup.js" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <Content Update="wwwroot/app.css" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Compile Remove="Core/Legacy/**/*.cs" />
+    <Compile Include="Core/Legacy/ApiVerifyLegacyModels.cs" />
+    <Content Update="wwwroot/**/*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="docs/api/openapi.json" Link="openapi.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

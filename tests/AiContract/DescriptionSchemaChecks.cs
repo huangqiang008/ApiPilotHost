@@ -67,12 +67,17 @@ internal static class DescriptionSchemaChecks
                 return Task.FromResult(JsonDocument.Parse(new JsonObject { ["openapi"] = "3.0.1", ["paths"] = paths,
                     ["components"] = JsonNode.Parse("""{"schemas":{"Dto":{"type":"object","properties":{"name":{"type":"string"},"description":{"type":"string"}}}}}""") }.ToJsonString()));
             } };
-            var service = new ApiVerifyDescriptionService(new NoAi(), store, schemas);
+            var service = new ApiVerifyDescriptionService(store, schemas);
+            try { await service.GetContextAsync("GET:/Missing", default); throw new Exception("不存在的接口取得了上下文"); }
+            catch (KeyNotFoundException) { }
+            Check(scans == 0, "无效接口触发了源码扫描");
             var manifest = Element(await service.PrepareAsync(null, default));
             Check(manifest.GetProperty("sourceSchema").GetProperty("expandedApis").GetInt32() == 2 && scans == 1, "全项目 context 未自动展开 data");
             Check(manifest.GetProperty("sourceSchema").GetProperty("status").GetString() == "partial" &&
                 manifest.GetProperty("sourceSchema").GetProperty("unresolvedApis").EnumerateArray().Single().GetString() == "GET:/Unknown", "未报告无法推断的 data");
+            var refreshedAt = await store.ReadAsync(s => s.Workspace.UpdatedAt);
             var context = Element(await service.GetContextAsync(direct.Id, default));
+            Check(await store.ReadAsync(s => s.Workspace.UpdatedAt) == refreshedAt, "重复读取未变更的模型重新写入了工作区");
             Check(scans == 1, "逐接口补说明重复构建未变更的源码");
             var target = context.GetProperty("input").GetProperty("targets").EnumerateArray().First(t => t.GetProperty("name").GetString()!.EndsWith(".total"));
             var items = new JsonArray(new JsonObject { ["id"] = target.GetProperty("id").GetString(), ["description"] = "返回记录总数", ["evidence"] = "public object Direct()" });
@@ -125,5 +130,4 @@ internal static class DescriptionSchemaChecks
         }
     }
 
-    private sealed class NoAi : IHttpClientFactory { public HttpClient CreateClient(string name) => throw new Exception("不得调用外部 AI 或业务接口"); }
 }

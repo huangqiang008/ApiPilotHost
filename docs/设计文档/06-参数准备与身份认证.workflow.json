@@ -1,0 +1,476 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "06  /  参数准备与身份认证 · ApiVerify",
+    "locale": "zh-CN",
+    "quality_profile": "showcase",
+    "output": "docs/设计文档/06-参数准备与身份认证.html",
+    "parentHref": "index.html",
+    "repository": {
+      "url": "https://github.com/huangqiang008/ApiPilotHost.git",
+      "revision": "3b8dbeae95eb35580de2bd9e21acc8d648aafa9b",
+      "link_mode": "local-only"
+    },
+    "legend": {
+      "mode": "hidden"
+    },
+    "feedback_links": false
+  },
+  "lanes": [
+    {
+      "id": "row0",
+      "label": "页面准备与保存"
+    },
+    {
+      "id": "row1",
+      "label": "执行前检查"
+    },
+    {
+      "id": "row2",
+      "label": "每步选择身份"
+    },
+    {
+      "id": "row3",
+      "label": "组装业务请求"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose",
+      "type": "frontend",
+      "lane": "row0",
+      "col": 0,
+      "label": "打开准备页面",
+      "sublabel": "单条或集中准备",
+      "sources": [
+        {
+          "path": "Core/Web/ApiVerifyPreparation.cs",
+          "line": 96,
+          "end_line": 110
+        },
+        {
+          "path": "Core/Web/ApiVerifyPreparation.cs",
+          "line": 150,
+          "end_line": 162
+        },
+        {
+          "path": "README.md",
+          "line": 144,
+          "end_line": 148
+        }
+      ],
+      "explanation": "集中准备可同时调整多条计划的环境和参数。单条准备页还允许按步骤更正执行角色。"
+    },
+    {
+      "id": "values",
+      "type": "frontend",
+      "lane": "row0",
+      "col": 1,
+      "label": "填写已声明输入",
+      "sublabel": "选择环境、参数和文件",
+      "sources": [
+        {
+          "path": "Core/Web/ApiVerifyPreparation.cs",
+          "line": 49,
+          "end_line": 79
+        },
+        {
+          "path": "README.md",
+          "line": 211,
+          "end_line": 211
+        }
+      ],
+      "explanation": "省略参数会保留原值，显式提交 null 会清空。页面可用同名的已存文件标记保留原附件。"
+    },
+    {
+      "id": "save",
+      "type": "security",
+      "lane": "row0",
+      "col": 2,
+      "label": "核对并保存",
+      "sublabel": "版本、类型和文件内容",
+      "sources": [
+        {
+          "path": "Core/Web/ApiVerifyPreparation.cs",
+          "line": 49,
+          "end_line": 83
+        },
+        {
+          "path": "Core/Web/ApiVerifyPreparation.cs",
+          "line": 114,
+          "end_line": 145
+        },
+        {
+          "path": "Core/Web/ApiVerifyPreparation.cs",
+          "line": 182,
+          "end_line": 200
+        }
+      ],
+      "explanation": "检查参数归属、计划版本和适用的环境版本。保存时检查结构，允许保留尚未补齐的业务输入。"
+    },
+    {
+      "id": "fail",
+      "type": "security",
+      "lane": "row0",
+      "col": 3,
+      "label": "拒绝本次保存",
+      "sublabel": "刷新或修正输入",
+      "sources": [
+        {
+          "path": "Core/Web/ApiVerifyPreparation.cs",
+          "line": 49,
+          "end_line": 68
+        },
+        {
+          "path": "Core/Web/ApiVerifyPreparation.cs",
+          "line": 182,
+          "end_line": 200
+        }
+      ],
+      "explanation": "版本冲突先刷新。新增角色必须属于所选环境，角色名称和参数也必须符合规则。"
+    },
+    {
+      "id": "disk",
+      "type": "database",
+      "lane": "row1",
+      "col": 2,
+      "label": "存入项目",
+      "sublabel": "参数与附件分开保存",
+      "sources": [
+        {
+          "path": "Core/Infrastructure/ApiVerifyStore.Json.cs",
+          "line": 123,
+          "end_line": 151
+        },
+        {
+          "path": "Core/Web/ApiVerifyPreparation.cs",
+          "line": 72,
+          "end_line": 83
+        }
+      ],
+      "explanation": "有效文件内容以附件形式落盘，计划保存引用。保存成功后仍需检查是否满足执行条件。"
+    },
+    {
+      "id": "inherit",
+      "type": "backend",
+      "lane": "row1",
+      "col": 1,
+      "label": "临时绑定环境值",
+      "sublabel": "仅限符合条件的空参",
+      "sources": [
+        {
+          "path": "Core/Execution/ApiVerifyEnvironmentInputs.cs",
+          "line": 7,
+          "end_line": 49
+        },
+        {
+          "path": "Core/Execution/ApiVerifyValidator.cs",
+          "line": 47,
+          "end_line": 55
+        }
+      ],
+      "explanation": "旧计划中的 null 参数只有在全部引用都是无角色步骤的完整敏感头值，且对应环境值固定、一致、非空时才可继承。临时绑定不改写原计划。"
+    },
+    {
+      "id": "pre",
+      "type": "security",
+      "lane": "row1",
+      "col": 0,
+      "label": "整条计划预检",
+      "sublabel": "输入、角色与冲突",
+      "sources": [
+        {
+          "path": "Core/Execution/ApiVerifyValidator.cs",
+          "line": 84,
+          "end_line": 109
+        },
+        {
+          "path": "Core/Execution/ApiVerifyRoleCredentials.cs",
+          "line": 49,
+          "end_line": 63
+        },
+        {
+          "path": "Core/Execution/ApiVerifyExecutions.cs",
+          "line": 70,
+          "end_line": 81
+        }
+      ],
+      "explanation": "预先检查各步。缺文件、缺命名角色的 Token、角色与显式认证冲突等都会阻止发送请求。"
+    },
+    {
+      "id": "blocked",
+      "type": "security",
+      "lane": "row2",
+      "col": 0,
+      "label": "阻止执行",
+      "sublabel": "按提示补齐条件",
+      "sources": [
+        {
+          "path": "Core/Execution/ApiVerifyRoleCredentials.cs",
+          "line": 49,
+          "end_line": 63
+        },
+        {
+          "path": "Core/Execution/ApiVerifyValidator.cs",
+          "line": 84,
+          "end_line": 100
+        }
+      ],
+      "explanation": "切换环境后原角色可能不再可用。已有配置可以保留，运行前须在目标环境补齐。"
+    },
+    {
+      "id": "role",
+      "type": "security",
+      "lane": "row2",
+      "col": 2,
+      "label": "读取步骤身份",
+      "sublabel": "按 authRole 分支",
+      "sources": [
+        {
+          "path": "Core/Execution/ApiVerifyRequestBuilder.cs",
+          "line": 70,
+          "end_line": 88
+        },
+        {
+          "path": "Core/Execution/ApiVerifyRoleCredentials.cs",
+          "line": 44,
+          "end_line": 63
+        }
+      ],
+      "explanation": "每步独立处理。指定身份时排除环境的公共认证头，并拒绝同时指定显式认证输入。"
+    },
+    {
+      "id": "named",
+      "type": "backend",
+      "lane": "row2",
+      "col": 3,
+      "label": "使用指定角色",
+      "sublabel": "取本环境同名凭据",
+      "sources": [
+        {
+          "path": "Core/Execution/ApiVerifyRequestBuilder.cs",
+          "line": 85,
+          "end_line": 89
+        },
+        {
+          "path": "Core/Execution/ApiVerifyRoleCredentials.cs",
+          "line": 49,
+          "end_line": 62
+        }
+      ],
+      "explanation": "从当前环境读取配置的头名、前缀和 Token。管理员与普通用户可以分别用于不同步骤。"
+    },
+    {
+      "id": "anon",
+      "type": "backend",
+      "lane": "row3",
+      "col": 2,
+      "label": "匿名调用",
+      "sublabel": "排除环境认证头",
+      "sources": [
+        {
+          "path": "Core/Execution/ApiVerifyRequestBuilder.cs",
+          "line": 70,
+          "end_line": 89
+        },
+        {
+          "path": "Core/Execution/ApiVerifyRoleCredentials.cs",
+          "line": 5,
+          "end_line": 9
+        }
+      ],
+      "explanation": "anonymous 表示本步不继承公共认证，不追加角色凭据。普通非认证头仍可使用。"
+    },
+    {
+      "id": "normal",
+      "type": "backend",
+      "lane": "row1",
+      "col": 3,
+      "label": "默认认证",
+      "sublabel": "显式输入覆盖同名头",
+      "sources": [
+        {
+          "path": "Core/Execution/ApiVerifyRequestBuilder.cs",
+          "line": 70,
+          "end_line": 84
+        },
+        {
+          "path": "Core/Execution/ApiVerifyRequestBuilder.cs",
+          "line": 196,
+          "end_line": 209
+        }
+      ],
+      "explanation": "未指定角色时先使用环境请求头，再应用步骤输入。同名头会被覆盖，显式留空的内置敏感头会被移除。"
+    },
+    {
+      "id": "assemble",
+      "type": "backend",
+      "lane": "row2",
+      "col": 4,
+      "label": "组装请求",
+      "sublabel": "替换变量并编码正文",
+      "sources": [
+        {
+          "path": "Core/Execution/ApiVerifyRequestBuilder.cs",
+          "line": 70,
+          "end_line": 106
+        },
+        {
+          "path": "Core/Execution/ApiVerifyFileHandler.cs",
+          "line": 61,
+          "end_line": 85
+        }
+      ],
+      "explanation": "身份处理完成后，按接口定义构造请求体。文件上传时解码附件字节，使用 multipart 表单发送。"
+    },
+    {
+      "id": "send",
+      "type": "cloud",
+      "lane": "row3",
+      "col": 4,
+      "label": "发送本步请求",
+      "sublabel": "返回图 05 判断结果",
+      "sources": [
+        {
+          "path": "Core/Execution/ApiVerifyRequestBuilder.cs",
+          "line": 107,
+          "end_line": 115
+        },
+        {
+          "path": "Core/Execution/ApiVerifyRunner.cs",
+          "line": 159,
+          "end_line": 173
+        }
+      ],
+      "explanation": "仅在实际执行时发出 HTTP 请求。准备和保存阶段不会触发业务调用。"
+    }
+  ],
+  "edges": [
+    {
+      "id": "choose-values",
+      "from": "choose",
+      "to": "values",
+      "variant": "default"
+    },
+    {
+      "id": "values-save",
+      "from": "values",
+      "to": "save",
+      "variant": "default"
+    },
+    {
+      "id": "save-fail",
+      "from": "save",
+      "to": "fail",
+      "variant": "security",
+      "label": "未通过",
+      "role": "error"
+    },
+    {
+      "id": "save-disk",
+      "from": "save",
+      "to": "disk",
+      "variant": "emphasis",
+      "label": "已保存"
+    },
+    {
+      "id": "disk-inherit",
+      "from": "disk",
+      "to": "inherit",
+      "variant": "default"
+    },
+    {
+      "id": "inherit-pre",
+      "from": "inherit",
+      "to": "pre",
+      "variant": "default"
+    },
+    {
+      "id": "pre-blocked",
+      "from": "pre",
+      "to": "blocked",
+      "variant": "security",
+      "label": "未就绪",
+      "role": "error"
+    },
+    {
+      "id": "pre-role",
+      "from": "pre",
+      "to": "role",
+      "variant": "emphasis",
+      "label": "授权且就绪"
+    },
+    {
+      "id": "role-named",
+      "from": "role",
+      "to": "named",
+      "variant": "default",
+      "label": "命名角色"
+    },
+    {
+      "id": "role-anon",
+      "from": "role",
+      "to": "anon",
+      "variant": "default",
+      "label": "匿名"
+    },
+    {
+      "id": "role-normal",
+      "from": "role",
+      "to": "normal",
+      "variant": "default",
+      "label": "未指定"
+    },
+    {
+      "id": "named-assemble",
+      "from": "named",
+      "to": "assemble",
+      "variant": "default"
+    },
+    {
+      "id": "anon-assemble",
+      "from": "anon",
+      "to": "assemble",
+      "variant": "default"
+    },
+    {
+      "id": "normal-assemble",
+      "from": "normal",
+      "to": "assemble",
+      "variant": "default"
+    },
+    {
+      "id": "assemble-send",
+      "from": "assemble",
+      "to": "send",
+      "variant": "default"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "准备与执行",
+      "items": [
+        "未填参数可保留为待补。",
+        "预检未通过时不会发出业务请求。"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "身份按步骤决定",
+      "items": [
+        "命名角色使用目标环境的配置。",
+        "匿名步骤不携带环境认证头。"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "切换环境",
+      "items": [
+        "临时继承值不写回原计划。",
+        "重新检查角色和当前环境是否匹配。"
+      ]
+    }
+  ]
+}

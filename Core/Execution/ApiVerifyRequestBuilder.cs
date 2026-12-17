@@ -1,0 +1,277 @@
+using System.Net;
+using System.Security;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+
+namespace FarmPaperlessService.ApiVerify;
+
+public sealed partial class ApiVerifyRunner
+{
+    /// <summary>构造并发送一次请求，按入步变量解析预期并计算断言。重试次数和间隔由 ExecuteStepAsync 管理。</summary>
+    /// <remarks>请求超时和普通异常转成步骤失败。调用方取消则继续抛出，由轮询或计划层判断取消来源。</remarks>
+    private async Task<ApiVerifyStepResult> SendStepAsync(
+        ApiVerifyStep step,
+        ApiVerifyOperation api,
+        ApiVerifyEnvironment environment,
+        Dictionary<string, string> variables,
+        CancellationToken cancellationToken,
+        Dictionary<string, JsonNode>? parameterValues = null)
+    {
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        var result = new ApiVerifyStepResult
+        {
+            StepId = step.Id,
+            ApiId = api.Id,
+            Name = string.IsNullOrWhiteSpace(step.Name) ? api.Name : step.Name,
+            Scenario = step.Scenario,
+            AuthRole = step.AuthRole,
+            Method = api.Method
+        };
+
+        if (!string.IsNullOrWhiteSpace(step.PreScript))
+            result.Logs.Add("已读取步骤前置脚本；为避免任意代码执行，当前版本仅执行结构化 input 和变量替换。");
+
+        try
+        {
+            var resolvedBase = Render(environment.BaseUrl.TrimEnd('/'), variables);
+            if (!Uri.TryCreate(resolvedBase, UriKind.Absolute, out var baseUri) ||
+                (baseUri.Scheme != Uri.UriSchemeHttp && baseUri.Scheme != Uri.UriSchemeHttps) ||
+                !string.IsNullOrEmpty(baseUri.UserInfo) ||
+                !string.IsNullOrEmpty(baseUri.Fragment))
+                throw new InvalidOperationException("环境基础地址必须是有效的 HTTP(S) 地址，且不可包含用户信息或片段。");
+
+            var path = api.Path;
+            foreach (var parameter in api.Parameters.Where(parameter => parameter.In.Equals("path", StringComparison.OrdinalIgnoreCase)))
+            {
+                var provided = FindInput(step.Input, "path")?[parameter.Name]?.ToString();
+                provided = string.IsNullOrEmpty(provided) && parameter.Required ? "" : provided;
+                if (string.IsNullOrEmpty(provided))
+                    throw new InvalidOperationException($"缺少路径参数 {parameter.Name}。");
+                path = path.Replace("{" + parameter.Name + "}", Uri.EscapeDataString(Render(provided, variables)), StringComparison.Ordinal);
+            }
+            if (PathPlaceholder().IsMatch(path))
+                throw new InvalidOperationException("有未提供的路径参数。");
+
+            // 路径参数先渲染再逐个转义，不能把参数中的斜杠当作新的路由段。前导斜杠使路由从站点根路径开始。
+            var route = path.StartsWith('/') ? path : "/" + path;
+            var targetUri = new Uri(baseUri, route);
+            if (!IsSameOrigin(baseUri, targetUri))
+                throw new SecurityException("解析后的请求超出执行环境的 HTTP origin。");
+
+            var requestInput = step.Input;
+            targetUri = AppendQuery(targetUri, FindInput(requestInput, "query"), variables);
+            if (!IsSameOrigin(baseUri, targetUri))
+                throw new SecurityException("解析后的请求超出执行环境的 HTTP origin。");
+            result.Url = targetUri.ToString();
+
+            using var request = new HttpRequestMessage(new HttpMethod(api.Method), targetUri);
+            var roleErrors = CheckStepRole(step, environment, forExecution: true);
+            if (roleErrors.Count > 0) throw new InvalidOperationException(string.Join("；", roleErrors));
+            // 指定角色时先排除环境的公共凭据，保留其他默认头。anonymous 也走此路径，且后续不会注入角色凭据。
+            foreach (var pair in environment.Headers)
+                if (string.IsNullOrEmpty(step.AuthRole) || !IsCredentialHeader(environment, pair.Key))
+                    AddHeader(request, pair.Key, Render(pair.Value, variables));
+            foreach (var pair in GetInputStrings(FindInput(requestInput, "headers"), variables))
+                AddHeader(request, pair.Key, pair.Value);
+            foreach (var pair in GetInputStrings(FindInput(requestInput, "cookies"), variables))
+                AddCookie(request, pair.Key, pair.Value);
+
+            if (requestInput["auth"] is JsonObject auth)
+            {
+                ApplyAuth(request, auth, variables);
+            }
+            if (!string.IsNullOrEmpty(step.AuthRole) && !ApiVerifyRoleCredentials.IsAnonymous(step.AuthRole))
+            {
+                var credential = ApiVerifyRoleCredentials.Find(environment, step.AuthRole)!;
+                AddHeader(request, credential.HeaderName, credential.Prefix + credential.Token);
+            }
+
+            if (step.Input.TryGetPropertyValue("body", out var bodyNode) && bodyNode is not null)
+            {
+                var body = RenderNode(bodyNode, variables, parameterValues)!;
+                var contentType = api.RequestContentType ?? "application/json";
+                if (contentType.StartsWith("multipart/form-data", StringComparison.OrdinalIgnoreCase))
+                    request.Content = CreateMultipart(body);
+                else if (contentType.StartsWith("application/x-www-form-urlencoded", StringComparison.OrdinalIgnoreCase))
+                    request.Content = CreateFormUrlEncoded(body);
+                else if (contentType.Equals("text/plain", StringComparison.OrdinalIgnoreCase))
+                    request.Content = new StringContent(GetScalarText(body), Encoding.UTF8, "text/plain");
+                else
+                    request.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, contentType);
+            }
+
+            stopwatch.Restart();
+            // ResponseHeadersRead只让HttpClient约束响应头等待，正文读取也须遵守同一超时。
+            using var responseTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            if (client.Timeout != Timeout.InfiniteTimeSpan) responseTimeout.CancelAfter(client.Timeout);
+            var responseToken = responseTimeout.Token;
+            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, responseToken);
+            await using var responseStream = await response.Content.ReadAsStreamAsync(responseToken);
+            using var responseBuffer = new MemoryStream();
+            var chunk = new byte[8192];
+            int count;
+            while ((count = await responseStream.ReadAsync(chunk.AsMemory(), responseToken)) > 0)
+            {
+                if (responseBuffer.Length + count > 2_000_000) throw new InvalidOperationException("响应超过 2 MB，停止读取。");
+                responseBuffer.Write(chunk, 0, count);
+            }
+            var responseBytes = responseBuffer.GetBuffer().AsSpan(0, (int)responseBuffer.Length);
+            var responseText = step.Kind == "download" && !step.Assertions.Any(a => a.Kind == "contains")
+                ? "" : Encoding.UTF8.GetString(responseBytes);
+            // 下载步骤用文件元数据作为断言和提取的对象，报告中不保存二进制正文。
+            var responseJson = step.Kind == "download" ? JsonSerializer.SerializeToNode(new
+            {
+                size = responseBytes.Length,
+                sha256 = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(responseBytes)).ToLowerInvariant(),
+                contentType = response.Content.Headers.ContentType?.MediaType ?? "application/octet-stream",
+                fileName = Path.GetFileName(response.Content.Headers.ContentDisposition?.FileNameStar ?? response.Content.Headers.ContentDisposition?.FileName?.Trim('"') ?? "download")
+            }) : ParseJson(responseText);
+            result.StatusCode = (int)response.StatusCode;
+            result.ResponseBody = responseJson?.AsJsonElement();
+
+            if (!string.IsNullOrWhiteSpace(step.PostScript))
+                result.Logs.Add("已读取步骤后置脚本；当前版本使用 Extract 字段完成确定性响应提取。");
+
+            var resolvedAssertions = new List<ApiVerifyAssertion>();
+            foreach (var assertion in step.Assertions)
+            {
+                var resolved = new ApiVerifyAssertion
+                {
+                    Kind = assertion.Kind,
+                    Path = assertion.Path,
+                    Operator = assertion.Operator,
+                    Message = assertion.Message,
+                    Expected = RenderNode(JsonNode.Parse(assertion.Expected.GetRawText()), variables, parameterValues)?.AsJsonElement() ?? JsonSerializer.SerializeToElement<object?>(null)
+                };
+                resolvedAssertions.Add(resolved);
+                result.Assertions.Add(EvaluateAssertion(resolved, response.StatusCode, responseJson, responseText));
+            }
+
+            // 非 2xx 响应只有命中明确的 httpStatus 等值断言才有机会通过。业务断言和其他检查项仍须全部通过。
+            var responseSucceeded = response.StatusCode >= HttpStatusCode.OK && response.StatusCode < HttpStatusCode.MultipleChoices;
+            var expectedHttpError = resolvedAssertions.Any(assertion => assertion.Kind == "httpStatus" && assertion.Operator == "equals" &&
+                assertion.Expected.ValueKind == JsonValueKind.Number && assertion.Expected.TryGetInt32(out var status) && status == (int)response.StatusCode);
+            result.Passed = (responseSucceeded || expectedHttpError) && result.Assertions.All(assertion => assertion.Passed);
+            if (!responseSucceeded && !expectedHttpError)
+                result.Error = $"HTTP {(int)response.StatusCode} {response.ReasonPhrase}";
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            result.Error = "请求超时，当前步骤失败。";
+            result.Passed = false;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            result.Error = exception.Message;
+            result.Passed = false;
+        }
+        finally
+        {
+            stopwatch.Stop();
+            result.ElapsedMs = stopwatch.ElapsedMilliseconds;
+        }
+
+        return result;
+    }
+
+    private static void ApplyAuth(HttpRequestMessage request, JsonObject auth, Dictionary<string, string> variables)
+    {
+        var type = Render(auth["type"]?.ToString() ?? "", variables);
+        if (type.Equals("bearer", StringComparison.OrdinalIgnoreCase))
+        {
+            var token = Render(auth["token"]?.ToString() ?? "", variables);
+            if (!string.IsNullOrWhiteSpace(token)) request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+        }
+        else if (type.Equals("basic", StringComparison.OrdinalIgnoreCase))
+        {
+            var user = Render(auth["username"]?.ToString() ?? "", variables);
+            var password = Render(auth["password"]?.ToString() ?? "", variables);
+            var encoded = Convert.ToBase64String(Encoding.UTF8.GetBytes($"{user}:{password}"));
+            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Basic", encoded);
+        }
+    }
+
+    private static void AddHeader(HttpRequestMessage request, string name, string value)
+    {
+        if (string.Equals(name, "Host", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(name, "Content-Length", StringComparison.OrdinalIgnoreCase))
+            throw new SecurityException($"执行计划不能覆盖受保护请求头 {name}。");
+        // 步骤请求头覆盖环境默认值，不能追加成token1,token2交给服务端校验。
+        request.Headers.Remove(name);
+        request.Content?.Headers.Remove(name);
+        // 必须先移除旧值再判断空值，才能通过显式空头取消本次请求的默认凭据。
+        if (SensitiveHeaders.Contains(name) && string.IsNullOrWhiteSpace(value)) return;
+        if (!request.Headers.TryAddWithoutValidation(name, value))
+        {
+            request.Content ??= new ByteArrayContent(Array.Empty<byte>());
+            request.Content.Headers.TryAddWithoutValidation(name, value);
+        }
+    }
+
+    /// <summary>Cookie 键传入整段请求头，普通键按名称和值拼接到当前请求中。各请求的键值列表互相独立。</summary>
+    private static void AddCookie(HttpRequestMessage request, string name, string value)
+    {
+        if (string.Equals(name, "Cookie", StringComparison.OrdinalIgnoreCase))
+        {
+            AddHeader(request, "Cookie", value);
+            return;
+        }
+        if (!request.Options.TryGetValue(CookiePairs, out var pairs))
+        {
+            pairs = new List<string>();
+            if (request.Headers.TryGetValues("Cookie", out var values)) pairs.AddRange(values);
+            request.Options.Set(CookiePairs, pairs);
+        }
+        pairs.Add($"{name}={value}");
+        request.Headers.Remove("Cookie");
+        request.Headers.TryAddWithoutValidation("Cookie", string.Join("; ", pairs));
+    }
+
+    private static FormUrlEncodedContent CreateFormUrlEncoded(JsonNode body)
+    {
+        if (body is not JsonObject fields) throw new InvalidOperationException("urlencoded 请求体必须是 JSON 对象。");
+        return new FormUrlEncodedContent(fields.Where(field => field.Value is not null)
+            .Select(field => new KeyValuePair<string, string>(field.Key, GetScalarText(field.Value!))));
+    }
+
+    private static Uri AppendQuery(Uri uri, JsonObject? query, Dictionary<string, string> variables)
+    {
+        if (query is null || query.Count == 0) return uri;
+        var builder = new UriBuilder(uri);
+        var additions = string.Join("&", query.Where(pair => pair.Value is not null).Select(pair =>
+            $"{WebUtility.UrlEncode(pair.Key)}={WebUtility.UrlEncode(Render(GetScalarText(pair.Value), variables))}"));
+        builder.Query = string.IsNullOrEmpty(builder.Query) ? additions : builder.Query.TrimStart('?') + "&" + additions;
+        var result = builder.Uri;
+        if (!IsSameOrigin(uri, result)) throw new SecurityException("查询参数改变了请求 origin。");
+        return result;
+    }
+
+    private static JsonObject? FindInput(JsonObject input, string name) =>
+        input[name] as JsonObject;
+
+    private static Dictionary<string, string> GetInputStrings(JsonObject? value, Dictionary<string, string> variables)
+    {
+        if (value is null) return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        return value.ToDictionary(pair => pair.Key, pair => Render(GetScalarText(pair.Value), variables), StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>空正文返回 null。非 JSON 正文按截断后的文本保存，原始正文仍可供文本断言使用。</summary>
+    private static JsonNode? ParseJson(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        try { return JsonNode.Parse(text); }
+        catch { return JsonValue.Create(Truncate(text, 64_000)); }
+    }
+
+    private static bool IsSameOrigin(Uri left, Uri right) =>
+        left.Scheme.Equals(right.Scheme, StringComparison.OrdinalIgnoreCase) &&
+        left.Host.Equals(right.Host, StringComparison.OrdinalIgnoreCase) &&
+        left.Port == right.Port;
+
+    private static readonly HttpRequestOptionsKey<List<string>> CookiePairs = new("ApiVerify.CookiePairs");
+
+    private static readonly Regex RouteRegex = new(@"\{[^{}]+\}", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    private static Regex PathPlaceholder() => RouteRegex;
+}

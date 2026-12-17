@@ -27,11 +27,11 @@ await store.WriteAsync(s => { s.Workspace.Plans[0].Category = "新分类"; s.Wor
 var historicalRun = await store.ReadAsync(s => s.Workspace.Runs.First(r => r.Id == firstRun.Id));
 Check(historicalRun.PlanCategory == firstRun.PlanCategory && historicalRun.EnvironmentName == firstRun.EnvironmentName, "修改计划或环境改变了历史记录");
 var reopenedHistory = await new ApiVerifyStore(historyProtection).ReadAsync(s => s.Workspace.Runs.First(r => r.Id == firstRun.Id));
-Check(reopenedHistory.PlanCategory == firstRun.PlanCategory && reopenedHistory.EnvironmentName == firstRun.EnvironmentName, "重新读取加密工作区丢失历史快照");
+Check(reopenedHistory.PlanCategory == firstRun.PlanCategory && reopenedHistory.EnvironmentName == firstRun.EnvironmentName, "重新读取JSON 工作区丢失历史快照");
 Check(ApiVerifyReports.Html(historicalRun).Contains("原分类 &lt;历史&gt;") && !ApiVerifyReports.Html(historicalRun).Contains("新环境"), "导出报告未使用转义后的历史快照");
 var oldRun = JsonSerializer.Deserialize<ApiVerifyRun>("{\"PlanName\":\"旧记录\"}")!;
 Check(oldRun.PlanCategory is null && oldRun.EnvironmentName is null && ApiVerifyReports.Html(oldRun).Contains("历史环境未记录"), "旧记录被伪造快照或无法导出");
-Console.WriteLine("PASS: run category/environment snapshots survive plan/environment edits and encrypted-store reopen; legacy metadata remains unknown; HTML escapes historical values.");
+Console.WriteLine("PASS: run category/environment snapshots survive plan/environment edits and JSON store reopen; legacy metadata remains unknown; HTML escapes historical values.");
 var reads = handler.Reads; handler.Fail = true;
 var failed = await runner.RunAsync(plan.Id);
 Check(!failed.Passed && failed.Steps[1].Skipped && handler.Reads == reads && handler.Cleanups == 2, "失败依赖跳过或清理失败");
@@ -62,9 +62,17 @@ Check(cancelled.Status == "cancelled" && handler.Calls == beforeCalls + 1, "取�
 handler.OnCall = null;
 Console.WriteLine("PASS: one plan one scope; extraction; failure skip/cleanup; timeout; cancellation; legacy data/manual/multi-scenario blocked without altering saved data.");
 // These checks use their own isolated stores and scan delegates.
+await StoreLockChecks.RunAsync(store);
+await ProjectStorageChecks.RunAsync();
+await ExecutionIntegrityChecks.RunAsync();
+await CatalogIntegrityChecks.RunAsync(store);
+await ExecutionReviewChecks.RunAsync();
 await DescriptionReferenceChecks.RunAsync();
 await DescriptionSchemaChecks.RunAsync();
 await HeaderOverrideChecks.RunAsync();
+await LanAccessChecks.RunAsync();
+await RuntimeSettingsChecks.RunAsync();
+await RoleCredentialChecks.RunAsync();
 UploadLimitChecks.Run();
 await GenerationChecks.RunAsync();
 await BatchExecutionChecks.RunAsync();

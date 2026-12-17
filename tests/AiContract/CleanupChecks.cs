@@ -54,7 +54,7 @@ internal static class CleanupChecks
             await execution.CleanupAsync(new() { ProjectId = "one", Kind = "runs", All = true }, default);
             await execution.CleanupAsync(new() { ProjectId = "one", Kind = "plans", All = true }, default);
             Check(await new ApiVerifyStore(protection).ReadAsync(s => s.Workspace.Plans.Count == 0 && s.Workspace.Runs.Count == 0 && s.Workspace.Executions.Count == 0 && s.Workspace.SuiteRuns.Count == 0 && s.Workspace.LatestResults.Count == 0 && s.Workspace.Generations.Count == 0 && s.Projects[1].Workspace.Plans.Count == 1), "清空未持久化或影响其他项目");
-            Console.WriteLine("PASS: atomic cleanup, stale/project isolation, cached report removal and result fallback, queued task protection, retained historical categories, generation/suite links and encrypted reopen.");
+            Console.WriteLine("PASS: atomic cleanup, stale/project isolation, cached report removal and result fallback, queued task protection, retained historical categories, generation/suite links and JSON reopen.");
         }
         finally { Environment.SetEnvironmentVariable("APIVERIFY_DATA_DIR", previous); }
     }

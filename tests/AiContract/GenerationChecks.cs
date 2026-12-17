@@ -43,6 +43,21 @@ internal static class GenerationChecks
             await store.WriteAsync(s => { s.Workspace = workspace; return true; });
             var reopened = new ApiVerifyStore(provider);
             Check(await reopened.ReadAsync(s => s.Workspace.Generations[0].Gaps[0].Scenario == "跨组织隔离" && s.Workspace.Plans[0].Design!.SourceIds[0] == "s"), "来源或缺口未持久化");
+            // 模拟旧版逐条插到首位。批次顺序、无批次计划和已经正序的批次都应保持不变。
+            ApiVerifyPlan Item(string id, string? batch, int tick) => new()
+                { Id = id, Name = id, GenerationId = batch, CreatedAt = DateTimeOffset.UnixEpoch.AddTicks(tick) };
+            await reopened.WriteAsync(s =>
+            {
+                s.Workspace.Plans = [Item("S10", "new", 10), Item("S02", "new", 2), Item("S01", "new", 1),
+                    Item("manual2", null, 8), Item("manual1", null, 7), Item("Z", "old", 1), Item("A", "old", 2)];
+                return true;
+            });
+            string[] expected = ["S01", "S02", "S10", "manual2", "manual1", "Z", "A"];
+            var restored = new ApiVerifyStore(provider);
+            Check((await restored.ReadDashboardAsync(default)).Plans.Select(p => p.Id).SequenceEqual(expected), "旧批次计划顺序未修复");
+            await restored.WriteAsync(s => { s.Workspace.Plans[1].UpdatedAt = DateTimeOffset.UtcNow; return true; });
+            var again = new ApiVerifyStore(provider);
+            Check((await again.ReadPlanningAsync(default)).Plans.Select(p => p.Id).SequenceEqual(expected), "编辑重启后计划顺序改变");
         }
         finally { Environment.SetEnvironmentVariable("APIVERIFY_DATA_DIR", oldRoot); }
         var source = Path.Combine(Path.GetTempPath(), "apiverify-generation-source-" + Guid.NewGuid().ToString("N"));
@@ -57,6 +72,6 @@ internal static class GenerationChecks
         Check(context.Basis == "testCases" && context.Sources.Count > 0 && context.TestCases[0].Text == request.TestCases, "用例转换缺少源码或用例预期被替换");
         context = ApiVerifyPlanContext.Read(request, source + "-missing", workspace.Apis, workspace.Schemas, true);
         Check(context.TestCases.Count == 1 && context.Summary.Contains("读取失败"), "源码不可读导致现有用例丢失");
-        Console.WriteLine("PASS: no-case self-test, case-first context with source, unavailable source disclosure, source reference validation, pending expectation execution gate, encrypted generation/gap persistence.");
+        Console.WriteLine("PASS: no-case self-test, case-first context with source, unavailable source disclosure, source reference validation, pending expectation execution gate, JSON generation/gap persistence.");
     }
 }

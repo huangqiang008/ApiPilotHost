@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "2f7bd9df-04b5-4196-b89c-e61e1ea419e0",
+  "status": "current",
+  "command": "deliver",
+  "type": "workflow",
+  "input": "F:\\AI\\ApiPilotHost\\docs\\设计文档\\09-项目数据存储与异常恢复.workflow.json",
+  "output": "F:\\AI\\ApiPilotHost\\docs\\设计文档\\09-项目数据存储与异常恢复.html",
+  "specification": {
+    "sha256": "df9c4697d2f483a920e0929e8da0450dcac776514d3351c47dabc1741d3641a0",
+    "bytes": 13669
+  },
+  "artifact": {
+    "sha256": "828d7b6dab78560bba627c6a11461fdd9cecd01c0246730e50527bd80385b29e",
+    "bytes": 956842
+  }
+}

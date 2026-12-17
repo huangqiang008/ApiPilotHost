@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "dd79b602-cadc-4036-ba95-39f1cad9edf6",
+  "status": "current",
+  "command": "deliver",
+  "type": "workflow",
+  "input": "F:\\AI\\ApiPilotHost\\docs\\设计文档\\AI计划执行流程.workflow.json",
+  "output": "F:\\AI\\ApiPilotHost\\docs\\设计文档\\AI计划执行流程.html",
+  "specification": {
+    "sha256": "20addda9e6d53645596f9ef516823e60bb2fffe0c553258805052ae3c8ecc461",
+    "bytes": 19478
+  },
+  "artifact": {
+    "sha256": "376c120a8b1249414d3c40ebde8009c550d259f83b7f0309d182699ffdc515d7",
+    "bytes": 967361
+  }
+}

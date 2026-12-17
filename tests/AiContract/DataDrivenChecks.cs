@@ -16,12 +16,10 @@ internal static class DataDrivenChecks
 
     internal static async Task RunAsync()
     {
-        var oldData = Environment.GetEnvironmentVariable("APIPILOT_DATA_DIR");
-        var oldNewData = Environment.GetEnvironmentVariable("APIVERIFY_DATA_DIR");
+        var oldData = Environment.GetEnvironmentVariable("APIVERIFY_DATA_DIR");
         Environment.SetEnvironmentVariable("APIVERIFY_DATA_DIR", Path.Combine(Path.GetTempPath(), "apiverify-data-" + Guid.NewGuid().ToString("N")));
         var store = new ApiVerifyStore(new EphemeralDataProtectionProvider());
-        Environment.SetEnvironmentVariable("APIPILOT_DATA_DIR", oldData);
-        Environment.SetEnvironmentVariable("APIVERIFY_DATA_DIR", oldNewData);
+        Environment.SetEnvironmentVariable("APIVERIFY_DATA_DIR", oldData);
         var workspace = new ApiVerifyWorkspace { ProjectId = "data", Environments = new() { new() { Id = "local", BaseUrl = "http://fixture.invalid", Headers = new() { ["token"] = "ENV-SECRET" } } },
             Apis = new() {
                 new() { Id = "POST:/create", Path = "/create", Method = "POST", RequestContentType = "application/json", RequestSchema = JsonSerializer.SerializeToElement(new { type = "object", required = new[] { "count" }, properties = new { count = new { type = "integer" } } }) },

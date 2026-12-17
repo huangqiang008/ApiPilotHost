@@ -1,12 +1,10 @@
 // Isolated rendering check: no server or business requests.
-const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const assert=require('node:assert/strict'),vm=require('node:vm');
 const elements=new Map(),groups=[];
 const element=selector=>{if(!elements.has(selector))elements.set(selector,{value:'',textContent:'',innerHTML:'',insertAdjacentHTML(where,html){this.innerHTML=where==='afterbegin'?html+this.innerHTML:this.innerHTML+html;}});return elements.get(selector);};
 const context=vm.createContext({document:{querySelector:element,querySelectorAll:selector=>selector==='.plan-category-group'?groups:[]}});
 element('.shell').classList={toggle(name,value){this[name]=value;}};
-const source=fs.readFileSync(path.join(__dirname,'../wwwroot/app.js'),'utf8');
-vm.runInContext(source.slice(0,source.lastIndexOf("\ndocument.querySelectorAll('nav [data-view]')")),context);
-vm.runInContext(fs.readFileSync(path.join(__dirname,'../wwwroot/preparation.js'),'utf8'),context);
+require('./load-workbench.cjs')(context);
 vm.runInContext(`workspace={projectId:'one',apis:[],generations:[],plans:[
  {id:'a',name:'创建成功',category:'核心业务',description:'正常链路',steps:[{}]},
  {id:'b',name:'查询成功',category:'核心业务',description:'结果核对',steps:[{},{}]},

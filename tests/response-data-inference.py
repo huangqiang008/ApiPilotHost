@@ -11,8 +11,12 @@ with tempfile.TemporaryDirectory(prefix='apiverify-response-') as temporary:
     folder = Path(temporary)
     project = folder / 'ResponseFixture.csproj'
     project.write_text('''<Project Sdk="Microsoft.NET.Sdk.Web"><PropertyGroup>
-<TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings>
-</PropertyGroup></Project>''')
+<TargetFrameworks>net10.0;net10.0-windows</TargetFrameworks><AssemblyName>Custom.Web.Fixture</AssemblyName><ImplicitUsings>enable</ImplicitUsings>
+</PropertyGroup><ItemGroup><Compile Remove="Ignored.cs" /></ItemGroup></Project>''')
+    (folder / 'Ignored.cs').write_text("public class Ignored { public void T(Dto d) { d.Name = \"excluded\"; } }")
+    stale = folder / "bin/Debug/stale/ResponseFixture.dll"
+    stale.parent.mkdir(parents=True)
+    stale.write_bytes(b"stale")
     (folder / 'Program.cs').write_text('''using Microsoft.AspNetCore.Mvc;
 public class Program { public static void Main() => throw new Exception("Must not run"); }
 public class Dto { public int Id { get; set; } public string Name { get; set; } }
@@ -63,6 +67,7 @@ public class FixtureController : ControllerBase {
     export_command = ['dotnet', 'run', '--project', str(exporter), '--', str(output), str(folder), str(project)]
     subprocess.run(export_command, check=True, cwd=root, timeout=90)
     document = json.loads(output.read_text(encoding='utf-8'))
+    assert 'excluded' not in json.dumps(document)
 
     def resolve(schema):
         while '$ref' in schema:
@@ -99,6 +104,7 @@ public class FixtureController : ControllerBase {
     subprocess.run(['dotnet', 'build', str(project), '--no-restore', '-v:q'], check=True, timeout=90)
     subprocess.run(export_command, check=True, cwd=root, timeout=90)
     document = json.loads(output.read_text(encoding='utf-8'))
+    assert 'excluded' not in json.dumps(document)
     assert set(data('direct')['properties']) == {'updatedTotal', 'rows'}
     assert set(data('other')['properties']) == {'url'}
     print('PASS: exporter follows call arguments through object wrappers, helpers, locals, generics, constructors, async calls and branches; recursive paths are partial, schemas stay isolated and rescan refreshes fields.')

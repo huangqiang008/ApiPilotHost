@@ -1,0 +1,513 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "09  /  项目数据存储与异常恢复 · ApiVerify",
+    "locale": "zh-CN",
+    "quality_profile": "showcase",
+    "output": "docs/设计文档/09-项目数据存储与异常恢复.html",
+    "parentHref": "index.html",
+    "repository": {
+      "url": "https://github.com/huangqiang008/ApiPilotHost.git",
+      "revision": "3b8dbeae95eb35580de2bd9e21acc8d648aafa9b",
+      "link_mode": "local-only"
+    },
+    "legend": {
+      "mode": "hidden"
+    },
+    "feedback_links": false
+  },
+  "lanes": [
+    {
+      "id": "row0",
+      "label": "准备一次项目写入"
+    },
+    {
+      "id": "row1",
+      "label": "提交项目文件与索引"
+    },
+    {
+      "id": "row2",
+      "label": "处理待完成的写入"
+    },
+    {
+      "id": "row3",
+      "label": "恢复后重新打开"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "copy",
+      "type": "backend",
+      "lane": "row0",
+      "col": 0,
+      "label": "修改工作区副本",
+      "sublabel": "进程内串行写入",
+      "sources": [
+        {
+          "path": "Core/Infrastructure/ApiVerifyStore.cs",
+          "line": 173,
+          "end_line": 191
+        }
+      ],
+      "explanation": "写回调在工作区副本上运行。回调失败时保留原内存状态，只有保存成功后才替换内存中的工作区。"
+    },
+    {
+      "id": "lock",
+      "type": "security",
+      "lane": "row0",
+      "col": 1,
+      "label": "取得存储锁",
+      "sublabel": "恢复遗留日志并查索引",
+      "sources": [
+        {
+          "path": "Core/Infrastructure/ApiVerifyStore.Json.cs",
+          "line": 157,
+          "end_line": 168
+        },
+        {
+          "path": "Core/Infrastructure/ApiVerifyStore.Transaction.cs",
+          "line": 93,
+          "end_line": 113
+        }
+      ],
+      "explanation": "取得文件存储锁，先完成上次遗留事务的恢复。读取磁盘索引并核对上次记住的内容摘要。"
+    },
+    {
+      "id": "diff",
+      "type": "backend",
+      "lane": "row0",
+      "col": 2,
+      "label": "计算文件差异",
+      "sublabel": "索引、项目和附件",
+      "sources": [
+        {
+          "path": "Core/Infrastructure/ApiVerifyStore.Json.cs",
+          "line": 123,
+          "end_line": 154
+        },
+        {
+          "path": "Core/Infrastructure/ApiVerifyStore.Json.cs",
+          "line": 164,
+          "end_line": 191
+        }
+      ],
+      "explanation": "按项目生成接口、环境、计划、执行报告等 JSON。规范的附件内容单独保存，只写变动的文件并登记删除项。"
+    },
+    {
+      "id": "check",
+      "type": "security",
+      "lane": "row0",
+      "col": 3,
+      "label": "核对磁盘版本",
+      "sublabel": "核对待改文件摘要",
+      "sources": [
+        {
+          "path": "Core/Infrastructure/ApiVerifyStore.Json.cs",
+          "line": 164,
+          "end_line": 168
+        },
+        {
+          "path": "Core/Infrastructure/ApiVerifyStore.Transaction.cs",
+          "line": 49,
+          "end_line": 57
+        }
+      ],
+      "explanation": "索引及各个即将更新的项目文件必须与已知版本一致。检测到其他实例或外部修改时停止写入。"
+    },
+    {
+      "id": "conflict",
+      "type": "security",
+      "lane": "row0",
+      "col": 4,
+      "label": "拒绝覆盖",
+      "sublabel": "重新加载工作区",
+      "sources": [
+        {
+          "path": "Core/Infrastructure/ApiVerifyStore.Json.cs",
+          "line": 164,
+          "end_line": 168
+        },
+        {
+          "path": "Core/Infrastructure/ApiVerifyStore.Transaction.cs",
+          "line": 51,
+          "end_line": 56
+        }
+      ],
+      "explanation": "外部改动不会被当前工作台静默覆盖。应重新打开工作台核对项目，避免在过期副本上重试。"
+    },
+    {
+      "id": "stage",
+      "type": "database",
+      "lane": "row1",
+      "col": 3,
+      "label": "暂存文件与日志",
+      "sublabel": "先写 .new 再发布日志",
+      "sources": [
+        {
+          "path": "Core/Infrastructure/ApiVerifyStore.Transaction.cs",
+          "line": 44,
+          "end_line": 61
+        }
+      ],
+      "explanation": "逐项比对并暂存新内容。全部准备好后发布 .pending.json，记录将要提交的索引摘要和文件变化。"
+    },
+    {
+      "id": "replace",
+      "type": "backend",
+      "lane": "row1",
+      "col": 2,
+      "label": "逐项应用变更",
+      "sublabel": "保留旧版本 .old",
+      "sources": [
+        {
+          "path": "Core/Infrastructure/ApiVerifyStore.Transaction.cs",
+          "line": 61,
+          "end_line": 70
+        }
+      ],
+      "explanation": "更新时替换文件并保留旧版本。删除时先把文件移到备份位置。新增项从临时文件移入。"
+    },
+    {
+      "id": "index",
+      "type": "database",
+      "lane": "row1",
+      "col": 1,
+      "label": "替换工作区索引",
+      "sublabel": "提交 workspace.json",
+      "sources": [
+        {
+          "path": "Core/Infrastructure/ApiVerifyStore.Transaction.cs",
+          "line": 70,
+          "end_line": 83
+        },
+        {
+          "path": "Core/Infrastructure/ApiVerifyStore.cs",
+          "line": 227,
+          "end_line": 246
+        }
+      ],
+      "explanation": "在同一目录写入新索引并替换正式索引。替换成功即提交，后续清理失败不会撤销本次提交。"
+    },
+    {
+      "id": "success",
+      "type": "backend",
+      "lane": "row1",
+      "col": 0,
+      "label": "更新内存状态",
+      "sublabel": "保存成功后才切换",
+      "sources": [
+        {
+          "path": "Core/Infrastructure/ApiVerifyStore.cs",
+          "line": 179,
+          "end_line": 186
+        },
+        {
+          "path": "Core/Infrastructure/ApiVerifyStore.Json.cs",
+          "line": 189,
+          "end_line": 195
+        },
+        {
+          "path": "Core/Infrastructure/ApiVerifyStore.Transaction.cs",
+          "line": 81,
+          "end_line": 83
+        }
+      ],
+      "explanation": "正常路径完成后更新文件摘要和内存副本。若清理残留文件失败，下次访问存储时再处理。"
+    },
+    {
+      "id": "pending",
+      "type": "security",
+      "lane": "row2",
+      "col": 2,
+      "label": "读取待处理日志",
+      "sublabel": "中断后或下次打开",
+      "sources": [
+        {
+          "path": "Core/Infrastructure/ApiVerifyStore.Json.cs",
+          "line": 27,
+          "end_line": 32
+        },
+        {
+          "path": "Core/Infrastructure/ApiVerifyStore.Json.cs",
+          "line": 157,
+          "end_line": 162
+        },
+        {
+          "path": "Core/Infrastructure/ApiVerifyStore.Transaction.cs",
+          "line": 72,
+          "end_line": 83
+        }
+      ],
+      "explanation": "正常提交后也会清理日志。若更新过程中出现异常则尝试立即恢复。进程被中断时，下一次读取存储会先处理遗留日志。"
+    },
+    {
+      "id": "judge",
+      "type": "security",
+      "lane": "row2",
+      "col": 1,
+      "label": "索引摘要匹配吗",
+      "sublabel": "对照日志中的目标摘要",
+      "sources": [
+        {
+          "path": "Core/Infrastructure/ApiVerifyStore.Transaction.cs",
+          "line": 93,
+          "end_line": 103
+        }
+      ],
+      "explanation": "比较当前 workspace.json 的文件摘要和日志记录的目标摘要。损坏的日志不能用于推断提交状态。"
+    },
+    {
+      "id": "committed",
+      "type": "database",
+      "lane": "row2",
+      "col": 0,
+      "label": "保留新版本",
+      "sublabel": "清理旧文件",
+      "sources": [
+        {
+          "path": "Core/Infrastructure/ApiVerifyStore.Transaction.cs",
+          "line": 98,
+          "end_line": 113
+        }
+      ],
+      "explanation": "索引匹配说明本次变更已经提交。移除备份、临时文件和待处理日志。"
+    },
+    {
+      "id": "rollback",
+      "type": "database",
+      "lane": "row3",
+      "col": 1,
+      "label": "恢复原有文件",
+      "sublabel": "撤回未提交的改动",
+      "sources": [
+        {
+          "path": "Core/Infrastructure/ApiVerifyStore.Transaction.cs",
+          "line": 98,
+          "end_line": 113
+        }
+      ],
+      "explanation": "索引不匹配则恢复存在的旧文件。仅在确认新增文件属于本次事务时才删除它，随后清理暂存与日志。"
+    },
+    {
+      "id": "reload",
+      "type": "backend",
+      "lane": "row3",
+      "col": 2,
+      "label": "加载项目数据",
+      "sublabel": "启动时恢复本地状态",
+      "sources": [
+        {
+          "path": "Core/Infrastructure/ApiVerifyStore.Json.cs",
+          "line": 27,
+          "end_line": 60
+        },
+        {
+          "path": "Core/Infrastructure/ApiVerifyStore.Json.cs",
+          "line": 84,
+          "end_line": 100
+        }
+      ],
+      "explanation": "启动时按索引加载各项目。发现已有项目却缺失索引时会提示恢复索引。首次迁移旧格式时会留存并校验备份。"
+    },
+    {
+      "id": "restart",
+      "type": "frontend",
+      "lane": "row3",
+      "col": 4,
+      "label": "标记任务中断",
+      "sublabel": "不重放业务请求",
+      "sources": [
+        {
+          "path": "Program.cs",
+          "line": 74,
+          "end_line": 87
+        },
+        {
+          "path": "Core/Execution/ApiVerifyExecutions.cs",
+          "line": 104,
+          "end_line": 123
+        }
+      ],
+      "explanation": "在服务启动时，把上次仍处于 running 的任务标记为 interrupted。远端操作可能已生效，先核实业务状态，再决定是否重测。"
+    },
+    {
+      "id": "opening",
+      "type": "frontend",
+      "label": "服务启动",
+      "sublabel": "先检查待处理日志",
+      "lane": "row2",
+      "col": 3,
+      "sources": [
+        {
+          "path": "Core/Infrastructure/ApiVerifyStore.Json.cs",
+          "line": 27,
+          "end_line": 37
+        },
+        {
+          "path": "Program.cs",
+          "line": 74,
+          "end_line": 87
+        }
+      ],
+      "explanation": "在加载项目数据前处理上次异常中断留下的日志。若没有日志，直接读取工作区索引或处理首次启动及旧数据迁移。"
+    }
+  ],
+  "edges": [
+    {
+      "id": "copy-lock",
+      "from": "copy",
+      "to": "lock",
+      "variant": "default"
+    },
+    {
+      "id": "lock-diff",
+      "from": "lock",
+      "to": "diff",
+      "variant": "default"
+    },
+    {
+      "id": "diff-check",
+      "from": "diff",
+      "to": "check",
+      "variant": "default"
+    },
+    {
+      "id": "check-conflict",
+      "from": "check",
+      "to": "conflict",
+      "variant": "security",
+      "label": "冲突",
+      "role": "error"
+    },
+    {
+      "id": "check-stage",
+      "from": "check",
+      "to": "stage",
+      "variant": "emphasis",
+      "label": "一致"
+    },
+    {
+      "id": "stage-replace",
+      "from": "stage",
+      "to": "replace",
+      "variant": "default"
+    },
+    {
+      "id": "replace-index",
+      "from": "replace",
+      "to": "index",
+      "variant": "default"
+    },
+    {
+      "id": "index-success",
+      "from": "index",
+      "to": "success",
+      "variant": "emphasis",
+      "label": "已提交"
+    },
+    {
+      "id": "replace-pending",
+      "from": "replace",
+      "to": "pending",
+      "variant": "security",
+      "label": "写入中断",
+      "role": "error"
+    },
+    {
+      "id": "index-pending",
+      "from": "index",
+      "to": "pending",
+      "variant": "dashed",
+      "label": "存在日志"
+    },
+    {
+      "id": "pending-judge",
+      "from": "pending",
+      "to": "judge",
+      "variant": "default"
+    },
+    {
+      "id": "judge-committed",
+      "from": "judge",
+      "to": "committed",
+      "variant": "emphasis",
+      "label": "匹配"
+    },
+    {
+      "id": "judge-rollback",
+      "from": "judge",
+      "to": "rollback",
+      "variant": "security",
+      "label": "不匹配",
+      "role": "error"
+    },
+    {
+      "id": "rollback-reload",
+      "from": "rollback",
+      "to": "reload",
+      "variant": "default",
+      "label": "启动恢复"
+    },
+    {
+      "id": "committed-reload",
+      "from": "committed",
+      "to": "reload",
+      "variant": "dashed",
+      "label": "启动恢复"
+    },
+    {
+      "id": "reload-restart",
+      "from": "reload",
+      "to": "restart",
+      "variant": "default"
+    },
+    {
+      "id": "opening-pending",
+      "from": "opening",
+      "to": "pending",
+      "label": "有日志",
+      "variant": "dashed"
+    },
+    {
+      "id": "opening-reload",
+      "from": "opening",
+      "to": "reload",
+      "label": "无日志",
+      "variant": "default"
+    }
+  ],
+  "mainPath": [
+    "copy",
+    "lock",
+    "diff",
+    "check",
+    "stage"
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "提交点",
+      "items": [
+        "项目文件可能已经替换，索引仍是旧版。",
+        "恢复以索引与日志的目标摘要为准。"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "附件与索引",
+      "items": [
+        "计划保存附件引用，附件按内容单独存放。",
+        "工作区索引记录项目目录和当前项目。"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "恢复边界",
+      "items": [
+        "本地恢复只处理工作台文件与任务状态。",
+        "已提交到业务系统的操作不会自动回滚。"
+      ]
+    }
+  ]
+}

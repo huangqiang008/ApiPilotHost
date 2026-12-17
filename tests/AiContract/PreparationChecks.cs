@@ -25,7 +25,7 @@ internal static class PreparationChecks
             Environments = new() { new() { Id = "local", BaseUrl = "http://fixture.invalid", Headers = new() { ["token"] = "SECRET" } }, new() { Id = "empty", BaseUrl = "http://fixture.invalid" } },
             Plans = new() { Plan("first"), Plan("second") } }; return true; });
         using var http = new HttpClient(new NoRequests());
-        var controller = new ApiVerifyController(store, new ApiVerifyRunner(http, store), null!, null!, NullLogger<ApiVerifyController>.Instance);
+        var controller = new ApiVerifyController(store, null!, NullLogger<ApiVerifyController>.Instance);
         async Task<JsonElement> Overview() => JsonSerializer.SerializeToElement(((OkObjectResult)await controller.Preparations(default)).Value, json);
         async Task<ApiVerifyPreparationBatchRequest> Request(params string[] ids)
         {

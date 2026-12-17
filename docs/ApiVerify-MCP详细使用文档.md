@@ -61,11 +61,13 @@ ApiVerify 通过 MCP 向智能体提供接口扫描、接口查询、说明补�
 
 ### 2.1 启动
 
-需要 .NET 10 SDK。在仓库目录运行：
+安装 .NET 10 SDK 后，在 Visual Studio 打开 `ApiVerifyHost.slnx`，选择 `ApiVerifyHost` 为启动项目，按 **F5**。无需额外运行脚本。
+
+也可以通过命令行启动。
 
 ```powershell
 Set-Location 'F:\AI\ApiPilotHost'
-powershell -NoProfile -File .\Start-ApiVerify.ps1
+dotnet run --project ApiVerifyHost.csproj
 ```
 
 默认打开：`http://127.0.0.1:17881`。
@@ -73,10 +75,10 @@ powershell -NoProfile -File .\Start-ApiVerify.ps1
 指定其他端口：
 
 ```powershell
-powershell -NoProfile -File .\Start-ApiVerify.ps1 -Port 17882
+dotnet run --project ApiVerifyHost.csproj -- --Port 17883
 ```
 
-启动脚本会构建工作台到一个新的运行目录，再启动主服务。正常使用时保持主服务进程运行。仅启动 MCP 桥接程序不会自动启动工作台主服务。
+同一端口只启动一个主服务。使用 MCP 时保持主服务运行，`--mcp-stdio` 桥接程序仅转发请求，不会启动主服务或占用监听端口。
 
 ### 2.2 配置当前项目
 
@@ -623,7 +625,9 @@ Word、PDF、Excel 和外部平台内容由智能体通过自身能力读取，�
 | `expected` | 原生 JSON 预期值，或变量整值引用 |
 | `message` | 失败时便于理解的检查说明 |
 
-常规计划使用 `httpStatus` 和 `jsonPath`。字段或数组包含判断使用 `kind: "jsonPath"`、`operator: "contains"`。`kind: "contains"` 是另一种全文处理路径，不能将其与字段包含运算符混为同一写法。
+常规计划使用 `httpStatus` 和 `jsonPath`。字段或数组包含判断使用 `kind: "jsonPath"`、`operator: "contains"`。全文判断使用 `kind: "contains"` 和非空字符串 `expected`，`equals` 与 `contains` 都要求命中，`notEquals` 要求未命中。缺失的 JSON 路径不会通过与 null 相等或与其他值不相等的检查，`exists` 要求值存在且非 null。
+
+接口标记 `requestBodyRequired` 时，正例必须提供 `input.body`，省略和显式 null 都会被拒绝。故意漏传的负例应设置 `allowInvalidInput` 并提供明确的失败断言。断言预期使用进入步骤时的变量，随后才发布响应提取值。已成功提取的资源 ID 可以供后续清理使用。
 
 ```json
 {
@@ -756,6 +760,11 @@ Word、PDF、Excel 和外部平台内容由智能体通过自身能力读取，�
 
 ```json
 {
+  "projectId": "示例项目ID",
+  "planId": "示例计划ID",
+  "environmentId": "local",
+  "baseUrl": "http://127.0.0.1:8001",
+  "revision": "本次校验返回的执行版本",
   "valid": false,
   "errors": ["待补参数 recordName：本次隔离测试记录的名称，填写后再执行"]
 }
@@ -771,9 +780,13 @@ Word、PDF、Excel 和外部平台内容由智能体通过自身能力读取，�
 
 ```json
 {
-  "plan_id": "替换为已保存计划ID"
+  "plan_id": "校验返回的planId",
+  "project_id": "校验返回的projectId",
+  "revision": "校验返回的revision"
 }
 ```
+
+先确认最近一次校验通过，并核对项目、环境和目标地址。这里的版本只用于执行。切换项目、修改计划或更新相关环境后要重新校验并确认，不能直接拿保存计划的版本启动。
 
 工具自动再做执行前检查，成功后返回 `executionId`、`status`、`name`。它启动后台任务，不等待整条业务流程完成。
 
@@ -793,6 +806,8 @@ Word、PDF、Excel 和外部平台内容由智能体通过自身能力读取，�
 关注任务 `status`、`error` 及 `run`；运行报告内关注 `passed`、`status`、当前步骤、`steps` 中的断言和错误。运行尚未产生报告时，`run` 可能为空。
 
 单计划任务的主要状态包括 `running`、`passed`、`failed`、`cancelled`、`interrupted`。成功结论应结合 `run.passed` 及各步骤结果；不能将“取得 executionId”当作通过。
+
+`persistencePending: true` 表示写入尚未完成。文件暂时不可写时后台只重试保存。请继续查询，不要再次提交计划。服务重启会将未落盘的运行任务标记为中断，需核实远端状态。
 
 从完成任务的 `run.id` 获取运行记录 ID 后，可以读取历史报告：
 
@@ -816,7 +831,7 @@ Word、PDF、Excel 和外部平台内容由智能体通过自身能力读取，�
 }
 ```
 
-返回 `stopped` 后继续查询，确认任务最终状态。停止会请求取消当前调用并阻止后续请求，但服务端已经收到的操作可能已生效；不能将停止视为数据库或文件事务回滚。
+`stopped: true` 表示已请求停止，仍需继续查询最终状态。`stopped: false` 时结合 `status` 检查任务是否已结束、正在停止或找不到。停止会请求取消当前调用并阻止后续请求，但服务端已经收到的操作可能已生效；不能将停止视为数据库或文件事务回滚。
 
 服务重启会将未结束任务标记为中断。重新执行前先核对业务端已经产生的数据和状态，避免重复写入。
 
@@ -899,7 +914,7 @@ Basic 认证使用 `type: "basic"`、`username`、`password`。选择业务实�
 
 状态值必须来源于真实契约或源码。不能通过重复调用创建、转换提交等写接口实现轮询。
 
-间隔范围为 100–60,000 毫秒，超时范围为 100–300,000 毫秒，最多 300 次。省略可选值时默认间隔 1000 毫秒、超时 30,000 毫秒、最多 60 次。轮询仍须配套最终业务断言。
+间隔范围为 100–60,000 毫秒，超时范围为 100–300,000 毫秒，最多 300 次。省略可选值时默认间隔 1000 毫秒、超时 30,000 毫秒、最多 60 次。轮询仍须配套最终业务断言。只从达到目标状态的响应提取变量。中间值、失败状态和超时结果不会发布到后续步骤，最终响应缺少声明的提取字段会使步骤失败。
 
 ### 13.4 下载检查
 
@@ -1054,7 +1069,7 @@ $toolListResponse.result.tools | Select-Object name, description
 | 单批计划保存 | 最多 50 条，总计最多 500 步 |
 | 单条计划 | 1–100 步，一个场景 |
 | 计划名称 / 说明 / 分类 | 120 / 4000 / 60 字符 |
-| 源码设计上下文 | 1–250 个接口；接口及schema序列化体积不超过128,000字节 |
+| 源码设计上下文 | 1–250 个接口；所选接口及其参数、请求和响应递归引用的模型序列化后合计不超过128,000字节 |
 | 需求设计摘录 / 变更范围 | 最多100,000 / 30,000字符 |
 | 测例文件数与合计文本 | 最多30个；合计100,000字节，内联文本一并计入 |
 | 每接口说明补充 | 最多200项；单条说明最多500字符，证据至少8字符 |
@@ -1099,9 +1114,9 @@ $toolListResponse.result.tools | Select-Object name, description
 
 ### 17.3 数据存储位置
 
-默认目录：`%LOCALAPPDATA%\FarmPaperlessSercvice\ApiPilot`。目录中的历史拼写和产品旧名由源码保留，用于兼容已有数据。
+项目数据位于工作台根目录的 `data\<项目名>\`，全局设置和索引位于 `data\workspace.json`。“设置 → 项目”显示实际路径。指定 `APIVERIFY_DATA_DIR` 时，使用其 `data` 子目录。
 
-优先使用环境变量 `APIVERIFY_DATA_DIR`，兼容 `APIPILOT_DATA_DIR`。工作台使用 Data Protection 保存状态，Windows下使用当前用户的DPAPI保护密钥。更改数据目录或运行用户可能导致看不到原数据或无法解密；不要把它误判为MCP没有保存。
+旧版加密工作区首次迁移需要原密钥。新工作区使用明文 JSON，包括测试凭据。关闭工作台后复制整个 `data` 目录即可备份。避免将该目录和备份提交到仓库或作为演示材料分享。
 
 ## 18. 源码与其他文档
 
@@ -1111,18 +1126,18 @@ $toolListResponse.result.tools | Select-Object name, description
 |---|---|
 | [Program.cs](../Program.cs) | 监听地址、端口、数据目录、请求超时和重启处理 |
 | [Start-ApiVerify.ps1](../Start-ApiVerify.ps1) | 启动与运行构建目录 |
-| [ApiVerifyCompactMcp.cs](../Core/ApiVerifyCompactMcp.cs) | 八工具schema、工具调用、计划上下文和原子保存 |
-| [ApiVerifyController.cs](../Core/ApiVerifyController.cs) | MCP端点、配置生成、JSON-RPC封装、计划基础schema与stdio桥接 |
-| [ApiVerifyCompactPolicy.cs](../Core/ApiVerifyCompactPolicy.cs) | 集成测试边界、当前计划规则和旧结构限制 |
-| [ApiVerifyGeneration.cs](../Core/ApiVerifyGeneration.cs) | 生成来源、缺口、design及校验 |
-| [ApiVerifyScans.cs](../Core/ApiVerifyScans.cs) | 扫描预览、应用、项目匹配及变更影响 |
-| [ApiVerifyDescriptionService.cs](../Core/ApiVerifyDescriptionService.cs) | 说明上下文、证据验证和保存 |
-| [ApiVerifyPlanContext.cs](../Core/ApiVerifyPlanContext.cs) | 文本测例和相关源码读取；历史兼容说明不替代当前compact工具约束 |
-| [ApiVerifyRunner.cs](../Core/ApiVerifyRunner.cs) | 就绪检查、变量、请求、断言、轮询及响应读取 |
-| [ApiVerifyRunnerExtensions.cs](../Core/ApiVerifyRunnerExtensions.cs) | 有界轮询和文件参数处理 |
-| [ApiVerifyEnvironmentInputs.cs](../Core/ApiVerifyEnvironmentInputs.cs) | 环境认证头继承条件 |
-| [ApiVerifyExecutions.cs](../Core/ApiVerifyExecutions.cs) | 后台执行、查询和停止 |
-| [ApiVerifyPreparation.cs](../Core/ApiVerifyPreparation.cs) | 网页参数准备、版本检查及批量保存 |
-| [ApiVerifyUploadLimits.cs](../Core/ApiVerifyUploadLimits.cs) | 文件及准备输入请求上限 |
+| [McpController](../Core/Mcp/ApiVerifyMcpController.cs)、[McpConfiguration](../Core/Mcp/ApiVerifyMcpConfiguration.cs)、[McpStdio](../Core/Mcp/ApiVerifyMcpStdio.cs) | HTTP 端点、JSON-RPC、连接配置与 stdio 桥接 |
+| [McpTools](../Core/Mcp/ApiVerifyMcpTools.cs)、[McpSchema](../Core/Mcp/ApiVerifyMcpSchema.cs)、[McpDispatcher](../Core/Mcp/ApiVerifyMcpDispatcher.cs) | 八项工具的清单、参数结构与调用分派 |
+| [AgentInstructions](../Core/Agent/ApiVerifyAgentInstructions.cs)、[CompactPolicy](../Core/Agent/ApiVerifyCompactPolicy.cs) | 集成测试边界、现用计划规则和旧结构限制 |
+| [PlanGeneration](../Core/Agent/ApiVerifyPlanGeneration.cs)、[PlanContext](../Core/Agent/ApiVerifyPlanContext.cs)、[GenerationPolicy](../Core/Agent/ApiVerifyGenerationPolicy.cs) | 测例与相关源码、版本检查、生成依据和原子保存 |
+| [Scans](../Core/ApiCatalog/ApiVerifyScans.cs)、[ProjectScanner](../Core/ApiCatalog/ApiVerifyProjectScanner.cs) | 项目发现、构建导出、扫描预览、提交及变更影响 |
+| [DescriptionService](../Core/Agent/ApiVerifyDescriptionService.cs)、[DescriptionSchemas](../Core/Agent/ApiVerifyDescriptionSchemas.cs)、[SourceReader](../Core/Agent/ApiVerifySourceReader.cs) | 说明上下文、响应结构、源码证据与保存 |
+| [Runner](../Core/Execution/ApiVerifyRunner.cs)、[Validator](../Core/Execution/ApiVerifyValidator.cs)、[RequestBuilder](../Core/Execution/ApiVerifyRequestBuilder.cs) | 计划流程、就绪检查、请求与响应读取 |
+| [Variables](../Core/Execution/ApiVerifyVariables.cs)、[Assertions](../Core/Execution/ApiVerifyAssertions.cs)、[Polling](../Core/Execution/ApiVerifyPolling.cs)、[FileHandler](../Core/Execution/ApiVerifyFileHandler.cs) | 变量、断言、步骤轮询与文件处理 |
+| [EnvironmentInputs](../Core/Execution/ApiVerifyEnvironmentInputs.cs)、[RoleCredentials](../Core/Execution/ApiVerifyRoleCredentials.cs) | 环境认证头继承与角色选择 |
+| [Executions](../Core/Execution/ApiVerifyExecutions.cs)、[Suites](../Core/Execution/ApiVerifySuites.cs) | 后台任务、顺序执行、查询和停止 |
+| [Preparation](../Core/Web/ApiVerifyPreparation.cs)、[UploadLimits](../Core/Infrastructure/ApiVerifyUploadLimits.cs) | 网页参数准备、版本检查、批量保存及文件限制 |
+
+[项目结构与维护指南](项目结构.md) 列出了每个工具的调用路径和对应页面。
 
 其他说明：[项目README](../README.md)、[ApiVerify使用文档](ApiVerify使用文档.md)、[MCP在AI中使用指南](MCP在AI中使用指南.md)。

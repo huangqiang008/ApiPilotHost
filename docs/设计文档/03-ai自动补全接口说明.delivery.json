@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "b3292058-ffdf-4e0b-b83f-2cdc7290b21e",
+  "status": "current",
+  "command": "deliver",
+  "type": "workflow",
+  "input": "F:\\AI\\ApiPilotHost\\docs\\设计文档\\03-AI自动补全接口说明.workflow.json",
+  "output": "F:\\AI\\ApiPilotHost\\docs\\设计文档\\03-AI自动补全接口说明.html",
+  "specification": {
+    "sha256": "ef45232cb670a21fbb09c75d008645a788c072afd6fbc044f0d06db873a47fde",
+    "bytes": 12312
+  },
+  "artifact": {
+    "sha256": "a6f922c5fee00484667422717a89af100948f3935c1f63dc2434f8499dd4bcec",
+    "bytes": 953215
+  }
+}

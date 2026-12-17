@@ -1,5 +1,43 @@
 # ApiVerify 本地API测试工作台
 
+## 项目结构
+
+网页负责查看接口、准备输入和执行计划。智能体通过 MCP 读取上下文、补充接口说明并保存计划。两个入口共用同一份工作区数据和执行器。
+
+```text
+ApiPilotHost/
+├── ApiVerifyHost.csproj       主项目与静态资源复制规则
+├── Program.cs                 服务启动、依赖注册与 stdio 模式入口
+├── Start-ApiVerify.ps1        可选的命令行启动与扫描工具
+├── appsettings.json           默认运行配置
+├── Core/
+│   ├── Mcp/                   MCP 协议、连接配置、工具定义与分派
+│   ├── Web/                   工作台页面调用的 HTTP 接口
+│   ├── Agent/                 智能体指令、上下文、说明补全与计划保存
+│   ├── ApiCatalog/            源码扫描、OpenAPI 导入、接口差异与快照
+│   ├── Execution/             计划预检、任务调度、请求、断言与报告
+│   ├── Models/                项目、接口、环境、计划、任务与结果等模型
+│   ├── Infrastructure/        访问控制、运行配置、持久化与数据清理
+│   └── Legacy/                已撤下的入口与历史兼容代码
+├── wwwroot/
+│   ├── index.html             工作台首页与脚本加载顺序
+│   ├── login.html             登录页
+│   ├── js/                    按页面和功能拆分的脚本
+│   └── css/app.css            工作台与登录页共用样式
+├── tools/ApiVerify.Export/    独立的 OpenAPI 导出工具
+├── tests/                     契约、页面、启动与集成回归测试
+└── docs/                      使用说明、维护指南、功能规划与接口文档
+```
+
+| 常见维护任务 | 代码入口 |
+|---|---|
+| 修改 MCP 工具 | [工具清单](Core/Mcp/ApiVerifyMcpTools.cs) · [参数结构](Core/Mcp/ApiVerifyMcpSchema.cs) · [调用分派](Core/Mcp/ApiVerifyMcpDispatcher.cs) |
+| 调整智能体生成计划的规则 | [智能体指令](Core/Agent/ApiVerifyAgentInstructions.cs) · [上下文与保存](Core/Agent/ApiVerifyPlanGeneration.cs) · [生成依据校验](Core/Agent/ApiVerifyGenerationPolicy.cs) |
+| 修改工作台页面 | [导航与页面切换](wwwroot/js/app.js) · [各页面脚本](wwwroot/js/) · [后端接口](Core/Web/) |
+| 排查计划执行问题 | [任务调度](Core/Execution/ApiVerifyExecutions.cs) · [预检](Core/Execution/ApiVerifyValidator.cs) · [执行流程](Core/Execution/ApiVerifyRunner.cs) |
+
+旧文件迁移对照、8 个 MCP 工具的调用路径、页面与后端路由对应表及回归命令见[项目结构与维护指南](docs/项目结构.md)。
+
 ## 测试范围边界
 
 本工具只生成和维护通过公开HTTP接口执行的集成测试，不生成单元测试；开发自测、已有用例转换和后续修改均遵守此边界。
@@ -13,13 +51,58 @@
 
 ## 启动
 
-需要.NET 10 SDK，在仓库目录执行：
+安装 .NET 10 SDK，用 Visual Studio 打开 `ApiVerifyHost.slnx`，将 `ApiVerifyHost` 设为启动项目，按 **F5** 调试或 **Ctrl+F5** 直接运行。无需先运行 PowerShell 脚本。使用同一端口时，只启动一个工作台实例。
+
+也可以在仓库目录用 .NET CLI 启动。
 
 ```powershell
-powershell -NoProfile -File .\Start-ApiVerify.ps1
+dotnet run --project ApiVerifyHost.csproj
 ```
 
 打开 http://127.0.0.1:17881 。页面顶部可切换项目和刷新智能体保存的内容。
+
+Web 项目的 Debug 输出在 `bin/Web/Debug/net10.0`，与已有 MCP 桥接进程使用的 `bin/Debug/net10.0` 分开。已有连接无需重新配置。若要新增长期运行的 MCP 客户端，建议使用独立发布目录中的桥接程序，避免客户端锁住 VS 调试文件。
+
+端口与监听地址可在项目根目录的`appsettings.json`配置，修改后重启生效。例如开启局域网并使用18080端口：
+
+```json
+{
+  "Port": 18080,
+  "ListenAddress": "0.0.0.0"
+}
+```
+
+默认仅监听本机 `127.0.0.1:17881`。按 F5 时，服务从 `appsettings.json` 读取配置。命令行参数、环境变量和 `appsettings.{环境名}.json` 可依次覆盖基础配置，命令行参数优先级最高。修改端口后，请同步调整 `Properties/launchSettings.json` 的 `applicationUrl`，让 VS 打开正确的地址。开启局域网监听前，需给启动进程设置 `APIVERIFY_ACCESS_PASSWORD` 环境变量。
+
+如需通过密码提示临时开启局域网访问，可单独运行以下可选脚本。
+
+```powershell
+.\Start-ApiVerify.ps1 -Port 18080 -ListenAddress 0.0.0.0
+```
+
+脚本会隐藏输入工作台访问密码（8–1024位），其他电脑打开`http://工作台电脑的局域网IP:18080`后输入该密码。也可以将`-ListenAddress`指定为本机的某个局域网IP；此时仍提供`127.0.0.1:18080`供本机MCP连接。支持私有IPv4地址、IPv6本地地址；公网客户端不开放。
+
+自动启动可预先设置`APIVERIFY_ACCESS_PASSWORD`环境变量，或通过`-AccessPassword (Read-Host '访问密码' -AsSecureString)`传入。密码不会进入dotnet命令行，脚本退出后恢复原环境变量。直接运行DLL时使用`--Port 18080 --ListenAddress 0.0.0.0`，并在环境变量提供密码；缺密码时拒绝启动。修改端口后需在本机MCP页重新生成对应端口的配置。
+
+局域网页面和API须先登录，支持退出；登录会话默认8小时，重启使用不同密码会使旧会话失效。同一个密码共享整个工作台，不是用户权限管理，也不同于业务接口的角色token。MCP调用及启用/关闭设置仍限本机，LAN页面只显示状态。HTTP适用于可信局域网，传输未加密。Windows防火墙须允许所选TCP端口的专用网络入站；启动脚本不会修改防火墙规则。
+
+## 运行配置
+
+`appsettings.json`还提供以下部署配置，修改后重启生效；省略时使用表内默认值。无效配置在启动时指出键名并拒绝启动。
+
+| 配置项 | 默认值 | 含义与有效范围 |
+|---|---|---|
+| `OpenApiPath` | `docs/api/openapi.json` | 初始化默认项目使用的OpenAPI文件；支持绝对路径，相对路径以项目/内容根目录为基准。启动脚本的扫描输出也使用此路径；已有接口目录不会被重启覆盖。 |
+| `DefaultEnvironmentBaseUrl` | `http://localhost:8001` | 初始化及新建项目时“本机开发”环境的地址，含源码扫描新建的项目；须为HTTP/HTTPS地址，不含凭据、查询参数或片段。已有环境保持其页面设置。 |
+| `Execution:RequestTimeoutSeconds` | `60` | 每次业务HTTP请求的超时秒数（响应头和正文读取），1–3600；不改变计划中整体轮询的超时设置。 |
+| `Execution:MaxConcurrentTasks` | `4` | 全工作台同时运行的后台任务上限，1–64；批量执行的一批算一个任务，批内仍顺序执行。 |
+| `Execution:HistoryRetentionCount` | `100` | 每个项目分别保留的计划完整报告、批次报告、后台任务记录数量，1–10000；在新记录写入时清理。运行中的任务暂不清理，完成后再收敛；每条计划的最近结果摘要独立保留。工作区响应仍最多返回最近50条完整计划报告。 |
+| `Access:SessionHours` | `8` | 新登录会话有效小时数，1–168；调整后已有会话沿用原期限，可更换启动密码使其失效。 |
+| `Access:LoginAttemptsPerMinute` | `5` | 每个客户端IP每分钟允许的登录尝试次数，1–1000；成功和失败均计数。 |
+
+这些配置同样支持环境变量和直接运行DLL时的命令行覆盖。嵌套键在环境变量中使用双下划线，例如`Execution__RequestTimeoutSeconds=120`；命令行使用`--Execution:RequestTimeoutSeconds 120`。启动脚本另外支持`-OpenApiPath 'specs/custom.json'`临时覆盖文件路径。未配置`OpenApiPath`且直接运行DLL时兼容旧版，回退到程序目录的`openapi.json`。
+
+工作台在根目录 `data` 下保存明文 JSON，包括测试密码、请求头、角色 token 和已配置的 AI API Key。请仅使用测试凭据并限制目录访问。设置 `APIVERIFY_DATA_DIR` 后，工作区位于指定目录下的 `data` 子目录。
 
 ## 六个菜单
 
@@ -101,8 +184,8 @@ MCP仍为8个工具。`get_plan_context`新增`generation_mode=auto/selfTest/tes
 | `apiverify_complete_descriptions` | `action=context`先从源码更新响应结构、展开data，再取全项目清单或指定api_id的缺失字段；`action=save`提交project_id/api_id/revision/items |
 | `apiverify_get_plan_context` | 列计划和环境；plan_id读计划；goal或include_source=true读取设计源码。返回projectId/revision |
 | `apiverify_save_plans` | project_id/revision/plans原子保存；无id创建，有id更新；adopt_latest_apis=true表示已复查并采用最新接口 |
-| `apiverify_validate_plan` | plan_id检查执行就绪，不发送请求 |
-| `apiverify_execute_plan` | plan_id明确启动后台执行，返回executionId |
+| `apiverify_validate_plan` | 传入 plan_id，返回就绪结果、目标地址、projectId 和本次执行专用的 revision |
+| `apiverify_execute_plan` | 确认目标后传入 plan_id、project_id 和校验返回的 revision，启动后台执行并返回 executionId |
 | `apiverify_execution` | `action=get`按execution_id查进度及报告，或run_id查历史；`action=stop`停止任务 |
 
 工具列表与调用统一为这8个；旧工具名会拒绝，不是仅隐藏。客户端更新后需重新连接以刷新工具定义。保存和预览不会执行；执行须明确触发。
@@ -115,35 +198,60 @@ MCP仍为8个工具。`get_plan_context`新增`generation_mode=auto/selfTest/tes
 
 ## 计划及执行规则
 
+- 执行前调用 `apiverify_validate_plan`，核对项目、计划、环境和地址。把返回的 `projectId` 作为 `project_id`，连同 `plan_id` 和本次 `revision` 提交给 `apiverify_execute_plan`。计划编辑版本不能代替执行版本。项目或配置变化后须重新校验并确认。
+- 请求体标为必填时，普通步骤必须提供非 null 的 `input.body`。缺失字段与 JSON `null` 分开判断。同一步先用入步变量完成断言，再发布提取值。轮询只发布达到目标状态的最后一次响应值，必需提取缺失会使步骤失败。
+- `persistencePending` 表示报告尚未写入完成。临时文件占用时服务会重试保存，期间保持任务可查询，避免重复发送请求。等待标志清除再打开报告。运行、排队或等待保存期间不能删除对应项目。
+- `workspace` 提供最近 50 条摘要，完整报告按 `runs/{id}` 加载。保存环境时调用 `PUT environments/{id}?projectId=…&revision=…`，两项来自 `workspace.projectId` 和 `workspace.environmentRevision`。冲突返回 HTTP 409。
+
+
 - 一条计划一个场景。同计划前序提取变量供后续步骤使用，不同计划隔离；名称和中文说明不控制变量范围。
 - 用parameters声明真实输入，null待补；input和断言expected支持{{变量}}。数字/布尔/对象保留JSON类型。创建接口能提供的ID仍由extract获取，不手填替代流程。
 - 旧计划中仅用于认证请求头的null参数可自动继承环境同名公共头，网页显示“无需重复填写”，继承值不写回参数。单独填写的token优先；明确空字符串/失效值及业务输入不替换。环境未配置或参数还用于正文/断言时仍须补值。
-- 每步用apiId指定已导入接口；结构化input、extract、assertions由智能体维护，网页只读。网页保存输入有版本校验，无法借此修改步骤或断言。
+- 多角色计划在“设置→执行环境→角色token”按角色名称录入一次凭据，本环境所有计划共用。默认使用`token`请求头，也可配置`Authorization`及`Bearer `前缀或自定义认证头。token明文保存在项目的 `environments.json` 中，生成上下文仅提供角色元数据。
+- AI选错角色时，可在“AI计划→执行步骤”展开对应步骤，在“执行角色”下拉框中更正，再点击“保存输入”。可选择当前环境中的角色、未登录或默认认证；保存只更新所选角色并重新检查，不发送业务请求。修改已持久保存，后续执行使用新的角色token。环境或计划在编辑期间变化时拒绝覆盖，刷新后重新选择。显式认证输入与角色绑定冲突时会提示由智能体整理原认证输入。
+- 智能体根据需求、测例和鉴权源码，为每步填写`authRole`（如`管理员`、`普通用户A`）；执行时自动取所选环境的对应token，准备/业务/验证/清理可分别使用不同角色，越权测试保留预期被拒绝的身份。缺角色或token可保存计划，整条计划在发送请求前阻止执行并提示到设置补充。角色语义不明时须确认，不能按接口权限自动升级身份。切换环境或更新token后自动重新绑定，不需要逐计划填写token。
+- `authRole="anonymous"`明确不发送环境认证；选择角色时会排除其他公共认证头，并禁止同时手填认证头/auth/cookies。登录提取凭据、故意失效token等场景仍可使用显式输入，留空`authRole`。旧计划继续沿用原认证方式，需让智能体按原ID维护步骤后才能使用角色绑定，不根据名称自动猜测迁移。客户端需重新连接以刷新MCP步骤schema。
+- 每步用apiId指定已导入接口；结构化input、extract、assertions由智能体维护，网页只读。网页可单独修改步骤执行角色，保存输入有版本校验，不会改变接口、业务输入结构或断言。
 - 失败跳过后续依赖步骤，alwaysRun清理仍尝试；取消后不再发送后续或清理请求，已发生副作用不回滚。
 - GET支持有界轮询；必要时GET下载检查size/sha256/contentType/fileName，最多读取2MB，不代表文件业务或CAD几何正确。
-- 单文件最多50MB，以页面选择后的base64内容存于加密计划，运行时还原字节通过multipart发送，不读取任意磁盘路径。文件变化后须重新选择。
+- 单文件最多50MB，页面选择的附件按内容摘要单独保存到项目的 `attachments` 目录，运行时还原字节通过multipart发送，不读取任意磁盘路径。文件变化后须重新选择。
 - 含数据行、人工步骤或多个步骤场景的旧计划完整保留但禁止执行，并提示智能体整理。不要省略人工验证再声称流程完整；无法自动完成的测试在智能体汇总为待补项。
 - 接口更新影响计划时标记复查；智能体核对后用save_plans及adopt_latest_apis更新。保存时项目或计划版本变化则拒绝覆盖。
 
 ## 数据与边界
 
-默认继续使用现有用户数据目录 `%LOCALAPPDATA%\FarmPaperlessSercvice\ApiPilot`，优先环境变量APIVERIFY_DATA_DIR，兼容APIPILOT_DATA_DIR，避免改名丢失旧数据。使用Data Protection及Windows用户密钥保护，不修改业务源码。
+在“设置 → 项目 → 测试数据目录”查看实际路径。各项目保存在工作台根目录的 `data\<项目名>\` 下，例如 `data\ZhongJi.Admin\`。同名目录自动加序号。更换或解除源码绑定不影响数据位置。Git 和发布配置已排除 `data`。
 
-仅监听loopback。MCP启用后本机进程均可调用，无token认证。业务服务仍自行验证身份与权限。源码扫描执行目标项目dotnet build --no-restore，可能运行其自定义构建步骤；静态扫描可能遗漏Minimal API、动态注册、外部控制器等，不能宣称完整覆盖。
+`data\workspace.json` 保存项目索引、当前项目和全局配置。项目目录中的 `project.json` 保存项目配置，`apis.json` 和 `schemas.json` 保存接口及模型，`environments.json` 保存测试环境和凭据，`plans.json`、`generations.json` 和 `suites.json` 保存计划、生成记录和测试集。执行报告位于 `reports`，附件按内容摘要去重后存放在 `attachments`，原文件名保留在计划参数中。
+
+请停止工作台后复制整个 `data` 目录备份或迁移，保留索引、项目文件和附件之间的对应关系。打开新格式无需旧用户密钥。首次迁移旧版加密数据时仍需要原用户及密钥，程序在旧目录保留 `before-json-*.protected` 合并文件或索引备份。旧版分项目索引还需配套的项目密文。网站登录 Cookie 仍使用 ASP.NET Core Data Protection。
+
+默认监听loopback；显式配置局域网监听地址及访问密码后支持LAN网页访问。MCP启用后本机进程均可调用，无token认证，不向LAN开放。业务服务仍自行验证身份与权限。源码扫描执行目标项目dotnet build --no-restore，可能运行其自定义构建步骤；静态扫描可能遗漏Minimal API、动态注册、外部控制器等，不能宣称完整覆盖。
+
+启动脚本按源码、配置和静态资源内容选择 `bin/runtime` 下的构建目录。相同输入复用目录，源码变更会生成新的目录。旧目录可能被 MCP 配置引用，脚本不会清除历史版本。
 
 ## 当前回归
 
 ```powershell
 dotnet run --project tests/AiContract/AiContract.csproj
 python tests/response-data-inference.py
-dotnet build ApiVerifyHost.csproj --no-restore -o test-output/simple-build
+dotnet build ApiVerifyHost.csproj -o test-output/simple-build
+$env:APIPILOT_HOST_DLL = (Resolve-Path 'test-output/simple-build/ApiVerifyHost.dll').Path
+$env:APIVERIFY_HOST_DLL = $env:APIPILOT_HOST_DLL
+python tests/scan-regression.py
+python tests/description-schema-mcp.py
 # PLAYWRIGHT_PATH可指定已有Playwright模块
 node tests/simple-workbench.cjs
 powershell -NoProfile -File tests/startup-regression.ps1
+# 运行配置验证：使用独立配置/数据目录和本机HTTP夹具
+# 可通过APIPILOT_HOST_DLL指定上面构建的DLL
+node tests/runtime-configuration.cjs
+# LAN验证需本机有私有IPv4网卡，使用独立数据目录和动态端口
+node tests/lan-access.cjs
 ```
 
 simple-workbench使用独立数据目录、动态本机端口和临时Web项目，验证扫描、8工具契约、说明补充、计划新建/更新、并发保护、文件上传、6菜单、执行/停止/报告。结果见test-output/simple-result.json。没有调用真实业务服务或真实AI提供商。
 
-旧版integration.cjs/features.cjs/scan-regression.py及tests/legacy保留历史参考，其工具/界面断言不适用于当前收缩版本。当前有效回归为上述命令。
+旧版integration.cjs/features.cjs及tests/legacy保留历史参考，其工具/界面断言不适用于当前收缩版本。当前有效回归为上述命令。
 
-文件上限：50MB指50,000,000字节。网页保存输入的总请求上限为100MB（包括Base64和其他参数）；多个文件合计可能先达到总上限。大文件仍通过网页选择并保存内容，MCP单消息继续限制2MB，智能体生成文件参数后由网页选择文件。当前为内存编码和加密存储方式，选择/保存大文件会增加耗时，业务服务本身也必须允许对应大小。
+文件上限：50MB指50,000,000字节。网页保存输入的总请求上限为100MB（包括Base64和其他参数）；多个文件合计可能先达到总上限。大文件仍通过网页选择并保存内容，MCP单消息继续限制2MB，智能体生成文件参数后由网页选择文件。附件在内存中编码，落盘时保存原始字节，选择/保存大文件会增加耗时，业务服务本身也必须允许对应大小。

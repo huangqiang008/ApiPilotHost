@@ -27,19 +27,16 @@ internal static class ExecutionReviewChecks
         var plan = new ApiVerifyPlan { Id = "timeouts", Name = "超时后的清理与下一行", EnvironmentId = "local", Steps = new() {
             new() { Id = "request", ApiId = "GET:/request", Assertions = new() { Status() } },
             new() { Id = "cleanup", ApiId = "GET:/cleanup", AlwaysRun = true, Assertions = new() { Status() } }
-        }, DataRows = new() {
-            new() { Id = "timeout", Name = "超时", Evidence = "Fixture timeout branch" },
-            new() { Id = "pass", Name = "继续下一行", Evidence = "Fixture success branch" }
         } };
         workspace.Plans.Add(plan);
         await store.WriteAsync(s => { s.Projects.Add(new() { Id = "review", Workspace = workspace }); s.ActiveProjectId = "review"; return true; });
         var handler = new Handler(); var runner = new ApiVerifyRunner(new HttpClient(handler), store);
         var run = await runner.RunAsync(plan.Id);
-        Check(!run.Passed && run.DataRows.Select(r => r.Status).SequenceEqual(new[] { "failed", "passed" }), "超时行误报成功或阻止下一行");
-        Check(handler.Requests == 2 && handler.Cleanups == 2 && run.Steps[0].Error?.Contains("超时") == true, "超时后未清理或未记录失败步骤");
+        Check(!run.Passed && handler.Cleanups == 1 && run.Steps[0].Error?.Contains("超时") == true, "超时后未清理或未记录失败步骤");
+        Check((await runner.RunAsync(plan.Id)).Passed && handler.Requests == 2 && handler.Cleanups == 2, "超时后无法再次运行");
         var stalledRunner = new ApiVerifyRunner(new HttpClient(new StalledResponse()) { Timeout = TimeSpan.FromMilliseconds(40) }, store);
         var stalled = await stalledRunner.RunAsync(plan.Id);
-        Check(stalled.DataRows.All(r => r.Status == "failed") && stalled.Steps.Count == 4 && stalled.Steps.All(s => s.Error?.Contains("超时") == true), "响应头后正文不返回时超时失效");
+        Check(!stalled.Passed && stalled.Steps.Count == 2 && stalled.Steps.All(s => s.Error?.Contains("超时") == true), "响应头后正文不返回时超时失效");
 
         var upload = new ApiVerifyPlan { Id = "upload", Name = "上传执行前校验", EnvironmentId = "local", Steps = new() {
             new() { Id = "prepare", ApiId = "GET:/request", Assertions = new() { Status() } },
@@ -65,14 +62,14 @@ internal static class ExecutionReviewChecks
         try { await runner.RunAsync(upload.Id); throw new Exception("非法文件仍执行准备请求"); } catch (InvalidOperationException) { }
         Check(handler.Requests == before && handler.Uploads == 1, "非法文件没有在首个请求前阻止执行");
         upload.Parameters[0].Value!["base64"] = Convert.ToBase64String(new byte[1_000_001]);
-        Check((await runner.ValidateAsync(upload)).Any(e => e.Contains("1MB")), "文件大小限制失效");
+        Check((await runner.ValidateAsync(upload)).Count == 0, "仍使用旧版1MB上限");
 
         // 普通业务JSON也可能含base64字段，不应套用multipart文件对象规则。
         var ordinary = new ApiVerifyPlan { Id = "ordinary", Name = "业务base64字段", EnvironmentId = "local", Steps = new() {
             new() { Id = "json", ApiId = "POST:/json", Input = JsonNode.Parse("""{"body":{"base64":"business-value","purpose":"not a file object"}}""")!.AsObject() }
         } };
         Check((await runner.ValidateAsync(ordinary)).Count == 0, "普通JSON字段被误当上传文件");
-        Console.WriteLine("PASS: request timeout fails its row, runs cleanup and continues; multipart required/file-path checks; pending/invalid/oversize files block all requests; MIME parameters upload; business JSON base64 is not treated as a file.");
+        Console.WriteLine("PASS: timeout cleanup, stalled response and fresh rerun; multipart required/file-path checks; pending/invalid files block all requests; MIME parameters upload; business JSON base64 is not treated as a file.");
     }
 
     sealed class StalledResponse : HttpMessageHandler

@@ -5,7 +5,7 @@ internal static class StoreLockChecks
     internal static async Task RunAsync(ApiVerifyStore store)
     {
         if (!OperatingSystem.IsWindows()) return;
-        var path = Path.Combine(Environment.GetEnvironmentVariable("APIPILOT_DATA_DIR")!, "workspace.v1.protected");
+        var path = Path.Combine(Environment.GetEnvironmentVariable("APIVERIFY_DATA_DIR")!, "data", "workspace.json");
         var originalName = await store.ReadAsync(s => s.Workspace.Plans[0].Name);
         var lockedFile = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
         var write = store.WriteAsync(s => { s.Workspace.Plans[0].Name = "lock-retry-check"; return true; });

@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "d8a26819-fc59-4f35-816d-e0b322c77fe5",
+  "status": "current",
+  "command": "deliver",
+  "type": "workflow",
+  "input": "F:\\AI\\ApiPilotHost\\docs\\设计文档\\04-AI测试计划生成.workflow.json",
+  "output": "F:\\AI\\ApiPilotHost\\docs\\设计文档\\04-AI测试计划生成.html",
+  "specification": {
+    "sha256": "7fa73764fa835bca9406c75e53ac88c3a3da6776bd9accd39c5755a52a6b9173",
+    "bytes": 14192
+  },
+  "artifact": {
+    "sha256": "de84138f3c9e5fae687f52a20852e7df7627cd862a219cea56c3bababb0f42be",
+    "bytes": 955751
+  }
+}

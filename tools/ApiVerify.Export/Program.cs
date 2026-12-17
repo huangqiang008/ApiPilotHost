@@ -10,21 +10,23 @@ using Microsoft.AspNetCore.Mvc.Controllers;
 using Swashbuckle.AspNetCore.Swagger;
 using Swashbuckle.AspNetCore.SwaggerGen;
 
-// 只加载控制器元数据和 XML 注释。永不调用业务程序入口、控制器或数据库。
+// 导出器使用自己的服务容器读取目标程序集的控制器元数据，再结合 XML 注释和源码补全模型，不启动目标 Web 服务。
+// 命令行参数依次是输出文件、源码根目录和可选的项目文件。工作台的 ScanSourceAsync 与启动脚本共用此顺序。
 var root = Path.GetFullPath(args.Length > 1 ? args[1] : Path.Combine(AppContext.BaseDirectory, "../../../../../"));
 var output = Path.GetFullPath(args.FirstOrDefault() ?? Path.Combine(root, "docs/api/openapi.json"));
 var targetProject = args.Length > 2 ? Path.GetFullPath(args[2]) : null;
-var assemblyPath = targetProject is null ? null : FindAssembly(targetProject);
+var evaluated = targetProject is null ? null : EvaluatedProject.Read(targetProject);
+var assemblyPath = evaluated?.AssemblyPath;
 if (assemblyPath is not null)
 {
-    var binRoot = Path.Combine(Path.GetDirectoryName(targetProject!)!, "bin");
+    if (!File.Exists(assemblyPath)) throw new FileNotFoundException($"未找到 {evaluated!.Framework} 的构建产物，请先构建项目。", assemblyPath);
+    var directory = Path.GetDirectoryName(assemblyPath)!;
+    var resolver = new AssemblyDependencyResolver(assemblyPath);
     AssemblyLoadContext.Default.Resolving += (_, name) =>
-        Directory.Exists(binRoot)
-            ? Directory.EnumerateFiles(binRoot, name.Name + ".dll", SearchOption.AllDirectories)
-                .Where(path => !path.Contains(Path.DirectorySeparatorChar + "runtimes" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
-                .Select(path => TryLoad(path))
-                .FirstOrDefault(assembly => assembly is not null)
-            : null;
+    {
+        var path = resolver.ResolveAssemblyToPath(name) ?? Path.Combine(directory, name.Name + ".dll");
+        return File.Exists(path) ? TryLoad(path) : null;
+    };
 }
 var assembly = assemblyPath is null
     ? Assembly.Load("FarmPaperlessSercvice")
@@ -46,7 +48,8 @@ var json = JsonNode.Parse(text.ToString())!.AsObject();
 ApplyControllerGroups(json, app.Services.GetRequiredService<IApiDescriptionGroupCollectionProvider>().ApiDescriptionGroups.Items.SelectMany(g => g.Items));
 if (targetProject is not null)
 {
-    var inference = new ResponseDataInference(targetProject, Path.GetDirectoryName(assembly.Location)!, type =>
+    // 生成推断类型的模型时，一并合并它引用的组件。已有同名定义沿用 Swagger 的结果。
+    var inference = new ResponseDataInference(targetProject, evaluated!, type =>
     {
         var repository = new SchemaRepository();
         var schema = app.Services.GetRequiredService<ISchemaGenerator>().GenerateSchema(type, repository);
@@ -95,22 +98,6 @@ Directory.CreateDirectory(Path.GetDirectoryName(output)!);
 await File.WriteAllTextAsync(output, json.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }), new UTF8Encoding(false));
 Console.WriteLine($"已扫描 {json["paths"]!.AsObject().Count} 个路径，写入 {output}。未启动业务服务。");
 
-string FindAssembly(string project)
-{
-    var projectDirectory = Path.GetDirectoryName(project)!;
-    var projectName = Path.GetFileNameWithoutExtension(project);
-    var binDirectory = Path.Combine(projectDirectory, "bin");
-    var assembly = Directory.Exists(binDirectory)
-        ? Directory.EnumerateFiles(binDirectory, projectName + ".dll", SearchOption.AllDirectories)
-            .Where(path => !path.Contains(Path.DirectorySeparatorChar + "runtimes" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
-            .OrderByDescending(path => path.Contains(Path.DirectorySeparatorChar + "Debug" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
-            .ThenByDescending(path => path, StringComparer.OrdinalIgnoreCase)
-            .FirstOrDefault()
-        : null;
-    if (assembly is null) throw new FileNotFoundException("未找到已编译的目标程序集，请先构建项目。", Path.Combine(binDirectory, projectName + ".dll"));
-    return assembly;
-}
-
 Assembly? TryLoad(string path)
 {
     try { return AssemblyLoadContext.Default.LoadFromAssemblyPath(path); }
@@ -118,6 +105,7 @@ Assembly? TryLoad(string path)
     catch (FileLoadException) { return null; }
 }
 
+// 从 MVC 操作描述取得控制器名。自定义路由的路径首段和 Swagger 标签都可能与真实控制器名不同。
 void ApplyControllerGroups(JsonObject document, IEnumerable<ApiDescription> descriptions)
 {
     foreach (var api in descriptions)
@@ -129,6 +117,7 @@ void ApplyControllerGroups(JsonObject document, IEnumerable<ApiDescription> desc
     }
 }
 
+// 未指定项目文件时保留原有的文本推断路径。明确指定项目的扫描使用 ResponseDataInference 做语义分析。
 void ApplyInferredResultData(JsonObject operation, string source, string action)
 {
     var method = Regex.Match(source, $@"\b{Regex.Escape(action)}\s*\([^)]*\)\s*(?:=>\s*(?<expression>[^;\r\n]+)|\{{(?<body>[\s\S]*?)\n\s*\}})");

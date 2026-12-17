@@ -10,11 +10,13 @@ ApiVerify 用于 HTTP 接口集成测试：由连接 MCP 的智能体阅读需�
 
 ## 1. 启动工作台
 
-本机需要安装 .NET 10 SDK。在项目目录打开 PowerShell，执行：
+安装 .NET 10 SDK 后，在 Visual Studio 打开 `ApiVerifyHost.slnx`，选择 `ApiVerifyHost` 为启动项目，按 **F5** 即可。无需提前运行脚本。同一端口只启动一个实例。
+
+也可以从命令行直接运行项目。
 
 ```powershell
 Set-Location 'F:\AI\ApiPilotHost'
-powershell -NoProfile -File .\Start-ApiVerify.ps1
+dotnet run --project ApiVerifyHost.csproj
 ```
 
 随后用浏览器打开：
@@ -26,7 +28,7 @@ http://127.0.0.1:17881
 保持启动工作台的进程运行。需要更换端口时：
 
 ```powershell
-powershell -NoProfile -File .\Start-ApiVerify.ps1 -Port 17882
+dotnet run --project ApiVerifyHost.csproj -- --Port 17883
 ```
 
 更新程序后，重新启动工作台、刷新网页，并按需重新连接智能体。
@@ -276,13 +278,9 @@ HTTP 200 不能单独证明业务成功；以计划中的业务码、关键字�
 
 ## 12. 数据和进一步说明
 
-默认数据目录：
+打开“设置 → 项目”，在“测试数据目录”复制实际路径。工作台自动为每个项目创建 `data\<项目名>\`，例如 `data\ZhongJi.Admin\`，以明文 JSON 保存接口、环境、AI 计划和报告，附件按原始字节保存在 `attachments` 下。未绑定源码的项目也按此规则保存。更新或解除源码绑定不影响测试数据位置。
 
-```text
-%LOCALAPPDATA%\FarmPaperlessSercvice\ApiPilot
-```
-
-可使用 `APIVERIFY_DATA_DIR` 指定目录，兼容旧变量 `APIPILOT_DATA_DIR`。数据使用当前用户的保护机制保存，更改运行用户可能导致无法读取原内容。
+全局配置和项目索引位于 `data\workspace.json`。测试密码、角色 token 及已保存的 AI API Key 也是明文，请勿直接分享整个目录。关闭工作台后复制完整的 `data` 即可备份或迁移。若设置了 `APIVERIFY_DATA_DIR`，请使用该目录下的 `data`。
 
 工作台仅监听本机地址。启用 MCP 后本机进程可以访问工具；业务接口仍使用执行环境配置的认证。
 

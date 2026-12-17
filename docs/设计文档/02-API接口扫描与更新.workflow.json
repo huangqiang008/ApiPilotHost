@@ -1,0 +1,459 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "02  /  API接口扫描与更新 · ApiVerify",
+    "locale": "zh-CN",
+    "quality_profile": "showcase",
+    "output": "docs/设计文档/02-API接口扫描与更新.html",
+    "parentHref": "index.html",
+    "repository": {
+      "url": "https://github.com/huangqiang008/ApiPilotHost.git",
+      "revision": "3b8dbeae95eb35580de2bd9e21acc8d648aafa9b",
+      "link_mode": "local-only"
+    },
+    "legend": {
+      "mode": "hidden"
+    },
+    "feedback_links": false
+  },
+  "lanes": [
+    {
+      "id": "row0",
+      "label": "找到扫描目标"
+    },
+    {
+      "id": "row1",
+      "label": "逐项目构建与导出"
+    },
+    {
+      "id": "row2",
+      "label": "预览与确认"
+    },
+    {
+      "id": "row3",
+      "label": "应用结果"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "request",
+      "type": "frontend",
+      "lane": "row0",
+      "col": 0,
+      "label": "发起扫描",
+      "sublabel": "MCP 预览请求",
+      "sources": [
+        {
+          "path": "Core/Mcp/ApiVerifyMcpDispatcher.cs",
+          "line": 13,
+          "end_line": 19
+        }
+      ],
+      "explanation": "传入源码目录或项目文件。省略路径时，使用当前项目已绑定的源码位置。"
+    },
+    {
+      "id": "find",
+      "type": "backend",
+      "lane": "row0",
+      "col": 1,
+      "label": "查找 Web 项目",
+      "sublabel": "识别项目 SDK",
+      "sources": [
+        {
+          "path": "Core/ApiCatalog/ApiVerifyProjectScanner.cs",
+          "line": 23,
+          "end_line": 37
+        }
+      ],
+      "explanation": "检查 .csproj 声明的 SDK。一个目录下可以有多个 Web 项目，扫描器按路径排序。"
+    },
+    {
+      "id": "loop",
+      "type": "backend",
+      "lane": "row0",
+      "col": 2,
+      "label": "逐项目处理",
+      "sublabel": "每个项目独立扫描",
+      "sources": [
+        {
+          "path": "Core/ApiCatalog/ApiVerifyScans.cs",
+          "line": 106,
+          "end_line": 128
+        }
+      ],
+      "explanation": "逐个构建并生成候选目录。某个项目发生普通错误时记录原因，继续处理其余项目。用户取消会中断扫描。"
+    },
+    {
+      "id": "build",
+      "type": "backend",
+      "lane": "row0",
+      "col": 3,
+      "label": "构建目标项目",
+      "sublabel": "使用已还原的依赖",
+      "sources": [
+        {
+          "path": "Core/ApiCatalog/ApiVerifyProjectScanner.cs",
+          "line": 40,
+          "end_line": 47
+        }
+      ],
+      "explanation": "扫描会运行目标项目的构建步骤。若编译失败，应先看目标项目的构建输出。"
+    },
+    {
+      "id": "export",
+      "type": "cloud",
+      "lane": "row0",
+      "col": 4,
+      "label": "导出 OpenAPI",
+      "sublabel": "读取控制器元数据",
+      "sources": [
+        {
+          "path": "Core/ApiCatalog/ApiVerifyProjectScanner.cs",
+          "line": 47,
+          "end_line": 56
+        },
+        {
+          "path": "tools/ApiVerify.Export/Program.cs",
+          "line": 13,
+          "end_line": 48
+        },
+        {
+          "path": "tools/ApiVerify.Export/Program.cs",
+          "line": 96,
+          "end_line": 98
+        }
+      ],
+      "explanation": "独立的 ApiVerify.Export 进程加载目标程序集，通过控制器元数据确定路由、参数和分组，无需启动目标 Web 服务。"
+    },
+    {
+      "id": "infer",
+      "type": "backend",
+      "lane": "row1",
+      "col": 4,
+      "label": "补充响应模型",
+      "sublabel": "从返回分支推断 data",
+      "sources": [
+        {
+          "path": "tools/ApiVerify.Export/Program.cs",
+          "line": 48,
+          "end_line": 69
+        },
+        {
+          "path": "tools/ApiVerify.Export/ResponseDataInference.cs",
+          "line": 78,
+          "end_line": 125
+        }
+      ],
+      "explanation": "对符合条件的成功响应尝试展开未知 data。多种返回形状用 anyOf 保留，无法确定的分支会留下标记。"
+    },
+    {
+      "id": "import",
+      "type": "backend",
+      "lane": "row1",
+      "col": 3,
+      "label": "构造候选目录",
+      "sublabel": "匹配原项目并合并",
+      "sources": [
+        {
+          "path": "Core/ApiCatalog/ApiVerifyScans.cs",
+          "line": 110,
+          "end_line": 124
+        },
+        {
+          "path": "Core/ApiCatalog/ApiVerifyOpenApiImporter.cs",
+          "line": 139,
+          "end_line": 158
+        }
+      ],
+      "explanation": "主程序读取临时 OpenAPI 文档，以项目路径匹配已有工作区，在副本中导入。此时未替换正式目录。"
+    },
+    {
+      "id": "diff",
+      "type": "backend",
+      "lane": "row1",
+      "col": 2,
+      "label": "计算差异",
+      "sublabel": "新增、移除、契约变化",
+      "sources": [
+        {
+          "path": "Core/ApiCatalog/ApiVerifyScans.cs",
+          "line": 74,
+          "end_line": 85
+        },
+        {
+          "path": "Core/ApiCatalog/ApiVerifyScans.cs",
+          "line": 119,
+          "end_line": 125
+        }
+      ],
+      "explanation": "用接口 ID 和规范化契约比较两份目录，同时列出引用变更或移除接口的计划。每个成功项目独立保存差异。"
+    },
+    {
+      "id": "errors",
+      "type": "security",
+      "lane": "row1",
+      "col": 1,
+      "label": "记录扫描失败",
+      "sublabel": "保留项目名与原因",
+      "sources": [
+        {
+          "path": "Core/ApiCatalog/ApiVerifyScans.cs",
+          "line": 108,
+          "end_line": 130
+        }
+      ],
+      "explanation": "构建、导出或导入过程中抛出的普通异常记入 failures。失败项目不进入待应用清单。"
+    },
+    {
+      "id": "preview",
+      "type": "database",
+      "lane": "row2",
+      "col": 2,
+      "label": "生成预览",
+      "sublabel": "成功项与失败清单",
+      "sources": [
+        {
+          "path": "Core/ApiCatalog/ApiVerifyScans.cs",
+          "line": 99,
+          "end_line": 108
+        },
+        {
+          "path": "Core/ApiCatalog/ApiVerifyScans.cs",
+          "line": 127,
+          "end_line": 130
+        }
+      ],
+      "explanation": "遍历结束后生成 previewId，预览只保存在进程内，15 分钟后失效。没有成功项时不会更新项目。"
+    },
+    {
+      "id": "confirm",
+      "type": "frontend",
+      "lane": "row2",
+      "col": 3,
+      "label": "确认成功项",
+      "sublabel": "提交预览 ID",
+      "sources": [
+        {
+          "path": "Core/Mcp/ApiVerifyMcpTools.cs",
+          "line": 14,
+          "end_line": 14
+        },
+        {
+          "path": "Core/Mcp/ApiVerifyMcpDispatcher.cs",
+          "line": 13,
+          "end_line": 19
+        }
+      ],
+      "explanation": "用户确认后才能通过 apply 提交。未确认就停在预览，正式目录不变。"
+    },
+    {
+      "id": "check",
+      "type": "security",
+      "lane": "row2",
+      "col": 4,
+      "label": "复核预览",
+      "sublabel": "有效期、绑定与版本",
+      "sources": [
+        {
+          "path": "Core/ApiCatalog/ApiVerifyScans.cs",
+          "line": 134,
+          "end_line": 150
+        }
+      ],
+      "explanation": "检查预览仍存在且未过期，并核对项目绑定、接口、模型和计划版本。任一成功项冲突均阻止整批写入。"
+    },
+    {
+      "id": "reject",
+      "type": "security",
+      "lane": "row2",
+      "col": 5,
+      "label": "重新预览",
+      "sublabel": "不覆盖已有改动",
+      "sources": [
+        {
+          "path": "Core/ApiCatalog/ApiVerifyScans.cs",
+          "line": 134,
+          "end_line": 150
+        }
+      ],
+      "explanation": "预览过期、服务重启或确认期间发生冲突时，重新读取差异再决定是否应用。"
+    },
+    {
+      "id": "apply",
+      "type": "database",
+      "lane": "row3",
+      "col": 4,
+      "label": "替换接口目录",
+      "sublabel": "先保留旧计划快照",
+      "sources": [
+        {
+          "path": "Core/ApiCatalog/ApiVerifyScans.cs",
+          "line": 152,
+          "end_line": 169
+        },
+        {
+          "path": "Core/ApiCatalog/ApiVerifyPlanSnapshot.cs",
+          "line": 10,
+          "end_line": 28
+        }
+      ],
+      "explanation": "未绑定的成功项目会创建工作区。对已有项目先补齐旧计划快照，再替换接口与模型。"
+    },
+    {
+      "id": "review",
+      "type": "backend",
+      "lane": "row3",
+      "col": 3,
+      "label": "标记受影响计划",
+      "sublabel": "转到图 07 复查",
+      "sources": [
+        {
+          "path": "Core/ApiCatalog/ApiVerifyScans.cs",
+          "line": 87,
+          "end_line": 97
+        },
+        {
+          "path": "Core/ApiCatalog/ApiVerifyScans.cs",
+          "line": 163,
+          "end_line": 178
+        }
+      ],
+      "explanation": "只标记实际引用变化或移除接口的计划。返回成功项目详情与扫描失败清单。"
+    }
+  ],
+  "edges": [
+    {
+      "id": "request-find",
+      "from": "request",
+      "to": "find",
+      "variant": "default"
+    },
+    {
+      "id": "find-loop",
+      "from": "find",
+      "to": "loop",
+      "variant": "default"
+    },
+    {
+      "id": "loop-build",
+      "from": "loop",
+      "to": "build",
+      "variant": "default"
+    },
+    {
+      "id": "build-export",
+      "from": "build",
+      "to": "export",
+      "variant": "default"
+    },
+    {
+      "id": "export-infer",
+      "from": "export",
+      "to": "infer",
+      "variant": "default"
+    },
+    {
+      "id": "infer-import",
+      "from": "infer",
+      "to": "import",
+      "variant": "default"
+    },
+    {
+      "id": "import-diff",
+      "from": "import",
+      "to": "diff",
+      "variant": "default"
+    },
+    {
+      "id": "loop-errors",
+      "from": "loop",
+      "to": "errors",
+      "variant": "security",
+      "label": "项目出错",
+      "role": "error"
+    },
+    {
+      "id": "errors-preview",
+      "from": "errors",
+      "to": "preview",
+      "variant": "dashed",
+      "label": "汇总"
+    },
+    {
+      "id": "diff-preview",
+      "from": "diff",
+      "to": "preview",
+      "variant": "emphasis",
+      "label": "遍历结束"
+    },
+    {
+      "id": "preview-confirm",
+      "from": "preview",
+      "to": "confirm",
+      "variant": "default"
+    },
+    {
+      "id": "confirm-check",
+      "from": "confirm",
+      "to": "check",
+      "variant": "emphasis",
+      "label": "已确认"
+    },
+    {
+      "id": "check-reject",
+      "from": "check",
+      "to": "reject",
+      "variant": "security",
+      "label": "失效或冲突",
+      "role": "error"
+    },
+    {
+      "id": "check-apply",
+      "from": "check",
+      "to": "apply",
+      "variant": "emphasis",
+      "label": "有有效成功项"
+    },
+    {
+      "id": "apply-review",
+      "from": "apply",
+      "to": "review",
+      "variant": "default"
+    }
+  ],
+  "mainPath": [
+    "request",
+    "find",
+    "loop",
+    "build",
+    "export",
+    "infer"
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "预览边界",
+      "items": [
+        "只在内存保存 15 分钟。",
+        "服务重启后需重新预览。"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "多项目扫描",
+      "items": [
+        "项目构建失败可单独记录。",
+        "确认时发生版本冲突则整批拒绝。"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "继续阅读",
+      "items": [
+        "响应结构与字段说明见图 03。",
+        "旧计划何时需要复查见图 07。"
+      ]
+    }
+  ]
+}

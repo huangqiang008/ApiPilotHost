@@ -5,7 +5,7 @@ using System.Text.Json.Nodes;
 using FarmPaperlessService.ApiVerify;
 using Microsoft.AspNetCore.DataProtection;
 
-Environment.SetEnvironmentVariable("APIPILOT_DATA_DIR", Path.Combine(Path.GetTempPath(), "ApiVerifyAiContract-" + Guid.NewGuid().ToString("N")));
+Environment.SetEnvironmentVariable("APIVERIFY_DATA_DIR", Path.Combine(Path.GetTempPath(), "ApiVerifyAiContract-" + Guid.NewGuid().ToString("N")));
 var store = new ApiVerifyStore(new EphemeralDataProtectionProvider());
 await store.WriteAsync(state =>
 {

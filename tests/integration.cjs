@@ -35,7 +35,7 @@ async function api(p, method='GET', body, expected=200){const r=await fetch(base
 async function main(){
  await new Promise(r=>fixture.listen(17883,'127.0.0.1',r));
  const data=fs.mkdtempSync(path.join(out,'state-'));
- host=spawn('dotnet',[process.env.APIPILOT_HOST_DLL || path.join(root,'bin/Debug/net10.0/ApiVerifyHost.dll'),'--Port','17882'],{cwd:root,env:{...process.env,APIPILOT_DATA_DIR:data},stdio:['ignore','pipe','pipe']});
+ host=spawn('dotnet',[process.env.APIPILOT_HOST_DLL || path.join(root,'bin/Web/Debug/net10.0/ApiVerifyHost.dll'),'--Port','17882'],{cwd:root,env:{...process.env,APIVERIFY_DATA_DIR:data},stdio:['ignore','pipe','pipe']});
  host.stdout.on('data',d=>hostLog+=d);host.stderr.on('data',d=>hostLog+=d);
  for(let i=0;i<60;i++){try{if((await fetch(base)).ok)break;}catch{}await delay(150);if(i===59)throw Error(hostLog);}
  const initial=await api('workspace');assert.equal(initial.apis.length,117);assert.equal(Object.keys(initial.schemas).length,69);

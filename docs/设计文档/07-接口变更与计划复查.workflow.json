@@ -1,0 +1,472 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "07  /  接口变更与计划复查 · ApiVerify",
+    "locale": "zh-CN",
+    "quality_profile": "showcase",
+    "output": "docs/设计文档/07-接口变更与计划复查.html",
+    "parentHref": "index.html",
+    "repository": {
+      "url": "https://github.com/huangqiang008/ApiPilotHost.git",
+      "revision": "3b8dbeae95eb35580de2bd9e21acc8d648aafa9b",
+      "link_mode": "local-only"
+    },
+    "legend": {
+      "mode": "hidden"
+    },
+    "feedback_links": false
+  },
+  "lanes": [
+    {
+      "id": "row0",
+      "label": "识别会影响执行的变化"
+    },
+    {
+      "id": "row1",
+      "label": "判断哪些计划需要复查"
+    },
+    {
+      "id": "row2",
+      "label": "按原 ID 维护计划"
+    },
+    {
+      "id": "row3",
+      "label": "校验与后续操作"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "scan",
+      "type": "messagebus",
+      "lane": "row0",
+      "col": 0,
+      "label": "应用扫描结果",
+      "sublabel": "替换接口目录",
+      "sources": [
+        {
+          "path": "Core/ApiCatalog/ApiVerifyScans.cs",
+          "line": 134,
+          "end_line": 170
+        }
+      ],
+      "explanation": "扫描预览只列出差异，确认应用时先为旧计划补齐原定义的快照，再更新接口库并标记受影响计划。"
+    },
+    {
+      "id": "refresh",
+      "type": "messagebus",
+      "lane": "row1",
+      "col": 0,
+      "label": "刷新响应结构",
+      "sublabel": "补说明时也可能触发",
+      "sources": [
+        {
+          "path": "Core/Agent/ApiVerifyDescriptionSchemas.cs",
+          "line": 90,
+          "end_line": 112
+        }
+      ],
+      "explanation": "补说明前会尝试刷新现有接口的响应结构。若发生契约变化，仍会保留旧快照并标记复查。"
+    },
+    {
+      "id": "compare",
+      "type": "backend",
+      "lane": "row0",
+      "col": 1,
+      "label": "识别契约差异",
+      "sublabel": "按接口 ID 对比",
+      "sources": [
+        {
+          "path": "Core/ApiCatalog/ApiVerifyScans.cs",
+          "line": 41,
+          "end_line": 84
+        },
+        {
+          "path": "Core/Agent/ApiVerifyDescriptionSchemas.cs",
+          "line": 93,
+          "end_line": 108
+        }
+      ],
+      "explanation": "比较请求方法与路径、参数、请求体、响应、安全声明和引用模型。说明、标题和示例等展示信息不参与契约比较。"
+    },
+    {
+      "id": "kind",
+      "type": "security",
+      "lane": "row0",
+      "col": 2,
+      "label": "判断变化类型",
+      "sublabel": "是否影响已有接口",
+      "sources": [
+        {
+          "path": "Core/ApiCatalog/ApiVerifyScans.cs",
+          "line": 49,
+          "end_line": 85
+        }
+      ],
+      "explanation": "新增接口不会使原计划进入复查。变更或移除接口才需要查找引用关系。"
+    },
+    {
+      "id": "refs",
+      "type": "backend",
+      "lane": "row0",
+      "col": 3,
+      "label": "查找引用步骤",
+      "sublabel": "按步骤的接口 ID 匹配",
+      "sources": [
+        {
+          "path": "Core/ApiCatalog/ApiVerifyScans.cs",
+          "line": 81,
+          "end_line": 97
+        }
+      ],
+      "explanation": "只要任一步骤引用了受影响的接口，就列入本次复查范围，并合并触发原因。"
+    },
+    {
+      "id": "clear",
+      "type": "frontend",
+      "lane": "row1",
+      "col": 2,
+      "label": "不新增复查标记",
+      "sublabel": "保留原计划状态",
+      "sources": [
+        {
+          "path": "Core/ApiCatalog/ApiVerifyScans.cs",
+          "line": 79,
+          "end_line": 97
+        }
+      ],
+      "explanation": "仅新增接口、仅改说明或没有相关引用时，本次变更不会新增待复查状态。已有的复查要求不会自动解除。"
+    },
+    {
+      "id": "mark",
+      "type": "security",
+      "lane": "row1",
+      "col": 3,
+      "label": "标记待复查",
+      "sublabel": "保留旧定义和变化原因",
+      "sources": [
+        {
+          "path": "Core/ApiCatalog/ApiVerifyScans.cs",
+          "line": 87,
+          "end_line": 97
+        },
+        {
+          "path": "Core/ApiCatalog/ApiVerifyScans.cs",
+          "line": 162,
+          "end_line": 168
+        },
+        {
+          "path": "Core/ApiCatalog/ApiVerifyPlanSnapshot.cs",
+          "line": 10,
+          "end_line": 29
+        }
+      ],
+      "explanation": "NeedsReview 阻止直接执行。原快照保留了用户设计计划时的接口定义，可据此对比。"
+    },
+    {
+      "id": "block",
+      "type": "security",
+      "lane": "row1",
+      "col": 4,
+      "label": "阻止直接启动",
+      "sublabel": "允许读取和修订",
+      "sources": [
+        {
+          "path": "Core/Execution/ApiVerifyValidator.cs",
+          "line": 47,
+          "end_line": 57
+        },
+        {
+          "path": "Core/Agent/ApiVerifyPlanGeneration.cs",
+          "line": 13,
+          "end_line": 28
+        }
+      ],
+      "explanation": "发现待复查标记会产生预检错误。先取回原计划与接口定义，确认变更对参数、提取和断言的影响。"
+    },
+    {
+      "id": "edit",
+      "type": "external",
+      "lane": "row2",
+      "col": 4,
+      "label": "按原 ID 修订",
+      "sublabel": "是否采纳最新接口",
+      "sources": [
+        {
+          "path": "Core/Agent/ApiVerifyPlanGeneration.cs",
+          "line": 81,
+          "end_line": 110
+        },
+        {
+          "path": "Core/Agent/ApiVerifyAgentInstructions.cs",
+          "line": 34,
+          "end_line": 34
+        }
+      ],
+      "explanation": "普通维护和明确采纳具有不同语义。若接口已经移除，需先改用有效接口或调整场景。"
+    },
+    {
+      "id": "keep",
+      "type": "database",
+      "lane": "row3",
+      "col": 4,
+      "label": "普通编辑",
+      "sublabel": "继续保留复查要求",
+      "sources": [
+        {
+          "path": "Core/Agent/ApiVerifyPlanGeneration.cs",
+          "line": 103,
+          "end_line": 108
+        },
+        {
+          "path": "Core/ApiCatalog/ApiVerifyPlanSnapshot.cs",
+          "line": 45,
+          "end_line": 59
+        }
+      ],
+      "explanation": "步骤与接口标识均不变时继承旧快照，原复查状态继续保留。仅保存一遍计划不会解除复查。"
+    },
+    {
+      "id": "rebuild",
+      "type": "backend",
+      "lane": "row2",
+      "col": 3,
+      "label": "重建整份快照",
+      "sublabel": "明确采纳当前目录",
+      "sources": [
+        {
+          "path": "Core/Agent/ApiVerifyPlanGeneration.cs",
+          "line": 103,
+          "end_line": 111
+        },
+        {
+          "path": "Core/ApiCatalog/ApiVerifyPlanSnapshot.cs",
+          "line": 12,
+          "end_line": 32
+        }
+      ],
+      "explanation": "复查后明确设置 adopt_latest_apis=true。后端清除提交中自带的快照，从当前目录重新构造步骤和所需模型。"
+    },
+    {
+      "id": "validate",
+      "type": "security",
+      "lane": "row2",
+      "col": 2,
+      "label": "重新校验计划",
+      "sublabel": "引用与断言是否有效",
+      "sources": [
+        {
+          "path": "Core/Execution/ApiVerifyValidator.cs",
+          "line": 129,
+          "end_line": 136
+        },
+        {
+          "path": "Core/Agent/ApiVerifyPlanGeneration.cs",
+          "line": 108,
+          "end_line": 123
+        },
+        {
+          "path": "Core/Infrastructure/ApiVerifyStore.cs",
+          "line": 173,
+          "end_line": 186
+        }
+      ],
+      "explanation": "计划结构校验通过才会提交。若引用已删除接口且找不到定义，修订失败，旧计划仍然保留。"
+    },
+    {
+      "id": "reject",
+      "type": "security",
+      "lane": "row3",
+      "col": 2,
+      "label": "修订未保存",
+      "sublabel": "修正接口或断言",
+      "sources": [
+        {
+          "path": "Core/Agent/ApiVerifyPlanGeneration.cs",
+          "line": 108,
+          "end_line": 111
+        },
+        {
+          "path": "Core/Infrastructure/ApiVerifyStore.cs",
+          "line": 173,
+          "end_line": 186
+        }
+      ],
+      "explanation": "本次保存失败时不会写入半成品。修复缺失引用或检查项后重新提交。"
+    },
+    {
+      "id": "saved",
+      "type": "database",
+      "lane": "row2",
+      "col": 1,
+      "label": "保存新快照",
+      "sublabel": "解除本次复查标记",
+      "sources": [
+        {
+          "path": "Core/Agent/ApiVerifyPlanGeneration.cs",
+          "line": 103,
+          "end_line": 123
+        }
+      ],
+      "explanation": "明确采纳并成功保存才会替换计划快照。输入是否齐备、角色是否有效仍需重新检查。"
+    },
+    {
+      "id": "ready",
+      "type": "frontend",
+      "lane": "row2",
+      "col": 0,
+      "label": "再次执行预检",
+      "sublabel": "就绪后才能启动",
+      "sources": [
+        {
+          "path": "Core/Web/ApiVerifyPlanController.cs",
+          "line": 17,
+          "end_line": 25
+        },
+        {
+          "path": "Core/Execution/ApiVerifyValidator.cs",
+          "line": 47,
+          "end_line": 57
+        }
+      ],
+      "explanation": "读取最新计划与执行版本，按图 06 补齐条件。预检不会触发业务请求。"
+    }
+  ],
+  "edges": [
+    {
+      "id": "scan-compare",
+      "from": "scan",
+      "to": "compare",
+      "variant": "default"
+    },
+    {
+      "id": "refresh-compare",
+      "from": "refresh",
+      "to": "compare",
+      "variant": "default"
+    },
+    {
+      "id": "compare-kind",
+      "from": "compare",
+      "to": "kind",
+      "variant": "default"
+    },
+    {
+      "id": "kind-refs",
+      "from": "kind",
+      "to": "refs",
+      "variant": "default",
+      "label": "变更或移除"
+    },
+    {
+      "id": "kind-clear",
+      "from": "kind",
+      "to": "clear",
+      "variant": "dashed",
+      "label": "新增或仅改说明"
+    },
+    {
+      "id": "refs-clear",
+      "from": "refs",
+      "to": "clear",
+      "variant": "dashed",
+      "label": "无引用"
+    },
+    {
+      "id": "refs-mark",
+      "from": "refs",
+      "to": "mark",
+      "variant": "security",
+      "label": "有引用",
+      "role": "error"
+    },
+    {
+      "id": "mark-block",
+      "from": "mark",
+      "to": "block",
+      "variant": "default"
+    },
+    {
+      "id": "block-edit",
+      "from": "block",
+      "to": "edit",
+      "variant": "default"
+    },
+    {
+      "id": "edit-keep",
+      "from": "edit",
+      "to": "keep",
+      "variant": "dashed",
+      "label": "暂不采纳"
+    },
+    {
+      "id": "edit-rebuild",
+      "from": "edit",
+      "to": "rebuild",
+      "variant": "emphasis",
+      "label": "采纳"
+    },
+    {
+      "id": "rebuild-validate",
+      "from": "rebuild",
+      "to": "validate",
+      "variant": "default"
+    },
+    {
+      "id": "validate-reject",
+      "from": "validate",
+      "to": "reject",
+      "variant": "security",
+      "label": "无效",
+      "role": "error"
+    },
+    {
+      "id": "validate-saved",
+      "from": "validate",
+      "to": "saved",
+      "variant": "emphasis",
+      "label": "有效"
+    },
+    {
+      "id": "saved-ready",
+      "from": "saved",
+      "to": "ready",
+      "variant": "default"
+    }
+  ],
+  "mainPath": [
+    "scan",
+    "compare",
+    "kind",
+    "refs",
+    "mark",
+    "block",
+    "edit"
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "触发复查",
+      "items": [
+        "修改字段说明通常不影响执行。",
+        "请求、响应或依赖模型变化可能触发复查。"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "复查后保存",
+      "items": [
+        "普通编辑会保留旧计划的复查状态。",
+        "主动采纳后重新建立整份计划快照。"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "执行前",
+      "items": [
+        "已删除的接口需要先修订引用。",
+        "解除复查后仍须检查输入与环境。"
+      ]
+    }
+  ]
+}

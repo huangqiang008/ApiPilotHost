@@ -15,7 +15,11 @@ module.exports=async function resultOverviewChecks({page,api,rpc,context,save,pl
  overview=await api('results/overview');const fixed=overview.items.find(i=>i.planId===fixedId);
  assert.equal(fixed.status,'passed');assert.equal(fixed.runId,passed.run.id);assert.equal(overview.items.find(i=>i.planId===failedId).status,'failed');assert.equal(overview.items.find(i=>i.planId===newId).status,'not_run');
  assert.equal(Object.values(overview.counts).reduce((a,b)=>a+b,0),overview.total);assert.equal(overview.items.filter(i=>i.planId===fixedId).length,1);
- await page.locator('nav [data-view="overview"]').click();await page.locator('#result-category').selectOption('结果总览测试');
+ // Simulate a recent-history window that excludes the retained report. Detail still goes to the host.
+ const recent=await api('workspace');
+ recent.runs=recent.runs.filter(r=>r.id!==passed.run.id);
+ await page.route('**/api/apiverify/workspace',route=>route.fulfill({json:recent}));
+ await page.reload();await page.locator('#result-category').selectOption('结果总览测试');
  assert.equal(await page.locator('[data-result-plan]').count(),3);
  const fixedRow=page.locator(`[data-result-plan="${fixedId}"]`);
  assert.ok((await fixedRow.innerText()).includes('通过'));assert.ok((await fixedRow.innerText()).includes('<A>'));assert.equal(await page.locator('#main a').count(),0);
@@ -26,7 +30,19 @@ module.exports=async function resultOverviewChecks({page,api,rpc,context,save,pl
  await page.locator('#result-status').selectOption('not_run');assert.equal(await page.locator('[data-result-plan]').count(),1);assert.ok((await page.locator('#main').innerText()).includes('尚未执行'));
  await page.locator('#result-status').selectOption('all');await page.locator('#result-keyword').fill('不存在的场景');await page.getByText('没有符合条件的计划。',{exact:true}).waitFor();
  await page.locator('#result-keyword').fill('');await page.locator('#main').evaluate(el=>el.scrollTop=0);await page.screenshot({path:path.join(out,'latest-result-overview.png'),fullPage:true});
- await fixedRow.locator('[data-open-run]').click();await page.getByRole('link',{name:'导出HTML报告'}).waitFor();assert.ok((await page.locator('#main').innerText()).includes('失败后修复 <A>'));
+ const detailPath='**/runs/'+passed.run.id+'*';
+ await page.route(detailPath,route=>route.fulfill({status:404,json:{}}),{times:1});
+ await fixedRow.locator('[data-open-run]').click();await page.getByText('当前项目未找到该报告，请刷新结果',{exact:true}).waitFor();
+ assert.equal(await page.locator('.report-link').count(),0);
+ const detail=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/apiverify/runs/'+passed.run.id);
+ await fixedRow.locator('[data-open-run]').click();assert.equal((await detail).status(),200);
+ await page.unroute('**/api/apiverify/workspace');
+ await page.locator('.report-link').waitFor();
+ assert.equal(await page.locator(`[data-run="${passed.run.id}"].selected`).count(),1);
+ assert.ok((await page.locator('.report-link').getAttribute('href')).includes(passed.run.id));
+ const count=recent.runs.length+1;
+ assert.ok((await page.locator('#counts').innerText()).startsWith(`${count} / ${count} 次执行`));
+ await page.getByRole('link',{name:'导出HTML报告'}).waitFor();assert.ok((await page.locator('#main').innerText()).includes('失败后修复 <A>'));
  // Running and cancellation replace an older result; stopping queued plans does not invent executions.
  const slow=await save([{...plan('总览取消测试',[step('slow','GET:/Test/slow')]),category:'结果总览测试'}]);const slowId=slow.plans[0].id;
  const running=await rpc('apiverify_execute_plan',{plan_id:slowId});

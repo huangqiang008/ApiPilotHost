@@ -1,12 +1,12 @@
 # ApiVerify 功能规划
 
-更新日期：2026-12-10
+更新日期：2026-12-16
 
 产品边界补充：只生成和维护公开HTTP接口集成测试，不生成单元测试。开发自测/已有用例转换共用此规则，按真实集成交互而非接口数划分；纯局部逻辑及字段穷举不单独入库，集成契约、权限、持久数据保护代表负例仍可纳入。排除范围及依据写入generation.summary，不伪列集成缺口；允许仅保存带来源的范围摘要和空计划。历史数据不自动删除，语义筛选由智能体完成。详见README“测试范围边界”。
 
 文档状态：长期规划及分期交付记录；本轮按下述范围调整交付
 
-适用范围：当前 `ApiVerifyHost.csproj` 与 `Core/ApiVerify*.cs` 实现
+适用范围：当前 `ApiVerifyHost.csproj` 与 `Core/**/*.cs` 实现，目录职责见[项目结构与维护指南](项目结构.md)
 
 需求来源：产品目标讨论及《ApiVerify AI 应用实践与成果演示》
 
@@ -14,9 +14,9 @@
 
 ## 本轮范围调整：开发自测与已有用例自动化（2026-12-10）
 
-追加交付“当前自测结果”：按每条当前计划最新一次执行状态统计，按当前分类展示，支持状态/名称筛选、最新报告及选择计划重跑；复用现有批量预检和执行确认。不引入版本失效、修复轮次或AI判断。最新失败/取消/中断覆盖旧通过，编辑计划不抹除结果，未执行独立展示。最近状态摘要与完整历史报告分开保留，升级前已裁剪数据无法恢复；不作为F05完整验证基线或F07正式需求覆盖的完成证据。实现 `Core/ApiVerifyResultOverview.cs`、`wwwroot/results.js`，验证 `tests/AiContract/ResultOverviewChecks.cs`、`tests/result-overview.cjs`。
+追加交付“当前自测结果”：按每条当前计划最新一次执行状态统计，按当前分类展示，支持状态/名称筛选、最新报告及选择计划重跑；复用现有批量预检和执行确认。不引入版本失效、修复轮次或AI判断。最新失败/取消/中断覆盖旧通过，编辑计划不抹除结果，未执行独立展示。最近状态摘要与完整历史报告分开保留，升级前已裁剪数据无法恢复；不作为F05完整验证基线或F07正式需求覆盖的完成证据。实现 `Core/Execution/ApiVerifyResultOverview.cs`、`wwwroot/js/overview.js`，验证 `tests/AiContract/ResultOverviewChecks.cs`、`tests/result-overview.cjs`。
 
-追加交付“执行准备集中处理”：网页“AI计划 → 集中准备输入”按计划及分类展示就绪状态，支持类型化参数、文件、单条环境选择、显式选定目标参数的输入复用及多计划原子保存。公共认证继续继承，业务预期待确认和生成缺口单列。只修改输入，不引入新用例库或日志诊断。实现位于 `Core/ApiVerifyPreparation.cs`、`wwwroot/preparation.js`；契约检查 `tests/AiContract/PreparationChecks.cs`，浏览器检查 `tests/preparation-workbench.cjs`（由当前集成回归调用）。单文件50MB、一次集中保存100MB、每次1–50条；计划/环境版本变化拒绝整批覆盖，保存不执行业务请求。真实业务试点仍需单独验证。
+追加交付“执行准备集中处理”：网页“AI计划 → 集中准备输入”按计划及分类展示就绪状态，支持类型化参数、文件、单条环境选择、显式选定目标参数的输入复用及多计划原子保存。公共认证继续继承，业务预期待确认和生成缺口单列。只修改输入，不引入新用例库或日志诊断。实现位于 `Core/Web/ApiVerifyPreparation.cs`、`wwwroot/js/preparation.js`；契约检查 `tests/AiContract/PreparationChecks.cs`，浏览器检查 `tests/preparation-workbench.cjs`（由当前集成回归调用）。单文件50MB、一次集中保存100MB、每次1–50条；计划/环境版本变化拒绝整批覆盖，保存不执行业务请求。真实业务试点仍需单独验证。
 
 根据产品讨论，测试团队已有正式用例管理流程，ApiVerify不再将另建清单审核、编辑、版本管理库作为首期前提。优先交付“AI辅助生成自测与集成测试计划”：
 
@@ -29,9 +29,9 @@
 
 | 交付项 | 状态 | 实现位置 | 验证与边界 |
 |---|---|---|---|
-| 双入口、生成依据和缺口保存 | 已实现，真实智能体质量待试点 | Core/ApiVerifyGeneration.cs、ApiVerifyCompactMcp.cs、ApiVerifyPlanContext.cs | 契约及隔离集成检查；来源语义由智能体/人工核对 |
-| 场景摘要、依据、待确认执行阻止 | 已实现 | ApiVerifyModels.cs、ApiVerifyRunner.cs、wwwroot/app.js | 未知预期可保存但不可执行；旧计划兼容 |
-| 网页任务准备、生成记录查看 | 已实现 | wwwroot/app.js | 仍使用六菜单、八工具；网页复制任务交给当前智能体 |
+| 双入口、生成依据和缺口保存 | 已实现，真实智能体质量待试点 | Core/Agent/ApiVerifyGenerationPolicy.cs、Core/Agent/ApiVerifyPlanGeneration.cs、Core/Agent/ApiVerifyPlanContext.cs | 契约及隔离集成检查；来源语义由智能体/人工核对 |
+| 场景摘要、依据、待确认执行阻止 | 已实现 | Core/Models/ApiVerifyPlanModels.cs、Core/Execution/ApiVerifyValidator.cs、wwwroot/js/plans.js | 未知预期可保存但不可执行；旧计划兼容 |
+| 网页任务准备、生成记录查看 | 已实现 | wwwroot/js/generation.js | 仍使用六菜单、八工具；网页复制任务交给当前智能体 |
 
 验证入口：`tests/AiContract/GenerationChecks.cs`、`tests/simple-workbench.cjs`新增生成模式/MCP/网页回归。仅使用本地替身和独立数据目录，未调用真实业务或验证真实AI生成质量。运行中的工作台需重新启动并刷新MCP schema后使用。
 
@@ -95,9 +95,9 @@ flowchart LR
 
 ### 2.1 旧实现的复用边界
 
-- `ApiVerifyModels.cs` 有 `Coverage` 字段，但其结构围绕接口和场景；当前 MCP 计划 schema 移除了该字段，不能将其当成正式功能测试点台账。
-- `ApiVerifySuites.cs` 及 `Suite`、`SuiteRun` 类型保留了旧批量逻辑，但测试集 HTTP 入口由 `ApiVerifyLocalOnlyAttribute` 返回 410，当前 MCP 仅提供单计划执行。
-- `ApiVerifyExecutions.cs` 内部仍有 `suite` 分支，不表示当前网页或 MCP 已支持批量任务。
+- `Core/Models/ApiVerifyPlanModels.cs` 有 `Coverage` 字段，但其结构围绕接口和场景；当前 MCP 计划 schema 移除了该字段，不能将其当成正式功能测试点台账。
+- `Core/Execution/ApiVerifySuites.cs` 及 `Suite`、`SuiteRun` 类型保留了旧批量逻辑，但测试集 HTTP 入口由 `ApiVerifyLocalOnlyAttribute` 返回 410，当前 MCP 仅提供单计划执行。
+- `Core/Execution/ApiVerifyExecutions.cs` 通过 `batch` 支持网页临时批量执行，复用顺序调度。MCP 仍按单计划启动任务。
 - 当前不支持执行旧 `dataRows`、人工步骤、多场景混排和脚本计划。第一阶段继续使用独立场景计划，不以恢复数据行作为测试点建设的前提。
 - 当前源码以更新时间和 `NeedsReview` 判断部分结果是否过期，缺少需求、测试点、用例、代码构建及环境的完整验证基线。
 
@@ -121,6 +121,7 @@ flowchart LR
 | F10 | 影响分析与回归选择 | P2 | 没有需求、代码变更到测试的追踪 | F05、F07、F09 |
 | F11 | 人工验证与项目验收 | P2 | 无人工记录、验收基线和结论 | F07、F08、F10 |
 | F12 | MCP、网页与生成质量验证 | P0 起贯穿 | 缺少新对象契约和生成质量基准 | 随各模块同步交付 |
+| F13 | 执行计划按模块存储与按需加载 | 待排期 | 单个 `plans.json` 集中存储项目全部计划，刷新工作台时返回所有计划详情 | 计划存储、工作台列表与详情接口 |
 
 所有功能初始开发状态均为“待开发”。“已有基础”仅指可以复用的代码或能力，不表示上述功能已完成。
 
@@ -366,6 +367,17 @@ flowchart LR
 - 生成样例人工核对依据和预期，记录缺失、重复、错误预期及未知规则处理结果。
 - 现有扫描、计划保存、单计划执行、文件上传、环境继承与报告能力保持回归通过。
 
+### F13 执行计划按模块存储与按需加载
+
+**待开发，暂未排期。** 用户通常先浏览模块和计划列表，再逐条点开查看。随着 AI 生成的计划增多，当前工作台每次刷新都要复制并返回所有计划的步骤和快照，修改一条计划也要重写整个项目的 `plans.json`。
+
+- **按模块存储。** 按业务模块分开保存计划，维护轻量索引，支持按计划 ID 直接定位单条详情。启动和切换项目时无需预读各模块的全部计划正文。
+- **按需查看。** 进入计划页先展示模块和数量，展开模块时只取计划名称、最近执行状态等摘要。点击某条计划后再加载该计划的参数、步骤、断言及接口和模型快照。搜索和筛选使用摘要索引。
+- **按选择范围读写。** 批量准备和执行只读取选中的计划。编辑单条计划时只更新相关数据和索引，其他模块的计划文件保持不变。
+- **兼容已有项目。** 迁移旧版 `plans.json` 时保留计划 ID、分类、快照、附件引用以及与生成记录和历史报告的关联。
+
+**验收场景**　打开“产品管理”模块并点开“新增产品”计划，列表请求只返回摘要，服务端只读取这一条计划的详情。保存后，“用户管理”等其他模块的计划文件没有被重写。跨模块选择两条计划执行时，只加载所选两条的详情。
+
 ## 5. 建议的数据关系与状态
 
 以下为逻辑模型建议，字段名和存储方式以具体设计为准。优先复用当前 .NET 服务和本地持久化，不预先引入新服务、数据库或 agent 平台。
@@ -477,15 +489,15 @@ flowchart LR
 
 | 当前位置 | 建议复用方式 | 必须补充或复查 |
 |---|---|---|
-| `Core/ApiVerifyModels.cs`、`ApiVerifyFeatureModels.cs` | 复用 Plan、Step、Assertion、Run；新增独立需求和测试点逻辑模型 | 稳定引用、逻辑版本、历史快照；不能用旧接口 Coverage 冒充测试点 |
-| `Core/ApiVerifyPlanContext.cs`、`ApiVerifyCompactPolicy.cs` | 复用源码上下文及智能体调用方式 | 测试点生成输入输出与依据规则；旧提示存在的数据行语义需防止混入当前策略 |
-| `Core/ApiVerifyCompactMcp.cs` | 作为当前 MCP 的真实契约入口 | 新增测试点上下文与保存等操作、schema、分页、revision 和幂等语义 |
-| `Core/ApiVerifyPreparation.cs`、`ApiVerifyPlanSnapshot.cs` | 复用预检、保存并发检查和接口快照 | 把有效性扩展到资料、测试点、代码构建与环境基线 |
-| `Core/ApiVerifyRunner.cs`、`ApiVerifyRunnerExtensions.cs` | 保持确定性执行、变量提取与断言 | 回写验证映射与完整证据；复杂领域验证按试点增加 |
-| `Core/ApiVerifyExecutions.cs`、`ApiVerifySuites.cs` | 评估复用后台执行和顺序调度 | 当前入口限制、批次冻结、依赖、阻塞、重启及取消语义 |
-| `Core/ApiVerifyReports.cs`、`ApiVerifyFeatureController.cs` | 复用逐步结果和 HTML 输出 | 增加测试点及问题关联；旧比较代码不直接视为有效回归功能 |
-| `Core/ApiVerifyStore.cs` | 初期沿用本地持久化及项目隔离 | 新实体初始化、旧数据兼容、原子保存及证据保留；避免既有历史裁剪使问题证据悬空 |
-| `wwwroot/index.html`、`wwwroot/app.js` | 按阶段加入测试点、批次、问题与验收视图 | 统一状态展示，明确缺口；现有六菜单不是不可变的产品限制 |
+| `Core/Models/ApiVerifyPlanModels.cs`、`Core/Models/ApiVerifyResultModels.cs` | 复用 Plan、Step、Assertion、Run；新增独立需求和测试点逻辑模型 | 稳定引用、逻辑版本、历史快照；不能用旧接口 Coverage 冒充测试点 |
+| `Core/Agent/ApiVerifyPlanContext.cs`、`Core/Agent/ApiVerifyCompactPolicy.cs` | 复用源码上下文及智能体调用方式 | 测试点生成输入输出与依据规则；旧提示存在的数据行语义需防止混入当前策略 |
+| `Core/Mcp/ApiVerifyMcpTools.cs`、`Core/Mcp/ApiVerifyMcpDispatcher.cs` | 作为当前 MCP 的真实契约入口 | 新增测试点上下文与保存等操作、schema、分页、revision 和幂等语义 |
+| `Core/Web/ApiVerifyPreparation.cs`、`Core/ApiCatalog/ApiVerifyPlanSnapshot.cs` | 复用预检、保存并发检查和接口快照 | 把有效性扩展到资料、测试点、代码构建与环境基线 |
+| `Core/Execution/ApiVerifyRunner.cs`、`Core/Execution/ApiVerifyPolling.cs`、`Core/Execution/ApiVerifyFileHandler.cs` | 保持确定性执行、变量提取与断言 | 回写验证映射与完整证据；复杂领域验证按试点增加 |
+| `Core/Execution/ApiVerifyExecutions.cs`、`Core/Execution/ApiVerifySuites.cs` | 评估复用后台执行和顺序调度 | 当前入口限制、批次冻结、依赖、阻塞、重启及取消语义 |
+| `Core/Execution/ApiVerifyReports.cs`、`Core/Web/ApiVerifyResultController.cs` | 复用逐步结果和 HTML 输出 | 增加测试点及问题关联；旧比较代码不直接视为有效回归功能 |
+| `Core/Infrastructure/ApiVerifyStore.cs` | 初期沿用本地持久化及项目隔离 | 新实体初始化、旧数据兼容、原子保存及证据保留；避免既有历史裁剪使问题证据悬空 |
+| `wwwroot/index.html`、`wwwroot/js/app.js` | 按阶段加入测试点、批次、问题与验收视图 | 统一状态展示，明确缺口；现有六菜单不是不可变的产品限制 |
 | `tests/AiContract`、`tests/simple-workbench.cjs` | 继续作为有效回归基础 | 新契约、状态聚合、并发保存、跨项目隔离、历史失效及闭环样例 |
 
 兼容约束：
@@ -529,13 +541,13 @@ flowchart LR
 ## 11. 当前源码依据
 
 - [项目说明](../README.md)：当前产品范围、六个网页菜单、八个 MCP 工具、执行规则与文件限制。
-- [MCP 当前契约](../Core/ApiVerifyCompactMcp.cs)：当前工具清单、计划 schema、上下文与版本校验保存。
-- [当前计划策略](../Core/ApiVerifyCompactPolicy.cs)：独立场景、未知输入、业务预期和不支持结构。
-- [HTTP 入口策略](../Core/ApiVerifyController.cs)：`ApiVerifyLocalOnlyAttribute` 对旧测试集、报告比较等入口的限制。
-- [执行 HTTP 入口](../Core/ApiVerifyFeatureController.cs)：单计划执行限制与当前 HTML 报告导出。
-- [后台执行](../Core/ApiVerifyExecutions.cs)、[旧顺序批次](../Core/ApiVerifySuites.cs)：可评估的调度基础。
-- [现有模型](../Core/ApiVerifyModels.cs)：Plan、接口 Coverage 与 Run 的当前边界。
-- [现有页面](../wwwroot/app.js)：输入准备、逐条运行、结果回看及按更新时间过滤当前结果。
+- [MCP 工具清单](../Core/Mcp/ApiVerifyMcpTools.cs)、[计划结构](../Core/Mcp/ApiVerifyMcpSchema.cs) 和[计划上下文与保存](../Core/Agent/ApiVerifyPlanGeneration.cs)。
+- [当前计划策略](../Core/Agent/ApiVerifyCompactPolicy.cs)：独立场景、未知输入、业务预期和不支持结构。
+- [HTTP 入口策略](../Core/Infrastructure/ApiVerifyLocalOnlyAttribute.cs)：`ApiVerifyLocalOnlyAttribute` 对旧测试集、报告比较等入口的限制。
+- [执行 HTTP 入口](../Core/Web/ApiVerifyExecutionController.cs) 支持单计划与临时批次，[结果入口](../Core/Web/ApiVerifyResultController.cs) 提供 HTML 报告。
+- [后台执行](../Core/Execution/ApiVerifyExecutions.cs)、[旧顺序批次](../Core/Execution/ApiVerifySuites.cs)：可评估的调度基础。
+- [现有模型](../Core/Models)：Plan、接口 Coverage 与 Run 的当前边界。
+- [现有页面](../wwwroot/js) 包含输入准备、单条和批量运行、结果回看及最新状态筛选。
 - [有效集成回归](../tests/simple-workbench.cjs)：当前工具、页面、计划修改、执行与报告的验证范围。
 
 本文仅新增功能规划，不修改业务代码、不启动业务测试，也不代表待开发功能已经实现。

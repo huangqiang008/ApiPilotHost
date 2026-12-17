@@ -5,11 +5,11 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../../Core/ApiVerifyDescriptionText.cs" Link="ApiVerifyDescriptionText.cs" />
+    <Compile Include="../../Core/ApiCatalog/ApiVerifyDescriptionText.cs" Link="ApiVerifyDescriptionText.cs" />
     <Compile Remove="artifacts/**" /><Content Remove="artifacts/**" /><None Remove="artifacts/**" />
     <PackageReference Include="Swashbuckle.AspNetCore" Version="6.9.0" />
-    <Reference Include="Microsoft.CodeAnalysis" HintPath="$(MSBuildSDKsPath)/../Roslyn/bincore/Microsoft.CodeAnalysis.dll" />
-    <Reference Include="Microsoft.CodeAnalysis.CSharp" HintPath="$(MSBuildSDKsPath)/../Roslyn/bincore/Microsoft.CodeAnalysis.CSharp.dll" />
+    <Reference Include="Microsoft.CodeAnalysis" HintPath="$(RoslynCoreAssembliesPath)/Microsoft.CodeAnalysis.dll" />
+    <Reference Include="Microsoft.CodeAnalysis.CSharp" HintPath="$(RoslynCoreAssembliesPath)/Microsoft.CodeAnalysis.CSharp.dll" />
   </ItemGroup>
 </Project>
 

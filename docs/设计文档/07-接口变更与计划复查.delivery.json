@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "b258a550-d2d3-4c21-ae28-d2a2058c3f7e",
+  "status": "current",
+  "command": "deliver",
+  "type": "workflow",
+  "input": "F:\\AI\\ApiPilotHost\\docs\\设计文档\\07-接口变更与计划复查.workflow.json",
+  "output": "F:\\AI\\ApiPilotHost\\docs\\设计文档\\07-接口变更与计划复查.html",
+  "specification": {
+    "sha256": "6347d4bd63bb5f5972b604a09628c4b5e3f29f57b74e5909cac5835194ada4c0",
+    "bytes": 12191
+  },
+  "artifact": {
+    "sha256": "887dabf8d63146315ae6fbb2f69503a2867a2c92587a0a8a9a5b2be68859c26d",
+    "bytes": 951719
+  }
+}

@@ -58,8 +58,25 @@ module.exports=async function preparationChecks({page,api,context,save,plan,step
  await page.locator('#input-preparation').waitFor();
  await page.locator('#main').evaluate(el=>el.scrollTop=0);
  await page.screenshot({path:path.join(out,'central-preparation-saved.png'),fullPage:true});
+ // Another page saves after workspace load, then once more while the editor is open.
+ const route='plans/'+a+'/preparation';
+ async function saveCount(count){
+  const snapshot=await api(route);
+  assert.ok(!JSON.stringify(snapshot.environments).includes('CHANGED'));
+  return api(route,'PUT',{projectId:snapshot.projectId,revision:snapshot.revision,environmentRevision:snapshot.environmentRevision,environmentId:'local',values:{count}});
+ }
+ await saveCount(17);
  await page.locator('#expand-groups').click();await page.locator(`[data-plan="${a}"]`).click();await page.locator('#save-inputs').waitFor();
- assert.equal(await page.locator('#parameter-fields [data-param="0"]').inputValue(),'0');
+ const single=i=>page.locator(`#parameter-fields [data-param="${i}"]`);
+ assert.equal(await single(0).inputValue(),'17');
+ await single(2).fill('[]');assert.equal(await single(2).evaluate(el=>el.validity.valid),false);
+ await single(2).fill('{"mode":"edited"}');await single(1).selectOption('true');
+ await page.locator('#save-inputs').click();await page.getByText('执行输入已保存',{exact:true}).waitFor();
+ const fresh=(await api(route)).plan.parameters;
+ assert.equal(fresh[0].value,17);assert.equal(fresh[1].value,true);assert.deepEqual(fresh[2].value,{mode:'edited'});
+ await saveCount(23);await single(0).fill('42');await page.locator('#save-inputs').click();
+ await page.getByText(/计划已被智能体或其他页面修改/).waitFor();
+ assert.equal((await api(route)).plan.parameters[0].value,23);assert.equal(await single(0).inputValue(),'42');
  // A project switch invalidates the overview's environment and plan revisions.
  const old=await api('preparations');await api('projects','POST',{name:'集中准备隔离'});
  await api('preparations','PUT',{projectId:old.projectId,environmentRevision:old.environmentRevision,items:[{planId:a,revision:old.items.find(i=>i.planId===a).revision,environmentId:'local',values:{count:77}}]},409);

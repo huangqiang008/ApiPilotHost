@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "2b6339e4-9f8f-4f11-8b33-b3d0a5c3a640",
+  "status": "current",
+  "command": "deliver",
+  "type": "architecture",
+  "input": "F:\\AI\\ApiPilotHost\\docs\\设计文档\\01-系统整体架构.architecture.json",
+  "output": "F:\\AI\\ApiPilotHost\\docs\\设计文档\\01-系统整体架构.html",
+  "specification": {
+    "sha256": "cb81b009ed185a6e8875169ace2d3544ceaf46131154519921dd3ffafe75c3ce",
+    "bytes": 11237
+  },
+  "artifact": {
+    "sha256": "f5178a1ea0197ecb84b204d2d26906c0c2936dbdfff02605490d0da2acba5151",
+    "bytes": 958644
+  }
+}

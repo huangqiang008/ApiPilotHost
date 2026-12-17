@@ -1,4 +1,5 @@
 bin/
+/data/
 obj/
 test-output/
 publish/
@@ -11,3 +12,8 @@ tools/ApiVerify.Export/artifacts/
 .presentation-build/
 .slidep/
 .workbuddy/
+# 设计文档渲染产物（源文档为同名 .md 与 .json）
+/docs/设计文档/*.html
+# 一次性演示输出
+/output/ZhongJi.Admin测试仪表盘.html
+/output/S10演示指令.txt

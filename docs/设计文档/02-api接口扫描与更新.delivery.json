@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "abd9cb3c-fe3f-4c60-acfe-8091c019256b",
+  "status": "current",
+  "command": "deliver",
+  "type": "workflow",
+  "input": "F:\\AI\\ApiPilotHost\\docs\\设计文档\\02-API接口扫描与更新.workflow.json",
+  "output": "F:\\AI\\ApiPilotHost\\docs\\设计文档\\02-API接口扫描与更新.html",
+  "specification": {
+    "sha256": "b2307bae674427f3a0a5fe83ade8f63d9db59cb8c71aa6f239ae794f79e723d6",
+    "bytes": 11712
+  },
+  "artifact": {
+    "sha256": "4a5b39510137f109218a16d334c8c20b04feb3072932aa34b217cdcb5cf3d29f",
+    "bytes": 949718
+  }
+}

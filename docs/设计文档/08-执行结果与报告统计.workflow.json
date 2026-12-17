@@ -1,0 +1,441 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "08  /  执行结果与报告统计 · ApiVerify",
+    "locale": "zh-CN",
+    "quality_profile": "showcase",
+    "output": "docs/设计文档/08-执行结果与报告统计.html",
+    "parentHref": "index.html",
+    "repository": {
+      "url": "https://github.com/huangqiang008/ApiPilotHost.git",
+      "revision": "3b8dbeae95eb35580de2bd9e21acc8d648aafa9b",
+      "link_mode": "local-only"
+    },
+    "legend": {
+      "mode": "hidden"
+    },
+    "feedback_links": false
+  },
+  "lanes": [
+    {
+      "id": "row0",
+      "label": "报告从哪里来"
+    },
+    {
+      "id": "row1",
+      "label": "计算每条计划的最近结果"
+    },
+    {
+      "id": "row2",
+      "label": "独立检查当前状态"
+    },
+    {
+      "id": "row3",
+      "label": "展示与追溯"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "run",
+      "type": "backend",
+      "lane": "row0",
+      "col": 0,
+      "label": "计划运行结束",
+      "sublabel": "脱敏并确定结果",
+      "sources": [
+        {
+          "path": "Core/Execution/ApiVerifyRunner.cs",
+          "line": 217,
+          "end_line": 243
+        },
+        {
+          "path": "Core/Execution/ApiVerifyExecutions.cs",
+          "line": 158,
+          "end_line": 170
+        }
+      ],
+      "explanation": "单次报告包含步骤和结果。单条计划与任务终态一起提交，批量计划逐项保存，批次条目通过 RunId 关联。"
+    },
+    {
+      "id": "remember",
+      "type": "database",
+      "lane": "row0",
+      "col": 1,
+      "label": "保存报告和摘要",
+      "sublabel": "再裁剪历史明细",
+      "sources": [
+        {
+          "path": "Core/Infrastructure/ApiVerifyStore.cs",
+          "line": 145,
+          "end_line": 152
+        },
+        {
+          "path": "Core/Execution/ApiVerifyResultOverview.cs",
+          "line": 12,
+          "end_line": 25
+        },
+        {
+          "path": "Core/Infrastructure/ApiVerifyStore.Json.cs",
+          "line": 151,
+          "end_line": 154
+        }
+      ],
+      "explanation": "保留最近摘要，按策略裁剪明细。时间更早、结束更晚的运行不会覆盖较新的结果。"
+    },
+    {
+      "id": "cache",
+      "type": "database",
+      "lane": "row0",
+      "col": 2,
+      "label": "读取摘要与明细",
+      "sublabel": "摘要可独立保留",
+      "sources": [
+        {
+          "path": "Core/Execution/ApiVerifyResultOverview.cs",
+          "line": 27,
+          "end_line": 33
+        },
+        {
+          "path": "Core/Infrastructure/ApiVerifyStore.cs",
+          "line": 101,
+          "end_line": 114
+        }
+      ],
+      "explanation": "加载项目的最近摘要和仍保留的单条报告。旧报告的明细可能已经清理，但仍有最近结果摘要。"
+    },
+    {
+      "id": "task",
+      "type": "messagebus",
+      "lane": "row0",
+      "col": 4,
+      "label": "读取任务进度",
+      "sublabel": "运行中或意外中断",
+      "sources": [
+        {
+          "path": "Core/Web/ApiVerifyResultController.cs",
+          "line": 32,
+          "end_line": 44
+        },
+        {
+          "path": "Core/Execution/ApiVerifyExecutions.cs",
+          "line": 203,
+          "end_line": 214
+        },
+        {
+          "path": "Program.cs",
+          "line": 74,
+          "end_line": 87
+        }
+      ],
+      "explanation": "后台任务先用内存进度，已结束的任务可从项目记录查询。服务重启后，遗留运行中任务会被标记为中断。"
+    },
+    {
+      "id": "batch",
+      "type": "backend",
+      "lane": "row0",
+      "col": 3,
+      "label": "合并任务状态",
+      "sublabel": "只纳入已启动条目",
+      "sources": [
+        {
+          "path": "Core/Execution/ApiVerifyResultOverview.cs",
+          "line": 33,
+          "end_line": 62
+        }
+      ],
+      "explanation": "单条任务与批次中的实际运行项可以贡献状态。未开始就被取消的队列项不能覆盖以前的结果。"
+    },
+    {
+      "id": "group",
+      "type": "backend",
+      "lane": "row1",
+      "col": 2,
+      "label": "按计划 ID 分组",
+      "sublabel": "合并三类候选结果",
+      "sources": [
+        {
+          "path": "Core/Execution/ApiVerifyResultOverview.cs",
+          "line": 31,
+          "end_line": 66
+        }
+      ],
+      "explanation": "候选来源依次为最近摘要、保留报告和任务记录。每条计划按开始时间取最近一条，同一时间取后合入者。"
+    },
+    {
+      "id": "recent",
+      "type": "security",
+      "lane": "row1",
+      "col": 1,
+      "label": "是否有过执行",
+      "sublabel": "仅遍历现存计划",
+      "sources": [
+        {
+          "path": "Core/Execution/ApiVerifyResultOverview.cs",
+          "line": 64,
+          "end_line": 75
+        }
+      ],
+      "explanation": "汇总的对象是当前项目中仍存在的计划，每条只计算一次。已删除计划不会增加分母。"
+    },
+    {
+      "id": "none",
+      "type": "frontend",
+      "lane": "row1",
+      "col": 0,
+      "label": "标记未执行",
+      "sublabel": "无候选记录",
+      "sources": [
+        {
+          "path": "Core/Execution/ApiVerifyResultOverview.cs",
+          "line": 67,
+          "end_line": 74
+        }
+      ],
+      "explanation": "找不到任何对应结果时显示未执行。就绪检查单独进行。"
+    },
+    {
+      "id": "latest",
+      "type": "backend",
+      "lane": "row2",
+      "col": 1,
+      "label": "取最新状态",
+      "sublabel": "按开始时间排序",
+      "sources": [
+        {
+          "path": "Core/Execution/ApiVerifyResultOverview.cs",
+          "line": 64,
+          "end_line": 76
+        }
+      ],
+      "explanation": "后发起的任务优先。最新取消、失败或中断时，不会改用更早的通过结果。"
+    },
+    {
+      "id": "ready",
+      "type": "security",
+      "lane": "row2",
+      "col": 0,
+      "label": "重新核对就绪性",
+      "sublabel": "按当前输入预检",
+      "sources": [
+        {
+          "path": "Core/Execution/ApiVerifyResultOverview.cs",
+          "line": 67,
+          "end_line": 81
+        },
+        {
+          "path": "Core/Execution/ApiVerifyValidator.cs",
+          "line": 24,
+          "end_line": 26
+        }
+      ],
+      "explanation": "当前是否可执行与上一次结果分开计算。因此可以同时出现上次通过和当前未就绪。"
+    },
+    {
+      "id": "link",
+      "type": "security",
+      "lane": "row2",
+      "col": 2,
+      "label": "明细是否保留",
+      "sublabel": "按运行 ID 查报告",
+      "sources": [
+        {
+          "path": "Core/Execution/ApiVerifyResultOverview.cs",
+          "line": 66,
+          "end_line": 77
+        },
+        {
+          "path": "Core/Infrastructure/ApiVerifyStore.cs",
+          "line": 156,
+          "end_line": 159
+        }
+      ],
+      "explanation": "对照保留的完整报告列表确定 reportAvailable。存在摘要并不保证详情还在。"
+    },
+    {
+      "id": "report",
+      "type": "frontend",
+      "lane": "row2",
+      "col": 3,
+      "label": "查看或导出报告",
+      "sublabel": "按运行 ID 获取",
+      "sources": [
+        {
+          "path": "Core/Web/ApiVerifyResultController.cs",
+          "line": 11,
+          "end_line": 30
+        }
+      ],
+      "explanation": "明细仍存在时，可请求单次报告或导出 HTML。查看不会再次请求业务接口。"
+    },
+    {
+      "id": "missing",
+      "type": "frontend",
+      "lane": "row3",
+      "col": 2,
+      "label": "保留最近状态",
+      "sublabel": "不提供已裁剪明细",
+      "sources": [
+        {
+          "path": "Core/Execution/ApiVerifyResultOverview.cs",
+          "line": 73,
+          "end_line": 77
+        },
+        {
+          "path": "Core/Execution/ApiVerifyResultOverview.cs",
+          "line": 12,
+          "end_line": 25
+        },
+        {
+          "path": "Core/Infrastructure/ApiVerifyCleanup.cs",
+          "line": 54,
+          "end_line": 65
+        }
+      ],
+      "explanation": "自动裁剪可能留下摘要。主动删除报告时，清理逻辑还会删除关联的最近摘要和任务引用。"
+    },
+    {
+      "id": "overview",
+      "type": "frontend",
+      "lane": "row3",
+      "col": 0,
+      "label": "项目结果总览",
+      "sublabel": "按最新状态计数",
+      "sources": [
+        {
+          "path": "Core/Execution/ApiVerifyResultOverview.cs",
+          "line": 67,
+          "end_line": 81
+        },
+        {
+          "path": "Core/Web/ApiVerifyResultController.cs",
+          "line": 32,
+          "end_line": 44
+        }
+      ],
+      "explanation": "每个现存计划贡献一个状态，同时带上当前预检错误和报告是否可用。统计覆盖率使用另一套口径。"
+    }
+  ],
+  "edges": [
+    {
+      "id": "run-remember",
+      "from": "run",
+      "to": "remember",
+      "variant": "default"
+    },
+    {
+      "id": "remember-cache",
+      "from": "remember",
+      "to": "cache",
+      "variant": "default"
+    },
+    {
+      "id": "task-batch",
+      "from": "task",
+      "to": "batch",
+      "variant": "default"
+    },
+    {
+      "id": "cache-group",
+      "from": "cache",
+      "to": "group",
+      "variant": "default"
+    },
+    {
+      "id": "batch-group",
+      "from": "batch",
+      "to": "group",
+      "variant": "default"
+    },
+    {
+      "id": "group-recent",
+      "from": "group",
+      "to": "recent",
+      "variant": "default"
+    },
+    {
+      "id": "recent-none",
+      "from": "recent",
+      "to": "none",
+      "variant": "default",
+      "label": "没有"
+    },
+    {
+      "id": "recent-latest",
+      "from": "recent",
+      "to": "latest",
+      "variant": "default",
+      "label": "有"
+    },
+    {
+      "id": "none-ready",
+      "from": "none",
+      "to": "ready",
+      "variant": "default",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "latest-ready",
+      "from": "latest",
+      "to": "ready",
+      "variant": "default",
+      "fromSide": "left",
+      "toSide": "right"
+    },
+    {
+      "id": "latest-link",
+      "from": "latest",
+      "to": "link",
+      "variant": "default"
+    },
+    {
+      "id": "link-report",
+      "from": "link",
+      "to": "report",
+      "variant": "emphasis",
+      "label": "有明细"
+    },
+    {
+      "id": "link-missing",
+      "from": "link",
+      "to": "missing",
+      "variant": "dashed",
+      "label": "无明细"
+    },
+    {
+      "id": "ready-overview",
+      "from": "ready",
+      "to": "overview",
+      "variant": "default",
+      "fromSide": "bottom",
+      "toSide": "top"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "按开始时间判断",
+      "items": [
+        "同一计划先后运行两次。",
+        "较早启动的任务晚结束也不会覆盖新结果。"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "两个独立问题",
+      "items": [
+        "最新状态说明最近一次发生了什么。",
+        "预检错误说明现在能否再运行。"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "报告与统计",
+      "items": [
+        "摘要可比历史明细保留更久。",
+        "接口覆盖率有独立的计算口径。"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "62f3bad0-8d70-400b-978d-ece8e9e610ff",
+  "status": "current",
+  "command": "deliver",
+  "type": "workflow",
+  "input": "F:\\AI\\ApiPilotHost\\docs\\设计文档\\06-参数准备与身份认证.workflow.json",
+  "output": "F:\\AI\\ApiPilotHost\\docs\\设计文档\\06-参数准备与身份认证.html",
+  "specification": {
+    "sha256": "1b7a9310521bd06fdfc99b3f9866ab2149c561f8aa8fb830c92164d51e375d97",
+    "bytes": 12239
+  },
+  "artifact": {
+    "sha256": "b5d3150dbe5a721c8820eb1f41b45a5e44ed12d92e46c9db7628ffca590d1977",
+    "bytes": 949676
+  }
+}

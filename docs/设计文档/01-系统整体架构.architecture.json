@@ -1,0 +1,434 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "01  /  系统整体架构 · ApiVerify",
+    "locale": "zh-CN",
+    "quality_profile": "showcase",
+    "output": "docs/设计文档/01-系统整体架构.html",
+    "parentHref": "index.html",
+    "repository": {
+      "url": "https://github.com/huangqiang008/ApiPilotHost.git",
+      "revision": "3b8dbeae95eb35580de2bd9e21acc8d648aafa9b",
+      "link_mode": "local-only"
+    },
+    "legend": {
+      "mode": "hidden"
+    },
+    "feedback_links": false
+  },
+  "layout": {
+    "mode": "auto"
+  },
+  "components": [
+    {
+      "id": "agent",
+      "type": "external",
+      "label": "外部智能体",
+      "sublabel": "读需求、编排计划",
+      "sources": [
+        {
+          "path": "README.md",
+          "line": 156,
+          "end_line": 162
+        },
+        {
+          "path": "Core/Mcp/ApiVerifyMcpTools.cs",
+          "line": 14,
+          "end_line": 21
+        },
+        {
+          "path": "Core/Agent/ApiVerifyAgentInstructions.cs",
+          "line": 21,
+          "end_line": 27
+        }
+      ],
+      "explanation": "智能体根据需求、用例与源码设计场景，通过 MCP 工具读写计划。模型由客户端提供。"
+    },
+    {
+      "id": "bridge",
+      "type": "messagebus",
+      "label": "MCP 桥接",
+      "sublabel": "标准输入输出",
+      "sources": [
+        {
+          "path": "Core/Mcp/ApiVerifyMcpStdio.cs",
+          "line": 14,
+          "end_line": 26
+        },
+        {
+          "path": "Core/Mcp/ApiVerifyMcpStdio.cs",
+          "line": 65,
+          "end_line": 88
+        },
+        {
+          "path": "Program.cs",
+          "line": 9,
+          "end_line": 13
+        }
+      ],
+      "explanation": "本地桥接进程把标准输入上的 JSON-RPC 转发至配置的本机 HTTP 端点，再将响应写回客户端。"
+    },
+    {
+      "id": "tools",
+      "type": "backend",
+      "label": "MCP 工具入口",
+      "sublabel": "分派工具调用",
+      "sources": [
+        {
+          "path": "Core/Mcp/ApiVerifyMcpController.cs",
+          "line": 12,
+          "end_line": 20
+        },
+        {
+          "path": "Core/Mcp/ApiVerifyMcpController.cs",
+          "line": 40,
+          "end_line": 51
+        },
+        {
+          "path": "Core/Mcp/ApiVerifyMcpDispatcher.cs",
+          "line": 13,
+          "end_line": 44
+        }
+      ],
+      "explanation": "仅在服务启用 MCP 且请求来自回环地址时受理。扫描、补说明、计划读写和执行各有独立入口。"
+    },
+    {
+      "id": "scan",
+      "type": "backend",
+      "label": "接口目录",
+      "sublabel": "扫描、合并与复查",
+      "sources": [
+        {
+          "path": "Core/ApiCatalog/ApiVerifyScans.cs",
+          "line": 100,
+          "end_line": 130
+        },
+        {
+          "path": "Core/ApiCatalog/ApiVerifyScans.cs",
+          "line": 141,
+          "end_line": 177
+        },
+        {
+          "path": "Core/ApiCatalog/ApiVerifyProjectScanner.cs",
+          "line": 40,
+          "end_line": 56
+        }
+      ],
+      "explanation": "扫描器逐个处理 Web 项目，预览后按授权应用。提交时更新目录并标记受影响的计划。"
+    },
+    {
+      "id": "exporter",
+      "type": "cloud",
+      "label": "独立导出进程",
+      "sublabel": "控制器与响应模型",
+      "sources": [
+        {
+          "path": "tools/ApiVerify.Export/Program.cs",
+          "line": 13,
+          "end_line": 35
+        },
+        {
+          "path": "tools/ApiVerify.Export/Program.cs",
+          "line": 43,
+          "end_line": 68
+        },
+        {
+          "path": "tools/ApiVerify.Export/Program.cs",
+          "line": 96,
+          "end_line": 98
+        }
+      ],
+      "explanation": "ApiVerify.Export 读取编译产物并结合源码推断响应结构，通过临时 JSON 文件返回 OpenAPI 文档。"
+    },
+    {
+      "id": "plans",
+      "type": "backend",
+      "label": "计划与说明",
+      "sublabel": "上下文和保存校验",
+      "sources": [
+        {
+          "path": "Core/Agent/ApiVerifyPlanGeneration.cs",
+          "line": 32,
+          "end_line": 54
+        },
+        {
+          "path": "Core/Agent/ApiVerifyPlanGeneration.cs",
+          "line": 83,
+          "end_line": 110
+        },
+        {
+          "path": "Core/Agent/ApiVerifyDescriptionService.cs",
+          "line": 55,
+          "end_line": 78
+        }
+      ],
+      "explanation": "为智能体组织资料，校验来源、版本和计划结构，保存后可由网页继续补充输入。"
+    },
+    {
+      "id": "web",
+      "type": "frontend",
+      "label": "网页工作台",
+      "sublabel": "输入、执行与报告",
+      "sources": [
+        {
+          "path": "wwwroot/js/plans.js",
+          "line": 86,
+          "end_line": 86
+        },
+        {
+          "path": "wwwroot/js/execution.js",
+          "line": 20,
+          "end_line": 31
+        },
+        {
+          "path": "README.md",
+          "line": 112,
+          "end_line": 122
+        }
+      ],
+      "explanation": "用户可以保存输入、选择环境、启动单条或批量任务、查看进度与历史报告。"
+    },
+    {
+      "id": "api",
+      "type": "backend",
+      "label": "工作台接口",
+      "sublabel": "准备、启动与查询",
+      "sources": [
+        {
+          "path": "Core/Web/ApiVerifyPreparation.cs",
+          "line": 182,
+          "end_line": 199
+        },
+        {
+          "path": "Core/Web/ApiVerifyExecutionController.cs",
+          "line": 8,
+          "end_line": 38
+        },
+        {
+          "path": "Core/Web/ApiVerifyResultController.cs",
+          "line": 32,
+          "end_line": 44
+        }
+      ],
+      "explanation": "网页通过工作台 HTTP 接口读取项目和报告，保存参数并提交任务。"
+    },
+    {
+      "id": "tasks",
+      "type": "backend",
+      "label": "任务调度",
+      "sublabel": "版本检查与预检",
+      "sources": [
+        {
+          "path": "Core/Execution/ApiVerifyExecutions.cs",
+          "line": 45,
+          "end_line": 96
+        },
+        {
+          "path": "Core/Execution/ApiVerifyExecutions.cs",
+          "line": 125,
+          "end_line": 168
+        },
+        {
+          "path": "Core/Execution/ApiVerifySuites.cs",
+          "line": 45,
+          "end_line": 67
+        }
+      ],
+      "explanation": "网页和 MCP 在此汇合。任务启动后按同一份快照执行，批量任务串行调用执行器。"
+    },
+    {
+      "id": "runner",
+      "type": "backend",
+      "label": "计划执行器",
+      "sublabel": "调用、断言与提取",
+      "sources": [
+        {
+          "path": "Core/Execution/ApiVerifyRunner.cs",
+          "line": 138,
+          "end_line": 173
+        },
+        {
+          "path": "Core/Execution/ApiVerifyRequestBuilder.cs",
+          "line": 70,
+          "end_line": 110
+        },
+        {
+          "path": "Core/Execution/ApiVerifyPolling.cs",
+          "line": 9,
+          "end_line": 32
+        }
+      ],
+      "explanation": "执行真实业务请求，按计划判断结果。失败时仍可尝试清理，主动取消会阻止后续调用。"
+    },
+    {
+      "id": "remote",
+      "type": "external",
+      "label": "目标业务系统",
+      "sublabel": "所选环境的 HTTP API",
+      "sources": [
+        {
+          "path": "Core/Execution/ApiVerifyRequestBuilder.cs",
+          "line": 35,
+          "end_line": 58
+        },
+        {
+          "path": "Core/Execution/ApiVerifyRequestBuilder.cs",
+          "line": 107,
+          "end_line": 115
+        }
+      ],
+      "explanation": "业务变更发生在目标服务。终止本地任务不能撤销已生效的远端操作。"
+    },
+    {
+      "id": "store",
+      "type": "database",
+      "label": "项目数据存储",
+      "sublabel": "JSON 文件与附件",
+      "sources": [
+        {
+          "path": "Core/Infrastructure/ApiVerifyStore.cs",
+          "line": 173,
+          "end_line": 191
+        },
+        {
+          "path": "Core/Infrastructure/ApiVerifyStore.Json.cs",
+          "line": 123,
+          "end_line": 155
+        },
+        {
+          "path": "Core/Infrastructure/ApiVerifyStore.Transaction.cs",
+          "line": 49,
+          "end_line": 74
+        }
+      ],
+      "explanation": "项目索引、接口、计划、环境、任务及报告由工作区统一管理。多文件更新以工作区索引替换为提交点。"
+    }
+  ],
+  "connections": [
+    {
+      "id": "agent-bridge",
+      "from": "agent",
+      "to": "bridge",
+      "variant": "default",
+      "label": "JSON-RPC"
+    },
+    {
+      "id": "bridge-tools",
+      "from": "bridge",
+      "to": "tools",
+      "variant": "default",
+      "label": "本机转发"
+    },
+    {
+      "id": "tools-scan",
+      "from": "tools",
+      "to": "scan",
+      "variant": "default",
+      "label": "扫描"
+    },
+    {
+      "id": "scan-exporter",
+      "from": "scan",
+      "to": "exporter",
+      "variant": "default",
+      "label": "构建后导出"
+    },
+    {
+      "id": "tools-plans",
+      "from": "tools",
+      "to": "plans",
+      "variant": "default",
+      "label": "生成与维护"
+    },
+    {
+      "id": "web-api",
+      "from": "web",
+      "to": "api",
+      "variant": "default",
+      "label": "HTTP"
+    },
+    {
+      "id": "api-tasks",
+      "from": "api",
+      "to": "tasks",
+      "variant": "emphasis",
+      "label": "单条或批量"
+    },
+    {
+      "id": "tools-tasks",
+      "from": "tools",
+      "to": "tasks",
+      "variant": "emphasis",
+      "label": "单条执行"
+    },
+    {
+      "id": "tasks-runner",
+      "from": "tasks",
+      "to": "runner",
+      "variant": "emphasis",
+      "label": "预检通过"
+    },
+    {
+      "id": "runner-remote",
+      "from": "runner",
+      "to": "remote",
+      "variant": "emphasis",
+      "label": "业务请求"
+    },
+    {
+      "id": "scan-store",
+      "from": "scan",
+      "to": "store",
+      "variant": "default",
+      "label": "应用目录"
+    },
+    {
+      "id": "plans-store",
+      "from": "plans",
+      "to": "store",
+      "variant": "default",
+      "label": "读写计划"
+    },
+    {
+      "id": "api-store",
+      "from": "api",
+      "to": "store",
+      "variant": "default",
+      "label": "输入与结果"
+    },
+    {
+      "id": "tasks-store",
+      "from": "tasks",
+      "to": "store",
+      "variant": "default",
+      "label": "任务与报告"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "工具调用",
+      "items": [
+        "外部智能体负责语义设计，工作台负责校验与持久化。",
+        "图中箭头表示调用方向，返回数据沿原调用链传递。"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "共用执行器",
+      "items": [
+        "网页可批量执行，MCP 工具一次启动一条。",
+        "共用同一执行器和项目数据。"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "两个进程",
+      "items": [
+        "导出器读取编译产物并输出 OpenAPI。",
+        "业务请求由执行器在预检通过后发送。"
+      ]
+    }
+  ]
+}

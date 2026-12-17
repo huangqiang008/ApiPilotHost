@@ -1,0 +1,474 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "03  /  AI自动补全接口说明 · ApiVerify",
+    "locale": "zh-CN",
+    "quality_profile": "showcase",
+    "output": "docs/设计文档/03-AI自动补全接口说明.html",
+    "parentHref": "index.html",
+    "repository": {
+      "url": "https://github.com/huangqiang008/ApiPilotHost.git",
+      "revision": "3b8dbeae95eb35580de2bd9e21acc8d648aafa9b",
+      "link_mode": "local-only"
+    },
+    "legend": {
+      "mode": "hidden"
+    },
+    "feedback_links": false
+  },
+  "lanes": [
+    {
+      "id": "row0",
+      "label": "程序刷新响应结构"
+    },
+    {
+      "id": "row1",
+      "label": "逐接口准备说明"
+    },
+    {
+      "id": "row2",
+      "label": "智能体补写与校验"
+    },
+    {
+      "id": "row3",
+      "label": "保存结果"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "context",
+      "type": "messagebus",
+      "lane": "row0",
+      "col": 0,
+      "label": "请求补说明",
+      "sublabel": "先取 context",
+      "sources": [
+        {
+          "path": "Core/Mcp/ApiVerifyMcpDispatcher.cs",
+          "line": 31,
+          "end_line": 36
+        },
+        {
+          "path": "Core/Agent/ApiVerifyDescriptionService.cs",
+          "line": 21,
+          "end_line": 46
+        }
+      ],
+      "explanation": "不带 api_id 时先取全项目任务清单。指定接口时直接读取该接口上下文。两种模式都可能先刷新响应结构。"
+    },
+    {
+      "id": "schema",
+      "type": "backend",
+      "lane": "row0",
+      "col": 1,
+      "label": "检查响应模型",
+      "sublabel": "是否需要刷新 data",
+      "sources": [
+        {
+          "path": "Core/Agent/ApiVerifyDescriptionSchemas.cs",
+          "line": 26,
+          "end_line": 45
+        }
+      ],
+      "explanation": "检查目录是否包含 data、是否绑定源码。源码版本未变化时复用扫描结果。无需刷新或无法刷新时仍需查看返回状态。"
+    },
+    {
+      "id": "infer",
+      "type": "backend",
+      "lane": "row0",
+      "col": 2,
+      "label": "推断响应类型",
+      "sublabel": "识别返回与赋值分支",
+      "sources": [
+        {
+          "path": "tools/ApiVerify.Export/ResponseDataInference.cs",
+          "line": 78,
+          "end_line": 118
+        },
+        {
+          "path": "Core/Agent/ApiVerifyDescriptionSchemas.cs",
+          "line": 40,
+          "end_line": 54
+        }
+      ],
+      "explanation": "定位控制器方法，对未知的成功响应 data 分析返回值。多个可能结构用 anyOf 表示，推断不完整时保留标记。"
+    },
+    {
+      "id": "merge",
+      "type": "database",
+      "lane": "row0",
+      "col": 3,
+      "label": "合并已有接口",
+      "sublabel": "继承兼容的说明",
+      "sources": [
+        {
+          "path": "Core/Agent/ApiVerifyDescriptionSchemas.cs",
+          "line": 72,
+          "end_line": 112
+        }
+      ],
+      "explanation": "只刷新已入库接口的响应及引用模型。若目录发生变化，先核对版本再保存。契约改变时可能触发计划复查。"
+    },
+    {
+      "id": "status",
+      "type": "backend",
+      "lane": "row0",
+      "col": 4,
+      "label": "报告刷新状态",
+      "sublabel": "区分展开数与未确定项",
+      "sources": [
+        {
+          "path": "Core/Agent/ApiVerifyDescriptionSchemas.cs",
+          "line": 30,
+          "end_line": 34
+        },
+        {
+          "path": "Core/Agent/ApiVerifyDescriptionSchemas.cs",
+          "line": 90,
+          "end_line": 118
+        },
+        {
+          "path": "Core/Agent/ApiVerifyDescriptionService.cs",
+          "line": 21,
+          "end_line": 30
+        }
+      ],
+      "explanation": "ready、partial、failed 等状态说明模型刷新情况。即使本次展开成功，AI 新增说明数也可以为零。"
+    },
+    {
+      "id": "target",
+      "type": "backend",
+      "lane": "row1",
+      "col": 4,
+      "label": "定位候选字段",
+      "sublabel": "逐接口读取目标",
+      "sources": [
+        {
+          "path": "Core/Agent/ApiVerifyDescriptionService.cs",
+          "line": 41,
+          "end_line": 48
+        },
+        {
+          "path": "Core/Agent/ApiVerifyDescriptionService.cs",
+          "line": 119,
+          "end_line": 150
+        }
+      ],
+      "explanation": "按接口读取候选字段，已有有效说明通常保留。仅有引用占位或来自代码赋值的说明可能仍是候选项。"
+    },
+    {
+      "id": "source",
+      "type": "backend",
+      "lane": "row1",
+      "col": 3,
+      "label": "提取源码片段",
+      "sublabel": "字段 ID、依据和版本",
+      "sources": [
+        {
+          "path": "Core/Agent/ApiVerifyDescriptionService.cs",
+          "line": 152,
+          "end_line": 172
+        },
+        {
+          "path": "Core/Agent/ApiVerifySourceReader.cs",
+          "line": 8,
+          "end_line": 42
+        }
+      ],
+      "explanation": "形成 targets、sources 和 revision。存在候选字段但没有相关源码时，无法可靠补写，应检查绑定和源码。"
+    },
+    {
+      "id": "ai",
+      "type": "external",
+      "lane": "row1",
+      "col": 2,
+      "label": "AI 撰写说明",
+      "sublabel": "附上连续源码摘录",
+      "sources": [
+        {
+          "path": "Core/Agent/ApiVerifyDescriptionService.cs",
+          "line": 17,
+          "end_line": 18
+        },
+        {
+          "path": "Core/Mcp/ApiVerifyMcpTools.cs",
+          "line": 16,
+          "end_line": 16
+        }
+      ],
+      "explanation": "智能体只解释候选字段，缺乏依据的字段留空。提交说明时同时给出目标 ID 和原始源码片段。"
+    },
+    {
+      "id": "version",
+      "type": "security",
+      "lane": "row1",
+      "col": 1,
+      "label": "核对版本",
+      "sublabel": "按接口提交 save",
+      "sources": [
+        {
+          "path": "Core/Agent/ApiVerifyDescriptionService.cs",
+          "line": 55,
+          "end_line": 65
+        }
+      ],
+      "explanation": "重新计算上下文版本。接口或源码已变更时拒绝旧提交，需要重新读取该接口上下文。"
+    },
+    {
+      "id": "stale",
+      "type": "security",
+      "lane": "row1",
+      "col": 0,
+      "label": "重新获取上下文",
+      "sublabel": "拒绝过期提交",
+      "sources": [
+        {
+          "path": "Core/Agent/ApiVerifyDescriptionService.cs",
+          "line": 57,
+          "end_line": 76
+        }
+      ],
+      "explanation": "不能拿旧源码的证据覆盖已经变化的接口。写入前还会复核源码及当前目录。"
+    },
+    {
+      "id": "verify",
+      "type": "security",
+      "lane": "row2",
+      "col": 1,
+      "label": "逐项核验证据",
+      "sublabel": "目标、说明与原文",
+      "sources": [
+        {
+          "path": "Core/Agent/ApiVerifyDescriptionService.cs",
+          "line": 84,
+          "end_line": 100
+        }
+      ],
+      "explanation": "验证目标存在且尚未处理，说明不是引用占位，证据至少 8 个字符且原样出现在返回的源码片段中。"
+    },
+    {
+      "id": "skip",
+      "type": "security",
+      "lane": "row2",
+      "col": 0,
+      "label": "跳过不合格项",
+      "sublabel": "不计入新增数",
+      "sources": [
+        {
+          "path": "Core/Agent/ApiVerifyDescriptionService.cs",
+          "line": 89,
+          "end_line": 100
+        }
+      ],
+      "explanation": "无效目标、重复项、证据不匹配等不会写入。全部跳过时返回 added 为 0。"
+    },
+    {
+      "id": "write",
+      "type": "database",
+      "lane": "row2",
+      "col": 2,
+      "label": "保存有效说明",
+      "sublabel": "写前再核对源码与目录",
+      "sources": [
+        {
+          "path": "Core/Agent/ApiVerifyDescriptionService.cs",
+          "line": 65,
+          "end_line": 77
+        },
+        {
+          "path": "Core/Agent/ApiVerifyDescriptionService.cs",
+          "line": 95,
+          "end_line": 104
+        }
+      ],
+      "explanation": "只在至少一项有效且写入前版本一致时更新。保留 AI 推断标记，供后续核验。"
+    },
+    {
+      "id": "report",
+      "type": "frontend",
+      "lane": "row3",
+      "col": 2,
+      "label": "汇总补写结果",
+      "sublabel": "按实际 added 统计",
+      "sources": [
+        {
+          "path": "Core/Agent/ApiVerifyDescriptionService.cs",
+          "line": 17,
+          "end_line": 18
+        },
+        {
+          "path": "Core/Agent/ApiVerifyDescriptionService.cs",
+          "line": 98,
+          "end_line": 104
+        }
+      ],
+      "explanation": "分开统计实际新增说明、未补齐字段和仍不明确的模型。源码摘录命中只能证明出处，业务解释仍需核验。"
+    },
+    {
+      "id": "none",
+      "type": "frontend",
+      "lane": "row2",
+      "col": 4,
+      "label": "无需补写",
+      "sublabel": "没有候选字段",
+      "sources": [
+        {
+          "path": "Core/Agent/ApiVerifyDescriptionService.cs",
+          "line": 119,
+          "end_line": 124
+        },
+        {
+          "path": "Core/Agent/ApiVerifyDescriptionService.cs",
+          "line": 159,
+          "end_line": 172
+        }
+      ],
+      "explanation": "当前接口没有候选字段，继续查看清单中的其他接口。"
+    }
+  ],
+  "edges": [
+    {
+      "id": "context-schema",
+      "from": "context",
+      "to": "schema",
+      "variant": "default"
+    },
+    {
+      "id": "schema-infer",
+      "from": "schema",
+      "to": "infer",
+      "variant": "emphasis",
+      "label": "可分析"
+    },
+    {
+      "id": "infer-merge",
+      "from": "infer",
+      "to": "merge",
+      "variant": "default"
+    },
+    {
+      "id": "merge-status",
+      "from": "merge",
+      "to": "status",
+      "variant": "default"
+    },
+    {
+      "id": "schema-status",
+      "from": "schema",
+      "to": "status",
+      "variant": "dashed",
+      "label": "无需刷新或不可用"
+    },
+    {
+      "id": "status-target",
+      "from": "status",
+      "to": "target",
+      "variant": "default"
+    },
+    {
+      "id": "target-source",
+      "from": "target",
+      "to": "source",
+      "variant": "default",
+      "label": "有缺项"
+    },
+    {
+      "id": "target-none",
+      "from": "target",
+      "to": "none",
+      "variant": "default",
+      "label": "无缺项"
+    },
+    {
+      "id": "source-ai",
+      "from": "source",
+      "to": "ai",
+      "variant": "default"
+    },
+    {
+      "id": "ai-version",
+      "from": "ai",
+      "to": "version",
+      "variant": "default"
+    },
+    {
+      "id": "version-stale",
+      "from": "version",
+      "to": "stale",
+      "variant": "security",
+      "label": "已变化",
+      "role": "error"
+    },
+    {
+      "id": "version-verify",
+      "from": "version",
+      "to": "verify",
+      "variant": "emphasis",
+      "label": "一致"
+    },
+    {
+      "id": "verify-skip",
+      "from": "verify",
+      "to": "skip",
+      "variant": "security",
+      "label": "不合格",
+      "role": "error"
+    },
+    {
+      "id": "verify-write",
+      "from": "verify",
+      "to": "write",
+      "variant": "emphasis",
+      "label": "有效"
+    },
+    {
+      "id": "skip-report",
+      "from": "skip",
+      "to": "report",
+      "variant": "dashed",
+      "label": "统计跳过"
+    },
+    {
+      "id": "write-report",
+      "from": "write",
+      "to": "report",
+      "variant": "emphasis",
+      "label": "写入成功"
+    }
+  ],
+  "mainPath": [
+    "context",
+    "schema",
+    "infer",
+    "merge",
+    "status",
+    "target"
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "区分两个数字",
+      "items": [
+        "expanded 统计响应结构展开数。",
+        "added 只统计实际保存的字段说明。"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "补写边界",
+      "items": [
+        "无源码依据的字段留空。",
+        "已存在的有效说明通常保留。"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "变更影响",
+      "items": [
+        "刷新可能改变接口契约。",
+        "关联计划是否需复查见图 07。"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,719 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "05  /  AI 计划生成、单条与批量执行 · ApiVerify",
+    "locale": "zh-CN",
+    "quality_profile": "showcase",
+    "output": "docs/设计文档/AI计划执行流程.html",
+    "parentHref": "index.html",
+    "repository": {
+      "url": "https://github.com/huangqiang008/ApiPilotHost.git",
+      "revision": "3b8dbeae95eb35580de2bd9e21acc8d648aafa9b",
+      "link_mode": "local-only"
+    },
+    "legend": {
+      "mode": "hidden"
+    },
+    "feedback_links": false
+  },
+  "lanes": [
+    {
+      "id": "design",
+      "label": "计划与预检"
+    },
+    {
+      "id": "launch",
+      "label": "任务调度"
+    },
+    {
+      "id": "run",
+      "label": "共用执行器"
+    },
+    {
+      "id": "branch",
+      "label": "计划内的步骤"
+    },
+    {
+      "id": "batch",
+      "label": "批次内的计划"
+    }
+  ],
+  "mainPath": [
+    "context",
+    "plan",
+    "prepare",
+    "web",
+    "gate",
+    "job",
+    "dispatch"
+  ],
+  "nodes": [
+    {
+      "id": "context",
+      "lane": "design",
+      "col": 0,
+      "type": "external",
+      "label": "明确测试目标",
+      "sublabel": "需求、源码或用例",
+      "explanation": "把测试目标交给智能体。它通过 apiverify_get_plan_context 读取当前项目的接口定义与相关资料，按业务场景组织测试。",
+      "sources": [
+        {
+          "path": "README.md",
+          "line": 156,
+          "end_line": 162
+        },
+        {
+          "path": "Core/Mcp/ApiVerifyMcpTools.cs",
+          "line": 17,
+          "end_line": 18
+        }
+      ]
+    },
+    {
+      "id": "plan",
+      "lane": "design",
+      "col": 1,
+      "type": "database",
+      "label": "AI 编排并保存",
+      "sublabel": "接口顺序、断言与提取",
+      "explanation": "智能体设计准备、业务操作、验证和必要的清理步骤，通过 apiverify_save_plans 保存。每步都要有检查项。此时没有发出业务请求。",
+      "sources": [
+        {
+          "path": "Core/Agent/ApiVerifyPlanGeneration.cs",
+          "line": 98,
+          "end_line": 123
+        },
+        {
+          "path": "Core/Agent/ApiVerifyAgentInstructions.cs",
+          "line": 24,
+          "end_line": 27
+        }
+      ]
+    },
+    {
+      "id": "prepare",
+      "lane": "design",
+      "col": 2,
+      "type": "frontend",
+      "label": "核对已保存计划",
+      "sublabel": "补齐参数、文件和环境",
+      "explanation": "已有计划可从这里开始。核对目标环境和认证信息，补齐必填输入。保存输入与启动执行是两个独立操作。",
+      "sources": [
+        {
+          "path": "README.md",
+          "line": 144,
+          "end_line": 148
+        },
+        {
+          "path": "Core/Web/ApiVerifyPreparation.cs",
+          "line": 150,
+          "end_line": 161
+        }
+      ]
+    },
+    {
+      "id": "web",
+      "lane": "design",
+      "col": 3,
+      "type": "frontend",
+      "label": "单条执行",
+      "sublabel": "页面或 MCP",
+      "explanation": "页面确认目标后提交 POST executions。MCP 先用 apiverify_validate_plan 核对目标，经用户明确授权后调用 apiverify_execute_plan。两个入口共用 ApiVerifyExecutions.StartAsync。",
+      "sources": [
+        {
+          "path": "wwwroot/js/plans.js",
+          "line": 86,
+          "end_line": 86
+        },
+        {
+          "path": "Core/Web/ApiVerifyExecutionController.cs",
+          "line": 8,
+          "end_line": 14
+        },
+        {
+          "path": "Core/Mcp/ApiVerifyMcpDispatcher.cs",
+          "line": 39,
+          "end_line": 43
+        }
+      ]
+    },
+    {
+      "id": "select",
+      "lane": "launch",
+      "col": 3,
+      "type": "messagebus",
+      "label": "页面批量执行",
+      "sublabel": "选择 1–50 条就绪计划",
+      "explanation": "按页面列表顺序执行，勾选先后不影响顺序。确认框列出每条计划及其执行环境。提交时携带项目、版本和有序的计划 ID。MCP 的执行工具只接收单条计划。",
+      "sources": [
+        {
+          "path": "wwwroot/js/execution.js",
+          "line": 10,
+          "end_line": 28
+        },
+        {
+          "path": "README.md",
+          "line": 122,
+          "end_line": 122
+        },
+        {
+          "path": "Core/Execution/ApiVerifyExecutions.cs",
+          "line": 62,
+          "end_line": 70
+        }
+      ]
+    },
+    {
+      "id": "gate",
+      "lane": "design",
+      "col": 4,
+      "type": "security",
+      "label": "执行前校验",
+      "sublabel": "单条校验或整批预检",
+      "explanation": "单条只检查目标计划。批量启动时，后端先核对项目和版本，再对每条计划检查输入、接口、文件、环境和断言。任何一条未就绪，整批都不发送业务请求。",
+      "sources": [
+        {
+          "path": "Core/Execution/ApiVerifyExecutions.cs",
+          "line": 55,
+          "end_line": 81
+        },
+        {
+          "path": "Core/Execution/ApiVerifyValidator.cs",
+          "line": 47,
+          "end_line": 57
+        },
+        {
+          "path": "Core/Execution/ApiVerifySuites.cs",
+          "line": 12,
+          "end_line": 34
+        }
+      ]
+    },
+    {
+      "id": "blocked",
+      "lane": "design",
+      "col": 5,
+      "type": "security",
+      "label": "阻止启动",
+      "sublabel": "任一未就绪则整批停止",
+      "explanation": "单条不通过则该条不启动。批量预检不通过则整批不启动。返回问题清单，补齐条件后重新检查。此时还没有业务请求或运行报告。",
+      "sources": [
+        {
+          "path": "Core/Execution/ApiVerifyExecutions.cs",
+          "line": 71,
+          "end_line": 81
+        },
+        {
+          "path": "Core/Execution/ApiVerifySuites.cs",
+          "line": 28,
+          "end_line": 34
+        }
+      ]
+    },
+    {
+      "id": "job",
+      "lane": "launch",
+      "col": 4,
+      "type": "backend",
+      "label": "启动后台任务",
+      "sublabel": "每批一个任务 ID",
+      "explanation": "单条或整批各创建一个后台任务。执行使用启动时的工作区快照，关闭页面不会停止任务。页面用任务 ID 查询进度或停止任务。",
+      "sources": [
+        {
+          "path": "Core/Execution/ApiVerifyExecutions.cs",
+          "line": 84,
+          "end_line": 96
+        },
+        {
+          "path": "Core/Execution/ApiVerifyExecutions.cs",
+          "line": 125,
+          "end_line": 140
+        },
+        {
+          "path": "Core/Web/ApiVerifyExecutionController.cs",
+          "line": 29,
+          "end_line": 38
+        }
+      ]
+    },
+    {
+      "id": "stop",
+      "lane": "launch",
+      "col": 1,
+      "type": "security",
+      "label": "取消当前任务",
+      "sublabel": "不再清理或启动下一条",
+      "explanation": "主动停止时请求取消当前操作，不再发送后续请求或清理请求。批次中尚未启动的计划标为取消，不生成它们的单条报告。已发生的业务变更不会自动回滚。",
+      "sources": [
+        {
+          "path": "Core/Execution/ApiVerifyRunner.cs",
+          "line": 139,
+          "end_line": 149
+        },
+        {
+          "path": "Core/Execution/ApiVerifySuites.cs",
+          "line": 49,
+          "end_line": 63
+        },
+        {
+          "path": "Core/Execution/ApiVerifyExecutions.cs",
+          "line": 231,
+          "end_line": 241
+        }
+      ]
+    },
+    {
+      "id": "http",
+      "lane": "run",
+      "col": 4,
+      "type": "cloud",
+      "label": "调用业务接口",
+      "sublabel": "替换变量并携带认证",
+      "explanation": "C# 执行器优先使用计划保存的接口快照，按所选环境构造 HTTP 请求。需要等待异步结果时，可按计划配置对 GET 请求进行有限次数的轮询。",
+      "sources": [
+        {
+          "path": "Core/Execution/ApiVerifyRunner.cs",
+          "line": 159,
+          "end_line": 167
+        },
+        {
+          "path": "Core/Execution/ApiVerifyRequestBuilder.cs",
+          "line": 70,
+          "end_line": 111
+        },
+        {
+          "path": "Core/Execution/ApiVerifyPolling.cs",
+          "line": 35,
+          "end_line": 60
+        }
+      ]
+    },
+    {
+      "id": "evaluate",
+      "lane": "run",
+      "col": 3,
+      "type": "backend",
+      "label": "检查响应",
+      "sublabel": "核对断言，提取变量",
+      "explanation": "检查状态码和业务字段。非 2xx 响应须命中明确的状态码等值断言，其他断言也须全部通过。示例中新增产品后从 $.data.id 提取 productId，供后续步骤引用。",
+      "sources": [
+        {
+          "path": "Core/Execution/ApiVerifyRequestBuilder.cs",
+          "line": 134,
+          "end_line": 159
+        },
+        {
+          "path": "Core/Execution/ApiVerifyPolling.cs",
+          "line": 13,
+          "end_line": 32
+        },
+        {
+          "path": "README.md",
+          "line": 202,
+          "end_line": 202
+        }
+      ]
+    },
+    {
+      "id": "outcome",
+      "lane": "run",
+      "col": 2,
+      "type": "security",
+      "label": "判断步骤结果",
+      "sublabel": "本条是否还有步骤",
+      "explanation": "执行器依照保存的规则判断，运行中不需要大模型临时决定下一步。失败时记录该步原因，并跳过本计划后续普通步骤。",
+      "sources": [
+        {
+          "path": "Core/Execution/ApiVerifyRunner.cs",
+          "line": 139,
+          "end_line": 173
+        }
+      ]
+    },
+    {
+      "id": "next",
+      "lane": "branch",
+      "col": 3,
+      "type": "backend",
+      "label": "准备下一步",
+      "sublabel": "复用本次提取的变量",
+      "explanation": "示例中，后续查询、修改和删除请求通过 {{productId}} 引用新增产品返回的 ID。不同计划之间不共享本次提取值。",
+      "sources": [
+        {
+          "path": "Core/Execution/ApiVerifyRunner.cs",
+          "line": 133,
+          "end_line": 166
+        },
+        {
+          "path": "README.md",
+          "line": 207,
+          "end_line": 207
+        }
+      ]
+    },
+    {
+      "id": "cleanup",
+      "lane": "branch",
+      "col": 2,
+      "type": "security",
+      "label": "跳过普通步骤",
+      "sublabel": "尝试指定的清理步骤",
+      "explanation": "只有标为 alwaysRun 的后续步骤仍会尝试执行。若计划未配置清理，保留已发生的业务变更。清理成功也不会抹去原先的失败。",
+      "sources": [
+        {
+          "path": "Core/Execution/ApiVerifyRunner.cs",
+          "line": 139,
+          "end_line": 173
+        },
+        {
+          "path": "README.md",
+          "line": 215,
+          "end_line": 215
+        }
+      ]
+    },
+    {
+      "id": "report",
+      "lane": "run",
+      "col": 1,
+      "type": "database",
+      "label": "保存单条报告",
+      "sublabel": "脱敏后记录本次结果",
+      "explanation": "每条实际运行的计划独立保存报告。单条执行到此结束。批量执行时，批次条目通过 RunId 关联对应的单条报告。",
+      "sources": [
+        {
+          "path": "Core/Execution/ApiVerifyRunner.cs",
+          "line": 224,
+          "end_line": 242
+        },
+        {
+          "path": "Core/Execution/ApiVerifyExecutions.cs",
+          "line": 158,
+          "end_line": 171
+        },
+        {
+          "path": "Core/Execution/ApiVerifySuites.cs",
+          "line": 56,
+          "end_line": 64
+        }
+      ]
+    },
+    {
+      "id": "read",
+      "lane": "run",
+      "col": 0,
+      "type": "frontend",
+      "label": "查看执行结果",
+      "sublabel": "单条明细或批次汇总",
+      "explanation": "页面可重新打开任务。MCP 用 apiverify_execution 按 execution_id 查询任务，或按 run_id 读取历史报告。查询不会重新执行计划。 批量任务的进度面板显示各条计划的状态和报告。",
+      "sources": [
+        {
+          "path": "Core/Mcp/ApiVerifyMcpDispatcher.cs",
+          "line": 44,
+          "end_line": 55
+        },
+        {
+          "path": "Core/Web/ApiVerifyResultController.cs",
+          "line": 11,
+          "end_line": 26
+        },
+        {
+          "path": "wwwroot/js/execution.js",
+          "line": 27,
+          "end_line": 34
+        }
+      ]
+    },
+    {
+      "id": "dispatch",
+      "lane": "run",
+      "col": 5,
+      "type": "backend",
+      "label": "执行当前计划",
+      "sublabel": "使用本条的输入和环境",
+      "explanation": "单条执行直接运行指定计划。批量执行按确认顺序一次取一条，调用同一个执行器。每条计划独立初始化变量，上一条提取的 ID 不会传入下一条。",
+      "sources": [
+        {
+          "path": "Core/Execution/ApiVerifyExecutions.cs",
+          "line": 125,
+          "end_line": 141
+        },
+        {
+          "path": "Core/Execution/ApiVerifySuites.cs",
+          "line": 49,
+          "end_line": 59
+        },
+        {
+          "path": "Core/Execution/ApiVerifyRunner.cs",
+          "line": 129,
+          "end_line": 139
+        }
+      ]
+    },
+    {
+      "id": "progress",
+      "lane": "batch",
+      "col": 1,
+      "type": "security",
+      "label": "检查批次进度",
+      "sublabel": "失败也继续，停止则结束",
+      "explanation": "单条计划返回失败时保留其报告，并继续运行其余计划。收到停止请求则不再启动新计划，剩余条目标记为取消。",
+      "sources": [
+        {
+          "path": "Core/Execution/ApiVerifySuites.cs",
+          "line": 49,
+          "end_line": 63
+        }
+      ]
+    },
+    {
+      "id": "advance",
+      "lane": "batch",
+      "col": 5,
+      "type": "messagebus",
+      "label": "取下一条计划",
+      "sublabel": "按列表顺序串行执行",
+      "explanation": "只要未取消且还有待执行计划，就按页面确认的顺序选取下一条。每条计划使用自己的输入与环境。",
+      "sources": [
+        {
+          "path": "wwwroot/js/execution.js",
+          "line": 10,
+          "end_line": 28
+        },
+        {
+          "path": "Core/Execution/ApiVerifySuites.cs",
+          "line": 49,
+          "end_line": 60
+        }
+      ]
+    },
+    {
+      "id": "summary",
+      "lane": "batch",
+      "col": 0,
+      "type": "database",
+      "label": "保存批次报告",
+      "sublabel": "全部通过才算通过",
+      "explanation": "主动取消时批次状态为取消。未取消时，所有计划通过才算批次通过，任一计划失败则批次失败。汇总通过 RunId 关联单条报告。",
+      "sources": [
+        {
+          "path": "Core/Execution/ApiVerifySuites.cs",
+          "line": 56,
+          "end_line": 75
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "context-plan",
+      "from": "context",
+      "to": "plan",
+      "variant": "default"
+    },
+    {
+      "id": "plan-prepare",
+      "from": "plan",
+      "to": "prepare",
+      "variant": "default"
+    },
+    {
+      "id": "prepare-web",
+      "from": "prepare",
+      "to": "web",
+      "variant": "default"
+    },
+    {
+      "id": "prepare-select",
+      "from": "prepare",
+      "to": "select",
+      "variant": "default",
+      "role": "branch"
+    },
+    {
+      "id": "web-gate",
+      "from": "web",
+      "to": "gate",
+      "variant": "default"
+    },
+    {
+      "id": "select-gate",
+      "from": "select",
+      "to": "gate",
+      "variant": "emphasis",
+      "role": "branch",
+      "fromSide": "top",
+      "toSide": "bottom"
+    },
+    {
+      "id": "gate-blocked",
+      "from": "gate",
+      "to": "blocked",
+      "label": "未通过",
+      "variant": "security",
+      "role": "error"
+    },
+    {
+      "id": "gate-job",
+      "from": "gate",
+      "to": "job",
+      "label": "通过",
+      "variant": "emphasis"
+    },
+    {
+      "id": "job-stop",
+      "from": "job",
+      "to": "stop",
+      "label": "用户停止",
+      "variant": "security",
+      "role": "branch",
+      "fromSide": "left",
+      "toSide": "right"
+    },
+    {
+      "id": "job-dispatch",
+      "from": "job",
+      "to": "dispatch",
+      "variant": "default"
+    },
+    {
+      "id": "http-evaluate",
+      "from": "http",
+      "to": "evaluate",
+      "variant": "default"
+    },
+    {
+      "id": "evaluate-outcome",
+      "from": "evaluate",
+      "to": "outcome",
+      "variant": "default"
+    },
+    {
+      "id": "outcome-report",
+      "from": "outcome",
+      "to": "report",
+      "label": "步骤全通过",
+      "variant": "emphasis"
+    },
+    {
+      "id": "outcome-next",
+      "from": "outcome",
+      "to": "next",
+      "label": "通过且未结束",
+      "variant": "emphasis",
+      "role": "branch"
+    },
+    {
+      "id": "next-http",
+      "from": "next",
+      "to": "http",
+      "variant": "emphasis",
+      "role": "return"
+    },
+    {
+      "id": "outcome-cleanup",
+      "from": "outcome",
+      "to": "cleanup",
+      "label": "失败",
+      "variant": "security",
+      "role": "error"
+    },
+    {
+      "id": "cleanup-report",
+      "from": "cleanup",
+      "to": "report",
+      "variant": "default"
+    },
+    {
+      "id": "stop-report",
+      "from": "stop",
+      "to": "report",
+      "label": "已取消",
+      "variant": "dashed",
+      "role": "return"
+    },
+    {
+      "id": "report-read",
+      "from": "report",
+      "to": "read",
+      "variant": "default",
+      "label": "单条"
+    },
+    {
+      "id": "dispatch-http",
+      "from": "dispatch",
+      "to": "http",
+      "variant": "default",
+      "role": "main"
+    },
+    {
+      "id": "report-progress",
+      "from": "report",
+      "to": "progress",
+      "label": "批量",
+      "variant": "dashed",
+      "role": "branch",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "progress-advance",
+      "from": "progress",
+      "to": "advance",
+      "label": "未停止且仍有计划",
+      "variant": "emphasis",
+      "role": "branch"
+    },
+    {
+      "id": "advance-dispatch",
+      "from": "advance",
+      "to": "dispatch",
+      "label": "下一条",
+      "variant": "emphasis",
+      "role": "return"
+    },
+    {
+      "id": "progress-summary",
+      "from": "progress",
+      "to": "summary",
+      "label": "完成或停止",
+      "variant": "dashed",
+      "role": "branch"
+    },
+    {
+      "id": "summary-read",
+      "from": "summary",
+      "to": "read",
+      "label": "批量",
+      "variant": "dashed",
+      "role": "branch"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "AI 与执行器的分工",
+      "items": [
+        "AI 编排并保存计划，保存时不调用业务接口。",
+        "执行时由 C# 后端按已保存的规则逐步调用。"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "两层循环",
+      "items": [
+        "计划内按步骤执行，提取的变量供后续步骤使用。",
+        "批次内按计划执行，各计划独立使用自己的输入和环境。"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "失败与停止",
+      "items": [
+        "步骤失败后仍尝试指定清理，计划失败后继续下一条。",
+        "主动停止会取消后续请求，已发生的变更不会回滚。"
+      ]
+    }
+  ]
+}

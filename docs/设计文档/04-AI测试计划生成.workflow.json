@@ -1,0 +1,548 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "04  /  AI测试计划生成 · ApiVerify",
+    "locale": "zh-CN",
+    "quality_profile": "showcase",
+    "output": "docs/设计文档/04-AI测试计划生成.html",
+    "parentHref": "index.html",
+    "repository": {
+      "url": "https://github.com/huangqiang008/ApiPilotHost.git",
+      "revision": "3b8dbeae95eb35580de2bd9e21acc8d648aafa9b",
+      "link_mode": "local-only"
+    },
+    "legend": {
+      "mode": "hidden"
+    },
+    "feedback_links": false
+  },
+  "lanes": [
+    {
+      "id": "row0",
+      "label": "确定设计依据"
+    },
+    {
+      "id": "row1",
+      "label": "从资料到业务场景"
+    },
+    {
+      "id": "row2",
+      "label": "保存与就绪检查"
+    },
+    {
+      "id": "row3",
+      "label": "处理结果"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "goal",
+      "type": "external",
+      "lane": "row0",
+      "col": 0,
+      "label": "给出测试目标",
+      "sublabel": "需求、变更或测试用例",
+      "sources": [
+        {
+          "path": "README.md",
+          "line": 156,
+          "end_line": 162
+        },
+        {
+          "path": "Core/Agent/ApiVerifyAgentInstructions.cs",
+          "line": 20,
+          "end_line": 22
+        }
+      ],
+      "explanation": "页面帮助组织任务描述，外部智能体读取需求和资料，再向工作台请求上下文。"
+    },
+    {
+      "id": "mode",
+      "type": "security",
+      "lane": "row0",
+      "col": 1,
+      "label": "选择生成模式",
+      "sublabel": "自动或明确指定",
+      "sources": [
+        {
+          "path": "Core/Agent/ApiVerifyPlanGeneration.cs",
+          "line": 23,
+          "end_line": 28
+        },
+        {
+          "path": "Core/Agent/ApiVerifyGenerationPolicy.cs",
+          "line": 6,
+          "end_line": 11
+        }
+      ],
+      "explanation": "自动模式根据是否提供用例决定。明确选择已有用例时必须提供用例内容或文件。回看旧记录时可沿用原模式。"
+    },
+    {
+      "id": "self",
+      "type": "backend",
+      "lane": "row0",
+      "col": 2,
+      "label": "开发自测",
+      "sublabel": "按目标和变更推导",
+      "sources": [
+        {
+          "path": "Core/Agent/ApiVerifyAgentInstructions.cs",
+          "line": 21,
+          "end_line": 22
+        },
+        {
+          "path": "Core/Agent/ApiVerifyPlanContext.cs",
+          "line": 94,
+          "end_line": 105
+        }
+      ],
+      "explanation": "从需求、设计与相关实现中设计代表性正反场景。仅依赖源码时标明依据和推断范围。"
+    },
+    {
+      "id": "cases",
+      "type": "backend",
+      "lane": "row1",
+      "col": 1,
+      "label": "已有用例自动化",
+      "sublabel": "保留编号与原始预期",
+      "sources": [
+        {
+          "path": "Core/Agent/ApiVerifyAgentInstructions.cs",
+          "line": 7,
+          "end_line": 8
+        },
+        {
+          "path": "Core/Agent/ApiVerifyAgentInstructions.cs",
+          "line": 21,
+          "end_line": 25
+        },
+        {
+          "path": "Core/Agent/ApiVerifyGenerationPolicy.cs",
+          "line": 44,
+          "end_line": 51
+        }
+      ],
+      "explanation": "保留原用例的条件、操作和预期，记录来源与版本。每条新计划都要关联原用例。"
+    },
+    {
+      "id": "context",
+      "type": "database",
+      "lane": "row1",
+      "col": 2,
+      "label": "读取计划上下文",
+      "sublabel": "接口、环境与版本",
+      "sources": [
+        {
+          "path": "Core/Agent/ApiVerifyPlanGeneration.cs",
+          "line": 32,
+          "end_line": 55
+        },
+        {
+          "path": "Core/Agent/ApiVerifyPlanContext.cs",
+          "line": 35,
+          "end_line": 60
+        },
+        {
+          "path": "Core/Agent/ApiVerifyPlanContext.cs",
+          "line": 94,
+          "end_line": 105
+        }
+      ],
+      "explanation": "读取项目 ID、版本、筛选后的接口定义、环境摘要和可用的源码片段。后续保存以该版本为准。"
+    },
+    {
+      "id": "scope",
+      "type": "security",
+      "lane": "row1",
+      "col": 3,
+      "label": "筛选集成场景",
+      "sublabel": "是否可由 HTTP 验证",
+      "sources": [
+        {
+          "path": "Core/Agent/ApiVerifyAgentInstructions.cs",
+          "line": 6,
+          "end_line": 8
+        },
+        {
+          "path": "Core/Agent/ApiVerifyAgentInstructions.cs",
+          "line": 21,
+          "end_line": 26
+        }
+      ],
+      "explanation": "保留可观察的业务预期。纯单元测试记录排除理由，不能自动验证的集成场景记入待补项。混合输入可同时产生计划和缺口。"
+    },
+    {
+      "id": "compose",
+      "type": "external",
+      "lane": "row1",
+      "col": 4,
+      "label": "AI 编排步骤",
+      "sublabel": "一条计划一个场景",
+      "sources": [
+        {
+          "path": "Core/Agent/ApiVerifyAgentInstructions.cs",
+          "line": 24,
+          "end_line": 32
+        }
+      ],
+      "explanation": "安排准备、调用、验证与必要的清理。每步使用真实接口 ID，配置角色、参数、提取和断言。待补输入用 null 保留。"
+    },
+    {
+      "id": "gaps",
+      "type": "backend",
+      "lane": "row0",
+      "col": 3,
+      "label": "记录待补或排除项",
+      "sublabel": "分别说明原因",
+      "sources": [
+        {
+          "path": "Core/Agent/ApiVerifyAgentInstructions.cs",
+          "line": 7,
+          "end_line": 8
+        },
+        {
+          "path": "Core/Agent/ApiVerifyAgentInstructions.cs",
+          "line": 24,
+          "end_line": 25
+        }
+      ],
+      "explanation": "缺少可自动验证条件的集成场景写入 gaps。纯单元测试仅列入排除说明，二者分开统计。"
+    },
+    {
+      "id": "submit",
+      "type": "messagebus",
+      "lane": "row0",
+      "col": 4,
+      "label": "提交生成记录",
+      "sublabel": "来源、设计和计划",
+      "sources": [
+        {
+          "path": "Core/Mcp/ApiVerifyMcpTools.cs",
+          "line": 18,
+          "end_line": 18
+        },
+        {
+          "path": "Core/Agent/ApiVerifyPlanGeneration.cs",
+          "line": 74,
+          "end_line": 83
+        },
+        {
+          "path": "Core/Agent/ApiVerifyAgentInstructions.cs",
+          "line": 34,
+          "end_line": 34
+        }
+      ],
+      "explanation": "提交 project_id 和 revision。仅有待补项或全部排除时，允许提交生成记录和空计划列表。"
+    },
+    {
+      "id": "verify",
+      "type": "security",
+      "lane": "row0",
+      "col": 5,
+      "label": "核对版本与结构",
+      "sublabel": "校验来源和每步断言",
+      "sources": [
+        {
+          "path": "Core/Agent/ApiVerifyPlanGeneration.cs",
+          "line": 85,
+          "end_line": 111
+        },
+        {
+          "path": "Core/Agent/ApiVerifyGenerationPolicy.cs",
+          "line": 34,
+          "end_line": 52
+        },
+        {
+          "path": "Core/Infrastructure/ApiVerifyStore.cs",
+          "line": 173,
+          "end_line": 186
+        }
+      ],
+      "explanation": "后端核对工作区版本、来源关联、计划结构和断言，并建立接口快照。只有整批校验通过才写回。"
+    },
+    {
+      "id": "invalid",
+      "type": "security",
+      "lane": "row1",
+      "col": 5,
+      "label": "拒绝整批保存",
+      "sublabel": "按错误更新设计",
+      "sources": [
+        {
+          "path": "Core/Agent/ApiVerifyPlanGeneration.cs",
+          "line": 85,
+          "end_line": 111
+        },
+        {
+          "path": "Core/Infrastructure/ApiVerifyStore.cs",
+          "line": 173,
+          "end_line": 186
+        }
+      ],
+      "explanation": "版本冲突时重新读上下文。来源缺失、步骤不支持或断言不完整时修订提交内容。"
+    },
+    {
+      "id": "save",
+      "type": "database",
+      "lane": "row2",
+      "col": 5,
+      "label": "保存生成记录",
+      "sublabel": "新计划入库，旧计划更新",
+      "sources": [
+        {
+          "path": "Core/Agent/ApiVerifyPlanGeneration.cs",
+          "line": 112,
+          "end_line": 124
+        },
+        {
+          "path": "Core/Infrastructure/ApiVerifyStore.cs",
+          "line": 173,
+          "end_line": 186
+        }
+      ],
+      "explanation": "同一批次共享本轮生成依据。修改旧计划保留原 ID。生成或保存不会向业务系统发送请求。"
+    },
+    {
+      "id": "ready",
+      "type": "security",
+      "lane": "row2",
+      "col": 4,
+      "label": "检查当前就绪性",
+      "sublabel": "输入、角色与待确认项",
+      "sources": [
+        {
+          "path": "Core/Web/ApiVerifyPlanController.cs",
+          "line": 17,
+          "end_line": 25
+        },
+        {
+          "path": "Core/Execution/ApiVerifyValidator.cs",
+          "line": 17,
+          "end_line": 26
+        },
+        {
+          "path": "Core/Execution/ApiVerifyValidator.cs",
+          "line": 47,
+          "end_line": 56
+        }
+      ],
+      "explanation": "有计划时，页面或 MCP 可单独执行预检。可保存的计划仍可能在等待真实参数、文件、角色或预期确认。"
+    },
+    {
+      "id": "empty",
+      "type": "frontend",
+      "lane": "row3",
+      "col": 5,
+      "label": "仅查看生成记录",
+      "sublabel": "本轮没有执行计划",
+      "sources": [
+        {
+          "path": "Core/Agent/ApiVerifyAgentInstructions.cs",
+          "line": 24,
+          "end_line": 24
+        },
+        {
+          "path": "Core/Agent/ApiVerifyPlanGeneration.cs",
+          "line": 77,
+          "end_line": 80
+        },
+        {
+          "path": "Core/Agent/ApiVerifyPlanGeneration.cs",
+          "line": 117,
+          "end_line": 124
+        }
+      ],
+      "explanation": "空计划列表不会产生任务。读者可以回看测试范围、排除理由和未覆盖项。"
+    },
+    {
+      "id": "wait",
+      "type": "frontend",
+      "lane": "row3",
+      "col": 4,
+      "label": "继续准备输入",
+      "sublabel": "处理阻塞项，见图 06",
+      "sources": [
+        {
+          "path": "Core/Execution/ApiVerifyValidator.cs",
+          "line": 47,
+          "end_line": 56
+        },
+        {
+          "path": "Core/Execution/ApiVerifyValidator.cs",
+          "line": 84,
+          "end_line": 101
+        },
+        {
+          "path": "Core/Execution/ApiVerifyRoleCredentials.cs",
+          "line": 49,
+          "end_line": 62
+        }
+      ],
+      "explanation": "根据提示补齐参数和环境。业务预期需回到智能体核实并修订计划，单纯填参数不能解决。"
+    },
+    {
+      "id": "run",
+      "type": "frontend",
+      "lane": "row2",
+      "col": 3,
+      "label": "等待授权执行",
+      "sublabel": "进入图 05",
+      "sources": [
+        {
+          "path": "Core/Agent/ApiVerifyAgentInstructions.cs",
+          "line": 12,
+          "end_line": 12
+        },
+        {
+          "path": "Core/Mcp/ApiVerifyMcpTools.cs",
+          "line": 19,
+          "end_line": 21
+        }
+      ],
+      "explanation": "就绪只表示允许启动。用户明确要求执行后才会创建后台任务。"
+    }
+  ],
+  "edges": [
+    {
+      "id": "goal-mode",
+      "from": "goal",
+      "to": "mode",
+      "variant": "default"
+    },
+    {
+      "id": "mode-self",
+      "from": "mode",
+      "to": "self",
+      "variant": "emphasis",
+      "label": "自测"
+    },
+    {
+      "id": "mode-cases",
+      "from": "mode",
+      "to": "cases",
+      "variant": "default",
+      "label": "用例"
+    },
+    {
+      "id": "self-context",
+      "from": "self",
+      "to": "context",
+      "variant": "default"
+    },
+    {
+      "id": "cases-context",
+      "from": "cases",
+      "to": "context",
+      "variant": "default"
+    },
+    {
+      "id": "context-scope",
+      "from": "context",
+      "to": "scope",
+      "variant": "default"
+    },
+    {
+      "id": "scope-compose",
+      "from": "scope",
+      "to": "compose",
+      "variant": "emphasis",
+      "label": "可编排"
+    },
+    {
+      "id": "scope-gaps",
+      "from": "scope",
+      "to": "gaps",
+      "variant": "dashed",
+      "label": "其余"
+    },
+    {
+      "id": "compose-submit",
+      "from": "compose",
+      "to": "submit",
+      "variant": "default"
+    },
+    {
+      "id": "gaps-submit",
+      "from": "gaps",
+      "to": "submit",
+      "variant": "default"
+    },
+    {
+      "id": "submit-verify",
+      "from": "submit",
+      "to": "verify",
+      "variant": "default"
+    },
+    {
+      "id": "verify-invalid",
+      "from": "verify",
+      "to": "invalid",
+      "variant": "security",
+      "label": "失败",
+      "role": "error"
+    },
+    {
+      "id": "verify-save",
+      "from": "verify",
+      "to": "save",
+      "variant": "emphasis",
+      "label": "通过"
+    },
+    {
+      "id": "save-ready",
+      "from": "save",
+      "to": "ready",
+      "variant": "default",
+      "label": "有计划"
+    },
+    {
+      "id": "save-empty",
+      "from": "save",
+      "to": "empty",
+      "variant": "dashed",
+      "label": "无计划"
+    },
+    {
+      "id": "ready-wait",
+      "from": "ready",
+      "to": "wait",
+      "variant": "security",
+      "label": "未就绪",
+      "role": "error"
+    },
+    {
+      "id": "ready-run",
+      "from": "ready",
+      "to": "run",
+      "variant": "emphasis",
+      "label": "就绪"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "谁在生成",
+      "items": [
+        "智能体理解资料并设计业务步骤。",
+        "后端提供上下文、检查结构并保存。"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "三个不同阶段",
+      "items": [
+        "已保存可以缺输入，就绪意味着能启动。",
+        "实际通过需要运行报告。"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "仅有缺口时",
+      "items": [
+        "记录未覆盖的原因和影响。",
+        "不虚构可执行步骤。"
+      ]
+    }
+  ]
+}

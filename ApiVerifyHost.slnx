@@ -1,3 +1,5 @@
 <Solution>
   <Project Path="ApiVerifyHost.csproj" />
+  <Project Path="tools/ApiVerify.Export/ApiVerify.Export.csproj" />
+  <Project Path="tests/AiContract/AiContract.csproj" />
 </Solution>

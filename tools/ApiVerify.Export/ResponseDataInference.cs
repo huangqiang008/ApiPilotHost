@@ -1,7 +1,7 @@
 using System.Reflection;
+using System.Xml.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using System.Xml.Linq;
 using Microsoft.AspNetCore.Mvc.ApiExplorer;
 using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.CodeAnalysis;
@@ -19,7 +19,7 @@ internal sealed class ResponseDataInference
     private readonly HashSet<string> evidence = new();
     private readonly Dictionary<ISymbol, List<ExpressionSyntax>> propertyAssignments = new(SymbolEqualityComparer.Default);
     private readonly Dictionary<string, INamedTypeSymbol> sourceTypes = new(StringComparer.Ordinal);
-    // Each argument keeps its caller context, including when the same parameter is forwarded.
+    // 参数经多层方法转发时，表达式中的符号仍属于调用方。保存实参及其所在调用上下文，才能逐层追溯原值。
     private sealed record BoundValue(ExpressionSyntax Expression, CallContext Context);
     private sealed class CallContext
     {
@@ -28,24 +28,19 @@ internal sealed class ResponseDataInference
     private bool partial;
     public int DescriptionCount { get; private set; }
 
-    public ResponseDataInference(string project, string assemblyDirectory, Func<Type, JsonObject> runtimeSchema)
+    /// <summary>为一次项目扫描建立源码编译上下文和属性赋值索引，供所有控制器操作复用。能定位到运行时类型时由 runtimeSchema 生成模型。</summary>
+    public ResponseDataInference(string project, EvaluatedProject target, Func<Type, JsonObject> runtimeSchema)
     {
         this.runtimeSchema = runtimeSchema;
         var projects = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var files = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var assemblyDirectory = Path.GetDirectoryName(target.AssemblyPath)!;
         void ReadProject(string path)
         {
-            path = Path.GetFullPath(path);
-            if (!projects.Add(path) || !File.Exists(path)) return;
-            var directory = Path.GetDirectoryName(path)!;
-            foreach (var file in Directory.EnumerateFiles(directory, "*.cs", SearchOption.AllDirectories))
-                if (!file.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).Any(p => p is "bin" or "obj" or ".git")) files.Add(file);
-            // Include generated global usings so semantic binding matches SDK implicit usings.
-            var obj = Path.Combine(directory, "obj");
-            if (Directory.Exists(obj))
-                foreach (var file in Directory.EnumerateFiles(obj, "*.GlobalUsings.g.cs", SearchOption.AllDirectories)) files.Add(file);
-            foreach (var reference in XDocument.Load(path).Descendants().Where(e => e.Name.LocalName == "ProjectReference"))
-                if ((string?)reference.Attribute("Include") is { } include) ReadProject(Path.Combine(directory, include));
+            if (!projects.Add(path)) return;
+            var metadata = path == project ? target : EvaluatedProject.Read(path, target.Framework);
+            files.UnionWith(metadata.Files);
+            foreach (var reference in metadata.References) ReadProject(reference);
         }
         ReadProject(project);
         var assemblies = ((string?)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") ?? "").Split(Path.PathSeparator)
@@ -79,6 +74,7 @@ internal sealed class ResponseDataInference
         return model;
     }
 
+    /// <summary>逐接口分析控制器方法，并只对成功响应里结构未知的 data 补充模型。返回发生补充的接口数。</summary>
     public int Apply(JsonObject document, IEnumerable<ApiDescription> descriptions)
     {
         var count = 0;
@@ -92,6 +88,7 @@ internal sealed class ResponseDataInference
                 .FirstOrDefault(m => m.DeclaringSyntaxReferences.Length > 0 && m.Parameters.Length == action.MethodInfo.GetParameters().Length &&
                     m.Parameters.Zip(action.MethodInfo.GetParameters()).All(p => Matches(p.First.Type, p.Second.ParameterType)));
             if (method is null) continue;
+            // 同一推断器会处理多个接口。每个操作单独记录来源和未解析分支，防止信息串到下一个接口。
             partial = false; evidence.Clear();
             var shapes = new List<JsonObject>();
             AnalyzeMethod(method, shapes, new HashSet<ISymbol>(SymbolEqualityComparer.Default), 0, new CallContext());
@@ -107,7 +104,9 @@ internal sealed class ResponseDataInference
                         envelope["properties"] is not JsonObject properties) continue;
                     var dataName = properties.Select(p => p.Key).FirstOrDefault(n => n.Equals("data", StringComparison.OrdinalIgnoreCase));
                     if (dataName is null || properties[dataName] is not JsonObject data || !IsUnknown(data)) continue;
+                    // 多个接口可能共享同一个响应外层模型。只改当前媒体类型的副本，避免一个接口推断出的 data 影响其他接口。
                     var specialized = envelope.DeepClone().AsObject();
+                    // 多个返回分支的字段结构可能同时成立。保留各个候选结构，由 anyOf 表达，避免合成没有实际依据的字段组合。
                     JsonObject inferred = distinct.Count == 1 ? distinct[0].DeepClone().AsObject() : new JsonObject {
                         ["anyOf"] = new JsonArray(distinct.Select(s => s.DeepClone()).ToArray())
                     };
@@ -154,6 +153,7 @@ internal sealed class ResponseDataInference
         return node as JsonObject;
     }
 
+    /// <summary>沿方法返回值追踪响应结构。payload 表示已定位到 data 内容，此后直接收集值的模型。</summary>
     private void AnalyzeMethod(IMethodSymbol method, List<JsonObject> shapes, HashSet<ISymbol> seen, int depth, CallContext context, bool payload = false)
     {
         method = method.OriginalDefinition;
@@ -170,6 +170,7 @@ internal sealed class ResponseDataInference
                 else Analyze(value, shapes, seen, depth + 1, context);
             }
             if (syntax.ExpressionBody is { } expression) ReadValue(expression.Expression);
+            // 局部函数和匿名函数也可能含有 return，只有最近的所属函数是当前方法时才纳入分析。
             foreach (var statement in syntax.DescendantNodes().OfType<ReturnStatementSyntax>()
                 .Where(r => r.Ancestors().FirstOrDefault(a => a is MethodDeclarationSyntax or LocalFunctionStatementSyntax or AnonymousFunctionExpressionSyntax) == syntax))
                 if (statement.Expression is { } value) ReadValue(value);
@@ -177,6 +178,7 @@ internal sealed class ResponseDataInference
         seen.Remove(method);
     }
 
+    /// <summary>使用语义模型给出的形参序号绑定实参。命名参数可能改变书写顺序，不能直接按源码位置配对。</summary>
     private CallContext BindCall(InvocationExpressionSyntax call, IMethodSymbol method, CallContext caller)
     {
         var context = new CallContext();
@@ -264,6 +266,7 @@ internal sealed class ResponseDataInference
     private bool IsData(ExpressionSyntax expression) => Model(expression).GetSymbolInfo(expression).Symbol is ISymbol symbol &&
         symbol is IPropertySymbol or IFieldSymbol && symbol.Name.Equals("data", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>从 data 表达式收集候选模型。静态类型只有 object 或类型参数时，继续检查实参、初始化值、赋值和方法返回值。</summary>
     private void AddShape(ExpressionSyntax value, List<JsonObject> shapes, HashSet<ISymbol> seen, int depth, CallContext context)
     {
         if (depth > 32) { partial = true; return; }
@@ -347,6 +350,7 @@ internal sealed class ResponseDataInference
                 if (nullable is not null) nullable["nullable"] = true;
                 return nullable;
             }
+            // 字典同样实现枚举接口，须先处理键值映射，否则会被错误展开为键值对数组。
             var dictionary = named.AllInterfaces.Prepend(named).FirstOrDefault(t => t.OriginalDefinition.ToDisplayString() == "System.Collections.Generic.IDictionary<TKey, TValue>");
             if (dictionary is not null) return new JsonObject { ["type"] = "object", ["additionalProperties"] = Shape(dictionary.TypeArguments[1], seen, depth + 1) ?? Unknown() };
             if (type.SpecialType != SpecialType.System_String)
@@ -409,6 +413,7 @@ internal sealed class ResponseDataInference
         return attribute?.ConstructorArguments.FirstOrDefault().Value as string ?? JsonNamingPolicy.CamelCase.ConvertName(property.Name);
     }
 
+    /// <summary>优先使用已有说明和源码文档。缺少文字依据时仅记录代码赋值来源，并标记为可被后续说明替换。</summary>
     private void Describe(JsonObject schema, ISymbol symbol)
     {
         if (!string.IsNullOrWhiteSpace(schema["description"]?.ToString()) && !ApiVerifyDescriptionText.IsReference(schema["description"]?.ToString(), symbol.Name)) return;
