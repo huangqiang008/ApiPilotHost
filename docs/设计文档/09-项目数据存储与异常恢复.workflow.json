@@ -2,7 +2,7 @@
   "schema_version": 2,
   "diagram_type": "workflow",
   "meta": {
-    "title": "09  /  项目数据存储与异常恢复 · ApiVerify",
+    "title": "09  /  项目数据存储与异常恢复 · TestPilot",
     "locale": "zh-CN",
     "quality_profile": "showcase",
     "output": "docs/设计文档/09-项目数据存储与异常恢复.html",
@@ -45,7 +45,7 @@
       "sublabel": "进程内串行写入",
       "sources": [
         {
-          "path": "Core/Infrastructure/ApiVerifyStore.cs",
+          "path": "TestPilot.Api/Repositories/Storage/TestPilotStore.cs",
           "line": 173,
           "end_line": 191
         }
@@ -61,12 +61,12 @@
       "sublabel": "恢复遗留日志并查索引",
       "sources": [
         {
-          "path": "Core/Infrastructure/ApiVerifyStore.Json.cs",
+          "path": "TestPilot.Api/Repositories/Storage/TestPilotStore.Attachments.cs",
           "line": 157,
           "end_line": 168
         },
         {
-          "path": "Core/Infrastructure/ApiVerifyStore.Transaction.cs",
+          "path": "TestPilot.Api/Repositories/Storage/TestPilotStore.Session.cs",
           "line": 93,
           "end_line": 113
         }
@@ -82,12 +82,12 @@
       "sublabel": "索引、项目和附件",
       "sources": [
         {
-          "path": "Core/Infrastructure/ApiVerifyStore.Json.cs",
+          "path": "TestPilot.Api/Repositories/Storage/TestPilotStore.Attachments.cs",
           "line": 123,
           "end_line": 154
         },
         {
-          "path": "Core/Infrastructure/ApiVerifyStore.Json.cs",
+          "path": "TestPilot.Api/Repositories/Storage/TestPilotStore.Attachments.cs",
           "line": 164,
           "end_line": 191
         }
@@ -103,12 +103,12 @@
       "sublabel": "核对待改文件摘要",
       "sources": [
         {
-          "path": "Core/Infrastructure/ApiVerifyStore.Json.cs",
+          "path": "TestPilot.Api/Repositories/Storage/TestPilotStore.Attachments.cs",
           "line": 164,
           "end_line": 168
         },
         {
-          "path": "Core/Infrastructure/ApiVerifyStore.Transaction.cs",
+          "path": "TestPilot.Api/Repositories/Storage/TestPilotStore.Session.cs",
           "line": 49,
           "end_line": 57
         }
@@ -124,12 +124,12 @@
       "sublabel": "重新加载工作区",
       "sources": [
         {
-          "path": "Core/Infrastructure/ApiVerifyStore.Json.cs",
+          "path": "TestPilot.Api/Repositories/Storage/TestPilotStore.Attachments.cs",
           "line": 164,
           "end_line": 168
         },
         {
-          "path": "Core/Infrastructure/ApiVerifyStore.Transaction.cs",
+          "path": "TestPilot.Api/Repositories/Storage/TestPilotStore.Session.cs",
           "line": 51,
           "end_line": 56
         }
@@ -145,7 +145,7 @@
       "sublabel": "先写 .new 再发布日志",
       "sources": [
         {
-          "path": "Core/Infrastructure/ApiVerifyStore.Transaction.cs",
+          "path": "TestPilot.Api/Repositories/Storage/TestPilotStore.Session.cs",
           "line": 44,
           "end_line": 61
         }
@@ -161,7 +161,7 @@
       "sublabel": "保留旧版本 .old",
       "sources": [
         {
-          "path": "Core/Infrastructure/ApiVerifyStore.Transaction.cs",
+          "path": "TestPilot.Api/Repositories/Storage/TestPilotStore.Session.cs",
           "line": 61,
           "end_line": 70
         }
@@ -177,12 +177,12 @@
       "sublabel": "提交 workspace.json",
       "sources": [
         {
-          "path": "Core/Infrastructure/ApiVerifyStore.Transaction.cs",
+          "path": "TestPilot.Api/Repositories/Storage/TestPilotStore.Session.cs",
           "line": 70,
           "end_line": 83
         },
         {
-          "path": "Core/Infrastructure/ApiVerifyStore.cs",
+          "path": "TestPilot.Api/Repositories/Storage/TestPilotStore.cs",
           "line": 227,
           "end_line": 246
         }
@@ -198,17 +198,17 @@
       "sublabel": "保存成功后才切换",
       "sources": [
         {
-          "path": "Core/Infrastructure/ApiVerifyStore.cs",
+          "path": "TestPilot.Api/Repositories/Storage/TestPilotStore.cs",
           "line": 179,
           "end_line": 186
         },
         {
-          "path": "Core/Infrastructure/ApiVerifyStore.Json.cs",
+          "path": "TestPilot.Api/Repositories/Storage/TestPilotStore.Attachments.cs",
           "line": 189,
           "end_line": 195
         },
         {
-          "path": "Core/Infrastructure/ApiVerifyStore.Transaction.cs",
+          "path": "TestPilot.Api/Repositories/Storage/TestPilotStore.Session.cs",
           "line": 81,
           "end_line": 83
         }
@@ -224,17 +224,17 @@
       "sublabel": "中断后或下次打开",
       "sources": [
         {
-          "path": "Core/Infrastructure/ApiVerifyStore.Json.cs",
+          "path": "TestPilot.Api/Repositories/Storage/TestPilotStore.Attachments.cs",
           "line": 27,
           "end_line": 32
         },
         {
-          "path": "Core/Infrastructure/ApiVerifyStore.Json.cs",
+          "path": "TestPilot.Api/Repositories/Storage/TestPilotStore.Attachments.cs",
           "line": 157,
           "end_line": 162
         },
         {
-          "path": "Core/Infrastructure/ApiVerifyStore.Transaction.cs",
+          "path": "TestPilot.Api/Repositories/Storage/TestPilotStore.Session.cs",
           "line": 72,
           "end_line": 83
         }
@@ -250,7 +250,7 @@
       "sublabel": "对照日志中的目标摘要",
       "sources": [
         {
-          "path": "Core/Infrastructure/ApiVerifyStore.Transaction.cs",
+          "path": "TestPilot.Api/Repositories/Storage/TestPilotStore.Session.cs",
           "line": 93,
           "end_line": 103
         }
@@ -266,7 +266,7 @@
       "sublabel": "清理旧文件",
       "sources": [
         {
-          "path": "Core/Infrastructure/ApiVerifyStore.Transaction.cs",
+          "path": "TestPilot.Api/Repositories/Storage/TestPilotStore.Session.cs",
           "line": 98,
           "end_line": 113
         }
@@ -282,7 +282,7 @@
       "sublabel": "撤回未提交的改动",
       "sources": [
         {
-          "path": "Core/Infrastructure/ApiVerifyStore.Transaction.cs",
+          "path": "TestPilot.Api/Repositories/Storage/TestPilotStore.Session.cs",
           "line": 98,
           "end_line": 113
         }
@@ -298,12 +298,12 @@
       "sublabel": "启动时恢复本地状态",
       "sources": [
         {
-          "path": "Core/Infrastructure/ApiVerifyStore.Json.cs",
+          "path": "TestPilot.Api/Repositories/Storage/TestPilotStore.Attachments.cs",
           "line": 27,
           "end_line": 60
         },
         {
-          "path": "Core/Infrastructure/ApiVerifyStore.Json.cs",
+          "path": "TestPilot.Api/Repositories/Storage/TestPilotStore.Attachments.cs",
           "line": 84,
           "end_line": 100
         }
@@ -319,12 +319,12 @@
       "sublabel": "不重放业务请求",
       "sources": [
         {
-          "path": "Program.cs",
+          "path": "TestPilot.Api/Program.cs",
           "line": 74,
           "end_line": 87
         },
         {
-          "path": "Core/Execution/ApiVerifyExecutions.cs",
+          "path": "TestPilot.Api/Services/Executions/TestPilotExecutions.cs",
           "line": 104,
           "end_line": 123
         }
@@ -340,12 +340,12 @@
       "col": 3,
       "sources": [
         {
-          "path": "Core/Infrastructure/ApiVerifyStore.Json.cs",
+          "path": "TestPilot.Api/Repositories/Storage/TestPilotStore.Attachments.cs",
           "line": 27,
           "end_line": 37
         },
         {
-          "path": "Program.cs",
+          "path": "TestPilot.Api/Program.cs",
           "line": 74,
           "end_line": 87
         }

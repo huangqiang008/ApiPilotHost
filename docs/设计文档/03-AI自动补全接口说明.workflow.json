@@ -2,7 +2,7 @@
   "schema_version": 2,
   "diagram_type": "workflow",
   "meta": {
-    "title": "03  /  AI自动补全接口说明 · ApiVerify",
+    "title": "03  /  AI自动补全接口说明 · TestPilot",
     "locale": "zh-CN",
     "quality_profile": "showcase",
     "output": "docs/设计文档/03-AI自动补全接口说明.html",
@@ -45,12 +45,12 @@
       "sublabel": "先取 context",
       "sources": [
         {
-          "path": "Core/Mcp/ApiVerifyMcpDispatcher.cs",
+          "path": "TestPilot.Api/Services/Mcp/Tools/McpToolDispatcher.cs",
           "line": 31,
           "end_line": 36
         },
         {
-          "path": "Core/Agent/ApiVerifyDescriptionService.cs",
+          "path": "TestPilot.Api/Services/ApiCatalog/Descriptions/TestPilotDescriptionService.cs",
           "line": 21,
           "end_line": 46
         }
@@ -66,7 +66,7 @@
       "sublabel": "是否需要刷新 data",
       "sources": [
         {
-          "path": "Core/Agent/ApiVerifyDescriptionSchemas.cs",
+          "path": "TestPilot.Api/Services/ApiCatalog/Descriptions/TestPilotDescriptionSchemas.cs",
           "line": 26,
           "end_line": 45
         }
@@ -82,12 +82,12 @@
       "sublabel": "识别返回与赋值分支",
       "sources": [
         {
-          "path": "tools/ApiVerify.Export/ResponseDataInference.cs",
+          "path": "tools/TestPilot.Export/ResponseDataInference.cs",
           "line": 78,
           "end_line": 118
         },
         {
-          "path": "Core/Agent/ApiVerifyDescriptionSchemas.cs",
+          "path": "TestPilot.Api/Services/ApiCatalog/Descriptions/TestPilotDescriptionSchemas.cs",
           "line": 40,
           "end_line": 54
         }
@@ -103,7 +103,7 @@
       "sublabel": "继承兼容的说明",
       "sources": [
         {
-          "path": "Core/Agent/ApiVerifyDescriptionSchemas.cs",
+          "path": "TestPilot.Api/Services/ApiCatalog/Descriptions/TestPilotDescriptionSchemas.cs",
           "line": 72,
           "end_line": 112
         }
@@ -119,17 +119,17 @@
       "sublabel": "区分展开数与未确定项",
       "sources": [
         {
-          "path": "Core/Agent/ApiVerifyDescriptionSchemas.cs",
+          "path": "TestPilot.Api/Services/ApiCatalog/Descriptions/TestPilotDescriptionSchemas.cs",
           "line": 30,
           "end_line": 34
         },
         {
-          "path": "Core/Agent/ApiVerifyDescriptionSchemas.cs",
+          "path": "TestPilot.Api/Services/ApiCatalog/Descriptions/TestPilotDescriptionSchemas.cs",
           "line": 90,
           "end_line": 118
         },
         {
-          "path": "Core/Agent/ApiVerifyDescriptionService.cs",
+          "path": "TestPilot.Api/Services/ApiCatalog/Descriptions/TestPilotDescriptionService.cs",
           "line": 21,
           "end_line": 30
         }
@@ -145,12 +145,12 @@
       "sublabel": "逐接口读取目标",
       "sources": [
         {
-          "path": "Core/Agent/ApiVerifyDescriptionService.cs",
+          "path": "TestPilot.Api/Services/ApiCatalog/Descriptions/TestPilotDescriptionService.cs",
           "line": 41,
           "end_line": 48
         },
         {
-          "path": "Core/Agent/ApiVerifyDescriptionService.cs",
+          "path": "TestPilot.Api/Services/ApiCatalog/Descriptions/TestPilotDescriptionService.cs",
           "line": 119,
           "end_line": 150
         }
@@ -166,12 +166,12 @@
       "sublabel": "字段 ID、依据和版本",
       "sources": [
         {
-          "path": "Core/Agent/ApiVerifyDescriptionService.cs",
+          "path": "TestPilot.Api/Services/ApiCatalog/Descriptions/TestPilotDescriptionService.cs",
           "line": 152,
           "end_line": 172
         },
         {
-          "path": "Core/Agent/ApiVerifySourceReader.cs",
+          "path": "TestPilot.Api/Services/ApiCatalog/Descriptions/TestPilotSourceReader.cs",
           "line": 8,
           "end_line": 42
         }
@@ -187,12 +187,12 @@
       "sublabel": "附上连续源码摘录",
       "sources": [
         {
-          "path": "Core/Agent/ApiVerifyDescriptionService.cs",
+          "path": "TestPilot.Api/Services/ApiCatalog/Descriptions/TestPilotDescriptionService.cs",
           "line": 17,
           "end_line": 18
         },
         {
-          "path": "Core/Mcp/ApiVerifyMcpTools.cs",
+          "path": "TestPilot.Api/Services/Mcp/Tools/ToolCatalog.cs",
           "line": 16,
           "end_line": 16
         }
@@ -208,7 +208,7 @@
       "sublabel": "按接口提交 save",
       "sources": [
         {
-          "path": "Core/Agent/ApiVerifyDescriptionService.cs",
+          "path": "TestPilot.Api/Services/ApiCatalog/Descriptions/TestPilotDescriptionService.cs",
           "line": 55,
           "end_line": 65
         }
@@ -224,7 +224,7 @@
       "sublabel": "拒绝过期提交",
       "sources": [
         {
-          "path": "Core/Agent/ApiVerifyDescriptionService.cs",
+          "path": "TestPilot.Api/Services/ApiCatalog/Descriptions/TestPilotDescriptionService.cs",
           "line": 57,
           "end_line": 76
         }
@@ -240,7 +240,7 @@
       "sublabel": "目标、说明与原文",
       "sources": [
         {
-          "path": "Core/Agent/ApiVerifyDescriptionService.cs",
+          "path": "TestPilot.Api/Services/ApiCatalog/Descriptions/TestPilotDescriptionService.cs",
           "line": 84,
           "end_line": 100
         }
@@ -256,7 +256,7 @@
       "sublabel": "不计入新增数",
       "sources": [
         {
-          "path": "Core/Agent/ApiVerifyDescriptionService.cs",
+          "path": "TestPilot.Api/Services/ApiCatalog/Descriptions/TestPilotDescriptionService.cs",
           "line": 89,
           "end_line": 100
         }
@@ -272,12 +272,12 @@
       "sublabel": "写前再核对源码与目录",
       "sources": [
         {
-          "path": "Core/Agent/ApiVerifyDescriptionService.cs",
+          "path": "TestPilot.Api/Services/ApiCatalog/Descriptions/TestPilotDescriptionService.cs",
           "line": 65,
           "end_line": 77
         },
         {
-          "path": "Core/Agent/ApiVerifyDescriptionService.cs",
+          "path": "TestPilot.Api/Services/ApiCatalog/Descriptions/TestPilotDescriptionService.cs",
           "line": 95,
           "end_line": 104
         }
@@ -293,12 +293,12 @@
       "sublabel": "按实际 added 统计",
       "sources": [
         {
-          "path": "Core/Agent/ApiVerifyDescriptionService.cs",
+          "path": "TestPilot.Api/Services/ApiCatalog/Descriptions/TestPilotDescriptionService.cs",
           "line": 17,
           "end_line": 18
         },
         {
-          "path": "Core/Agent/ApiVerifyDescriptionService.cs",
+          "path": "TestPilot.Api/Services/ApiCatalog/Descriptions/TestPilotDescriptionService.cs",
           "line": 98,
           "end_line": 104
         }
@@ -314,12 +314,12 @@
       "sublabel": "没有候选字段",
       "sources": [
         {
-          "path": "Core/Agent/ApiVerifyDescriptionService.cs",
+          "path": "TestPilot.Api/Services/ApiCatalog/Descriptions/TestPilotDescriptionService.cs",
           "line": 119,
           "end_line": 124
         },
         {
-          "path": "Core/Agent/ApiVerifyDescriptionService.cs",
+          "path": "TestPilot.Api/Services/ApiCatalog/Descriptions/TestPilotDescriptionService.cs",
           "line": 159,
           "end_line": 172
         }

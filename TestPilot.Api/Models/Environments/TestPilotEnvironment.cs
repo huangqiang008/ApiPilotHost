@@ -1,0 +1,37 @@
+namespace TestPilot.Api.Models.Environments;
+
+/// <summary>
+/// API 请求环境。
+/// </summary>
+public sealed class TestPilotEnvironment
+{
+    private static Dictionary<string, string> Normalize(Dictionary<string, string>? values)
+    {
+        if (values is null) return null!; // 由输入校验返回明确错误。
+        if (values.Comparer == StringComparer.OrdinalIgnoreCase) return values;
+        var normalized = new Dictionary<string, string>(values.Count, StringComparer.OrdinalIgnoreCase);
+        foreach (var (name, value) in values) normalized[name] = value;
+        return normalized;
+    }
+
+    /// <summary>环境标识。</summary>
+    public string Id { get; set; } = "";
+    /// <summary>环境名称。</summary>
+    public string Name { get; set; } = "";
+    /// <summary>服务基础地址。</summary>
+    public string BaseUrl { get; set; } = "";
+    /// <summary>默认请求头。</summary>
+    public Dictionary<string, string> Headers
+    {
+        get;
+        set => field = Normalize(value);
+    } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>可供请求步骤引用的变量。</summary>
+    public Dictionary<string, string> Variables
+    {
+        get;
+        set => field = Normalize(value);
+    } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>本环境所有计划共用的角色凭据，计划只保存角色名称。</summary>
+    public List<TestPilotRoleCredential> RoleCredentials { get; set; } = new();
+}

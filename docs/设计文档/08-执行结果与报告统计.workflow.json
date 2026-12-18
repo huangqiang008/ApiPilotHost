@@ -2,7 +2,7 @@
   "schema_version": 2,
   "diagram_type": "workflow",
   "meta": {
-    "title": "08  /  执行结果与报告统计 · ApiVerify",
+    "title": "08  /  执行结果与报告统计 · TestPilot",
     "locale": "zh-CN",
     "quality_profile": "showcase",
     "output": "docs/设计文档/08-执行结果与报告统计.html",
@@ -45,12 +45,12 @@
       "sublabel": "脱敏并确定结果",
       "sources": [
         {
-          "path": "Core/Execution/ApiVerifyRunner.cs",
+          "path": "TestPilot.Api/Services/Executions/Engine/TestPilotRunner.cs",
           "line": 217,
           "end_line": 243
         },
         {
-          "path": "Core/Execution/ApiVerifyExecutions.cs",
+          "path": "TestPilot.Api/Services/Executions/TestPilotExecutions.cs",
           "line": 158,
           "end_line": 170
         }
@@ -66,17 +66,17 @@
       "sublabel": "再裁剪历史明细",
       "sources": [
         {
-          "path": "Core/Infrastructure/ApiVerifyStore.cs",
+          "path": "TestPilot.Api/Repositories/Storage/TestPilotStore.cs",
           "line": 145,
           "end_line": 152
         },
         {
-          "path": "Core/Execution/ApiVerifyResultOverview.cs",
+          "path": "TestPilot.Api/Services/Results/TestPilotResultOverview.cs",
           "line": 12,
           "end_line": 25
         },
         {
-          "path": "Core/Infrastructure/ApiVerifyStore.Json.cs",
+          "path": "TestPilot.Api/Repositories/Storage/TestPilotStore.Attachments.cs",
           "line": 151,
           "end_line": 154
         }
@@ -92,12 +92,12 @@
       "sublabel": "摘要可独立保留",
       "sources": [
         {
-          "path": "Core/Execution/ApiVerifyResultOverview.cs",
+          "path": "TestPilot.Api/Services/Results/TestPilotResultOverview.cs",
           "line": 27,
           "end_line": 33
         },
         {
-          "path": "Core/Infrastructure/ApiVerifyStore.cs",
+          "path": "TestPilot.Api/Repositories/Storage/TestPilotStore.cs",
           "line": 101,
           "end_line": 114
         }
@@ -113,17 +113,17 @@
       "sublabel": "运行中或意外中断",
       "sources": [
         {
-          "path": "Core/Web/ApiVerifyResultController.cs",
+          "path": "TestPilot.Api/Controllers/ResultController.cs",
           "line": 32,
           "end_line": 44
         },
         {
-          "path": "Core/Execution/ApiVerifyExecutions.cs",
+          "path": "TestPilot.Api/Services/Executions/TestPilotExecutions.cs",
           "line": 203,
           "end_line": 214
         },
         {
-          "path": "Program.cs",
+          "path": "TestPilot.Api/Program.cs",
           "line": 74,
           "end_line": 87
         }
@@ -139,7 +139,7 @@
       "sublabel": "只纳入已启动条目",
       "sources": [
         {
-          "path": "Core/Execution/ApiVerifyResultOverview.cs",
+          "path": "TestPilot.Api/Services/Results/TestPilotResultOverview.cs",
           "line": 33,
           "end_line": 62
         }
@@ -155,7 +155,7 @@
       "sublabel": "合并三类候选结果",
       "sources": [
         {
-          "path": "Core/Execution/ApiVerifyResultOverview.cs",
+          "path": "TestPilot.Api/Services/Results/TestPilotResultOverview.cs",
           "line": 31,
           "end_line": 66
         }
@@ -171,7 +171,7 @@
       "sublabel": "仅遍历现存计划",
       "sources": [
         {
-          "path": "Core/Execution/ApiVerifyResultOverview.cs",
+          "path": "TestPilot.Api/Services/Results/TestPilotResultOverview.cs",
           "line": 64,
           "end_line": 75
         }
@@ -187,7 +187,7 @@
       "sublabel": "无候选记录",
       "sources": [
         {
-          "path": "Core/Execution/ApiVerifyResultOverview.cs",
+          "path": "TestPilot.Api/Services/Results/TestPilotResultOverview.cs",
           "line": 67,
           "end_line": 74
         }
@@ -203,7 +203,7 @@
       "sublabel": "按开始时间排序",
       "sources": [
         {
-          "path": "Core/Execution/ApiVerifyResultOverview.cs",
+          "path": "TestPilot.Api/Services/Results/TestPilotResultOverview.cs",
           "line": 64,
           "end_line": 76
         }
@@ -219,12 +219,12 @@
       "sublabel": "按当前输入预检",
       "sources": [
         {
-          "path": "Core/Execution/ApiVerifyResultOverview.cs",
+          "path": "TestPilot.Api/Services/Results/TestPilotResultOverview.cs",
           "line": 67,
           "end_line": 81
         },
         {
-          "path": "Core/Execution/ApiVerifyValidator.cs",
+          "path": "TestPilot.Api/Services/Executions/Engine/TestPilotValidator.cs",
           "line": 24,
           "end_line": 26
         }
@@ -240,12 +240,12 @@
       "sublabel": "按运行 ID 查报告",
       "sources": [
         {
-          "path": "Core/Execution/ApiVerifyResultOverview.cs",
+          "path": "TestPilot.Api/Services/Results/TestPilotResultOverview.cs",
           "line": 66,
           "end_line": 77
         },
         {
-          "path": "Core/Infrastructure/ApiVerifyStore.cs",
+          "path": "TestPilot.Api/Repositories/Storage/TestPilotStore.cs",
           "line": 156,
           "end_line": 159
         }
@@ -261,7 +261,7 @@
       "sublabel": "按运行 ID 获取",
       "sources": [
         {
-          "path": "Core/Web/ApiVerifyResultController.cs",
+          "path": "TestPilot.Api/Controllers/ResultController.cs",
           "line": 11,
           "end_line": 30
         }
@@ -277,17 +277,17 @@
       "sublabel": "不提供已裁剪明细",
       "sources": [
         {
-          "path": "Core/Execution/ApiVerifyResultOverview.cs",
+          "path": "TestPilot.Api/Services/Results/TestPilotResultOverview.cs",
           "line": 73,
           "end_line": 77
         },
         {
-          "path": "Core/Execution/ApiVerifyResultOverview.cs",
+          "path": "TestPilot.Api/Services/Results/TestPilotResultOverview.cs",
           "line": 12,
           "end_line": 25
         },
         {
-          "path": "Core/Infrastructure/ApiVerifyCleanup.cs",
+          "path": "TestPilot.Api/Services/Cleanup/TestPilotCleanup.cs",
           "line": 54,
           "end_line": 65
         }
@@ -303,12 +303,12 @@
       "sublabel": "按最新状态计数",
       "sources": [
         {
-          "path": "Core/Execution/ApiVerifyResultOverview.cs",
+          "path": "TestPilot.Api/Services/Results/TestPilotResultOverview.cs",
           "line": 67,
           "end_line": 81
         },
         {
-          "path": "Core/Web/ApiVerifyResultController.cs",
+          "path": "TestPilot.Api/Controllers/ResultController.cs",
           "line": 32,
           "end_line": 44
         }

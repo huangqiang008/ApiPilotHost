@@ -1,6 +1,6 @@
 using System.Net;
 using System.Text.Json;
-using FarmPaperlessService.ApiVerify;
+using TestPilot.Api;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Hosting;
 
@@ -9,31 +9,31 @@ internal static class BatchExecutionChecks
     static void Check(bool value, string message) { if (!value) throw new Exception(message); }
     internal static async Task RunAsync()
     {
-        var old = Environment.GetEnvironmentVariable("APIVERIFY_DATA_DIR");
-        var root = Path.Combine(Path.GetTempPath(), "apiverify-batch-" + Guid.NewGuid().ToString("N"));
-        Environment.SetEnvironmentVariable("APIVERIFY_DATA_DIR", root);
-        var store = new ApiVerifyStore(new EphemeralDataProtectionProvider());
-        Environment.SetEnvironmentVariable("APIVERIFY_DATA_DIR", old);
-        ApiVerifyPlan Plan(string id, string route) => new() { Id = id, Name = id, EnvironmentId = "local", Steps = new() {
+        var old = Environment.GetEnvironmentVariable("TESTPILOT_DATA_DIR");
+        var root = Path.Combine(Path.GetTempPath(), "testpilot-batch-" + Guid.NewGuid().ToString("N"));
+        Environment.SetEnvironmentVariable("TESTPILOT_DATA_DIR", root);
+        var store = new TestPilotStore(new EphemeralDataProtectionProvider());
+        Environment.SetEnvironmentVariable("TESTPILOT_DATA_DIR", old);
+        TestPilotPlan Plan(string id, string route) => new() { Id = id, Name = id, EnvironmentId = "local", Steps = new() {
             new() { Id = "step", ApiId = "GET:" + route, Assertions = new() { new() { Kind = "httpStatus", Expected = JsonSerializer.SerializeToElement(200) } } }
         } };
-        var workspace = new ApiVerifyWorkspace { ProjectId = "batch", Environments = new() { new() { Id = "local", BaseUrl = "http://fixture.invalid" } },
+        var workspace = new TestPilotWorkspace { ProjectId = "batch", Environments = new() { new() { Id = "local", BaseUrl = "http://fixture.invalid" } },
             Apis = new() { new() { Id = "GET:/pass", Path = "/pass" }, new() { Id = "GET:/fail", Path = "/fail" }, new() { Id = "GET:/slow", Path = "/slow" } },
             Plans = new() { Plan("first", "/fail"), Plan("second", "/pass"), Plan("slow", "/slow"), Plan("blocked", "/pass") } };
         workspace.Plans[^1].Parameters.Add(new() { Name = "missing", Description = "必须补齐" });
         await store.WriteAsync(s => { s.Projects.Clear(); s.Projects.Add(new() { Id = "batch", Workspace = workspace }); s.Projects.Add(new() { Id = "other", Workspace = new() { ProjectId = "other" } }); s.ActiveProjectId = "batch"; return true; });
         var handler = new Handler();
-        using var services = new ServiceCollection().AddSingleton(store).AddTransient(_ => new ApiVerifyRunner(new HttpClient(handler), store)).AddTransient<ApiVerifySuites>().BuildServiceProvider();
-        var executions = new ApiVerifyExecutions(store, services.GetRequiredService<IServiceScopeFactory>(), new Lifetime());
-        async Task<ApiVerifyExecutionRequest> Request(params string[] ids) => new() { Kind = "batch", ProjectId = "batch", Revision = ApiVerifyExecutions.BatchRevision(await store.ReadAsync(s => s.Workspace)), PlanIds = ids.ToList() };
-        async Task Reject(ApiVerifyExecutionRequest request)
+        using var services = new ServiceCollection().AddSingleton(store).AddTransient(_ => new TestPilotRunner(new HttpClient(handler), store)).AddTransient<TestPilotSuites>().BuildServiceProvider();
+        var executions = new TestPilotExecutions(store, services.GetRequiredService<IServiceScopeFactory>(), new Lifetime());
+        async Task<TestPilotExecutionRequest> Request(params string[] ids) => new() { Kind = "batch", ProjectId = "batch", Revision = TestPilotExecutions.BatchRevision(await store.ReadAsync(s => s.Workspace)), PlanIds = ids.ToList() };
+        async Task Reject(TestPilotExecutionRequest request)
         {
             var calls = handler.Calls.Count;
             try { await executions.StartAsync(request, default); throw new Exception("接受了无效批次"); }
             catch (Exception e) when (e is ArgumentException or InvalidOperationException) { }
             Check(handler.Calls.Count == calls, "预检失败仍发送了请求");
         }
-        async Task<ApiVerifyExecution> Finish(string id)
+        async Task<TestPilotExecution> Finish(string id)
         {
             for (var i = 0; i < 300; i++)
             {
@@ -43,18 +43,21 @@ internal static class BatchExecutionChecks
             }
             throw new Exception("批次未结束");
         }
-        var controller = new ApiVerifyController(store, null!, null!);
-        async Task<ApiVerifyExecutionRequest> Single()
+        using var hostFixture = ControllerFixture.Create(store);
+        using var requestScope = hostFixture.Services.CreateScope();
+        var servicesForTest = requestScope.ServiceProvider;
+        var controller = ActivatorUtilities.CreateInstance<ProjectController>(servicesForTest);
+        var environments = ActivatorUtilities.CreateInstance<EnvironmentController>(servicesForTest);
+        async Task<TestPilotExecutionRequest> Single()
         {
             var w = await store.ReadPlanningAsync(default);
             return new() { Kind = "plan", ProjectId = w.ProjectId, TargetId = "second",
-                Revision = ApiVerifyExecutions.SingleRevision(w, w.Plans.Single(p => p.Id == "second")) };
+                Revision = TestPilotExecutions.SingleRevision(w, w.Plans.Single(p => p.Id == "second")) };
         }
-        async Task CheckDeletion() => Check(await controller.DeleteProject("batch", default) is Microsoft.AspNetCore.Mvc.ConflictObjectResult, "允许删除运行中的项目");
+        async Task CheckDeletion() => Check(await ControllerFixture.Status(controller.DeleteProject("batch", default)) == 409, "允许删除运行中的项目");
         var before = await Single();
-        var envVersion = ApiVerifyController.PreparationEnvironmentRevision(workspace);
-        async Task CheckEnvironment() => Check(await controller.UpsertEnvironment("local", new() { BaseUrl = "http://wrong.invalid" }, default,
-            "batch", envVersion) is Microsoft.AspNetCore.Mvc.ConflictObjectResult, "过期环境写入成功");
+        var envVersion = RevisionHash.Environment(workspace);
+        async Task CheckEnvironment() => Check(await ControllerFixture.Status(environments.UpsertEnvironment("local", new() { BaseUrl = "http://wrong.invalid" }, new() { ProjectId = "batch", Revision = envVersion }, default)) == 409, "过期环境写入成功");
         await store.WriteAsync(s => { var other = s.Projects.Last().Workspace;
             other.Plans.Add(Plan("second", "/pass")); other.Apis = s.Workspace.Apis.ToList(); other.Environments = s.Workspace.Environments.ToList();
             s.ActiveProjectId = "other"; return true; });
@@ -123,7 +126,7 @@ internal static class BatchExecutionChecks
             var task = await executions.StartAsync(await Single(), default);
             await handler.Waiting.Task.WaitAsync(TimeSpan.FromSeconds(5));
             await CheckDeletion();
-            using (File.Open(Path.Combine(root, "data", "workspace.json"), FileMode.Open, FileAccess.Read, FileShare.Read))
+            using (File.Open(Path.Combine(root, "data", "writer.lock"), FileMode.Open, FileAccess.Read, FileShare.Read))
             {
                 handler.Resume.SetResult();
                 await Task.Delay(1100);

@@ -1,25 +1,34 @@
 using System.Net;
 using System.Security.Claims;
-using FarmPaperlessService.ApiVerify;
+using TestPilot.Api;
 using Microsoft.Extensions.Configuration;
+using Microsoft.AspNetCore.DataProtection;
 
 internal static class LanAccessChecks
 {
     internal static async Task RunAsync()
     {
         static void Check(bool ok, string error) { if (!ok) throw new Exception(error); }
-        ApiVerifyAccess Access(string address = "0.0.0.0", string? password = "fixture-password") => new(new ConfigurationBuilder().AddInMemoryCollection(
-            new Dictionary<string, string?> { ["ListenAddress"] = address, ["Port"] = "18080", ["APIVERIFY_ACCESS_PASSWORD"] = password }).Build());
+        TestPilotAccess Access(string address = "0.0.0.0", string? password = "fixture-password") => new(new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?> { ["ListenAddress"] = address, ["Port"] = "18080", ["TESTPILOT_ACCESS_PASSWORD"] = password }).Build());
         var access = Access();
+        var settings = new TestPilotRuntimeSettings(new ConfigurationBuilder().Build());
+        var protection = new EphemeralDataProtectionProvider();
+        var token = new McpLanToken(settings, protection);
         Check(access.LanEnabled && access.Port == 18080 && !Access("127.0.0.1", null).LanEnabled, "监听地址或默认本机行为错误");
         foreach (var invalid in new[] { "hostname", "8.8.8.8" })
         {
             try { Access(invalid); throw new Exception("错误监听地址未拒绝"); } catch (ArgumentException) { }
         }
-        try { Access(password: null); throw new Exception("无密码仍开启LAN"); } catch (ArgumentException) { }
-        Check(ApiVerifyAccess.IsLoopback(IPAddress.Parse("::ffff:127.0.0.1")), "未识别映射回环地址");
-        Check(ApiVerifyAccess.IsLanAddress(IPAddress.Parse("192.168.1.20")) && ApiVerifyAccess.IsLanAddress(IPAddress.Parse("fd00::1")) && !ApiVerifyAccess.IsLanAddress(IPAddress.Parse("8.8.8.8")), "局域网范围检查错误");
-        DefaultHttpContext Context(string remote = "192.168.1.20", string host = "192.168.1.10:18080", string path = "/api/apiverify/workspace", bool authenticated = false)
+        foreach (var password in new[] { "1", " ", new string('a', 1025) })
+        {
+            var configured = Access(password: password);
+            Check(configured.Authenticate("admin", password) is not null, "启动密码不应限制长度或字符组合");
+            Check(configured.Authenticate("admin", password + "x") is null, "错误密码被接受");
+        }
+        Check(TestPilotAccess.IsLoopback(IPAddress.Parse("::ffff:127.0.0.1")), "未识别映射回环地址");
+        Check(TestPilotAccess.IsLanAddress(IPAddress.Parse("192.168.1.20")) && TestPilotAccess.IsLanAddress(IPAddress.Parse("fd00::1")) && !TestPilotAccess.IsLanAddress(IPAddress.Parse("8.8.8.8")), "局域网范围检查错误");
+        DefaultHttpContext Context(string remote = "192.168.1.20", string host = "192.168.1.10:18080", string path = "/api/testpilot/workspace", bool authenticated = false)
         {
             var context = new DefaultHttpContext();
             context.Connection.RemoteIpAddress = IPAddress.Parse(remote); context.Connection.LocalIpAddress = IPAddress.Parse("192.168.1.10");
@@ -31,9 +40,18 @@ internal static class LanAccessChecks
         async Task<bool> Allowed(DefaultHttpContext context)
         {
             var called = false;
-            await access.HandleAsync(context, _ => { called = true; return Task.CompletedTask; });
+            await new WorkspaceAccessMiddleware(_ => { called = true; return Task.CompletedTask; }, access, token).InvokeAsync(context);
             return called;
         }
+        foreach (var password in new string?[] { null, "" })
+        {
+            access = Access(password: password);
+            Check(!await Allowed(Context(path: "/")) && !await Allowed(Context()) && !await Allowed(Context(path: "/js/app.js")), "未初始化时错误放行工作台");
+            Check(!await Allowed(Context(remote: "127.0.0.1", host: "localhost:18080")), "本机未登录可访问工作台");
+            Check(await Allowed(Context(path: "/access/session")), "无法读取初始化状态");
+            Check(!await Allowed(Context(remote: "8.8.8.8")) && !await Allowed(Context(path: "/api/testpilot/mcp")), "未初始化时放行了公网或MCP");
+        }
+        access = Access();
         var remote = Context();Check(!await Allowed(remote) && remote.Response.StatusCode == 401, "未登录LAN可读工作区");
         remote = Context(path: "/");Check(!await Allowed(remote) && remote.Response.Headers.Location == "/login.html", "未登录网页未跳转登录");
         Check(await Allowed(Context(path: "/login.html")), "登录页被阻止");
@@ -46,13 +64,51 @@ internal static class LanAccessChecks
         remote.Request.Headers.Origin = "http://192.168.1.10:18081";Check(!await Allowed(remote), "不同端口来源未拦截");
         remote.Request.Headers.Origin = "https://192.168.1.10:18080";Check(!await Allowed(remote), "不同协议来源未拦截");
         remote.Request.Headers.Remove("Origin");remote.Request.Headers["Sec-Fetch-Site"] = "cross-site";Check(!await Allowed(remote), "跨站请求未拦截");
-        Check(!await Allowed(Context(path: "/api/apiverify/mcp", authenticated: true)), "LAN登录后可调用MCP");
+        Check(!await Allowed(Context(path: "/api/testpilot/mcp", authenticated: true)), "LAN登录后可调用MCP");
+        Check(!await Allowed(Context(path: "/api/apiverify/mcp", authenticated: true)), "LAN可通过旧路径调用MCP");
         remote = Context(path: "/api/apiverify/mcp/config", authenticated: true);remote.Request.Method = "PUT";
-        Check(!await Allowed(remote), "LAN可修改MCP配置");
-        Check(await Allowed(Context(path: "/api/apiverify/mcp/config", authenticated: true)), "LAN无法读取MCP状态");
-        Check(await Allowed(Context(remote: "127.0.0.1", host: "localhost:18080", path: "/api/apiverify/mcp")), "原本机MCP被破坏");
-        var localOnly = Context();await Access("127.0.0.1", null).HandleAsync(localOnly, _ => throw new Exception("本机模式放行LAN"));
+        Check(await Allowed(remote), "已登录的局域网用户无法通过旧路径管理 MCP");
+        remote = Context(path: "/api/testpilot/mcp/config", authenticated: true);remote.Request.Method = "PUT";
+        Check(await Allowed(remote), "已登录的局域网用户无法管理 MCP");
+        remote = Context(path: "/api/testpilot/mcp/config");remote.Request.Method = "PUT";
+        Check(!await Allowed(remote) && remote.Response.StatusCode == 401, "未登录即可管理 MCP");
+        Check(await Allowed(Context(path: "/api/testpilot/mcp/config", authenticated: true)), "LAN无法读取MCP状态");
+        var mcp = Context(remote: "127.0.0.1", host: "localhost:18080", path: "/api/testpilot/mcp");
+        mcp.Request.Method = "POST";
+        Check(await Allowed(mcp), "原本机MCP被破坏");
+        var secret = token.GetOrCreate();
+        Check(new McpLanToken(settings, protection).GetOrCreate() == secret, "重启后密钥未保留");
+        foreach (var path in new[] { "/api/testpilot/mcp", "/api/apiverify/mcp", "/api/testpilot/mcp/" })
+        {
+            var sameMachine = Context(remote: "192.168.1.10", path: path);
+            sameMachine.Request.Method = "POST";
+            Check(await Allowed(sameMachine), "本机不能通过自身网卡 IP 调用 MCP");
+            var otherMachine = Context(path: path, authenticated: true);
+            otherMachine.Request.Method = "POST";
+            Check(!await Allowed(otherMachine) && otherMachine.Response.StatusCode == 401, "网页登录代替了 MCP 密钥");
+            var peer = Context(path: path);
+            peer.Request.Method = "POST";
+            peer.Request.Headers.Authorization = "Bearer " + new string('0', 64);
+            Check(!await Allowed(peer), "无效密钥被接受");
+            peer.Request.Headers.Authorization = "Bearer " + secret;
+            Check(await Allowed(peer), "携带密钥的局域网客户端无法访问");
+            peer.Request.Headers.Origin = "http://external.invalid";
+            Check(!await Allowed(peer), "密钥绕过了来源限制");
+            peer.Request.Headers.Remove("Origin");
+            peer.Connection.RemoteIpAddress = IPAddress.Parse("8.8.8.8");
+            Check(!await Allowed(peer), "密钥绕过了局域网限制");
+        }
+        remote.Request.Headers.Authorization = "Bearer " + secret;
+        Check(!await Allowed(remote), "MCP 密钥不应允许修改工作台配置");
+        token.Revoke();
+        Check(token.GetOrCreate() != secret, "关闭后重新启用复用了旧密钥");
+        token.Revoke();
+        Check(McpEndpoint.IsAllowed(new Uri("http://192.168.1.99/mcp")) &&
+            !McpEndpoint.IsAllowed(new Uri("https://8.8.8.8/mcp")), "桥接地址范围错误");
+        Check(McpEndpoint.Resolve(IPAddress.Parse("192.168.1.10"), 18080) == "http://192.168.1.10:18080/api/testpilot/mcp", "未使用指定的部署 IP");
+        Check(McpEndpoint.Resolve(IPAddress.Loopback, 18080) == "http://127.0.0.1:18080/api/testpilot/mcp", "回环监听地址错误");
+        var localOnly = Context();await new WorkspaceAccessMiddleware(_ => throw new Exception("本机模式放行LAN"), Access("127.0.0.1", null), token).InvokeAsync(localOnly);
         Check(localOnly.Response.StatusCode == 403, "本机模式未拒绝LAN");
-        Console.WriteLine("PASS: LAN configuration/password gate, local compatibility, authenticated access, private-network/Host/origin checks and loopback-only MCP. No network requests.");
+        Console.WriteLine("PASS: LAN sign-in, local compatibility, remote MCP authentication, revocation and private-network/Host/origin checks. No network requests.");
     }
 }

@@ -1,7 +1,9 @@
+const { choose, selectedText, confirmClick } = require('./element-controls.cjs')
 const assert=require('node:assert/strict');
 
 module.exports=async function preparationChecks({page,api,context,save,plan,step,status,out,path,counters}){
  const calls=counters();
+ await api('environments/secondary','PUT',{name:'备用隔离环境',baseUrl:'http://127.0.0.1:1',headers:{},variables:{}});
  const parameters=()=>[
   {name:'count',description:'请求资源ID（整数）',type:'integer',value:null},
   {name:'enabled',description:'业务开关',type:'boolean',value:null},
@@ -21,40 +23,51 @@ module.exports=async function preparationChecks({page,api,context,save,plan,step
  await api('preparations','PUT',request([patch(a,{unknown:1})]),400);
  await page.reload();await page.locator('.metric-grid').waitFor();
  await page.locator('nav [data-view="plans"]').click();await page.locator('#prepare-inputs').click();await page.locator('#input-preparation').waitFor();
- await page.locator('#input-category').selectOption('集中准备测试');
- const card=name=>page.locator('.input-preparation-card').filter({has:page.locator('summary b').getByText(name,{exact:true})});
+ await choose(page.locator('#input-category'),'集中准备测试');
+ const card=name=>page.locator('.input-preparation-card').filter({has:page.locator('.el-collapse-item__title b').getByText(name,{exact:true})});
  const first=card('集中准备来源'),second=card('集中准备目标'),file=card('集中准备文件');
  assert.ok((await first.locator('.inherited-input').innerText()).includes('无需重复填写'));
- await first.locator('[data-param="0"]').fill('0');await first.locator('[data-param="1"]').selectOption('false');await first.locator('[data-param="2"]').fill('{"mode":"isolated","flags":[1,2]}');
+ await first.locator('[data-param="0"]').fill('0');await choose(first.locator('[data-param="1"]'),'否');await first.locator('[data-param="2"]').fill('{"mode":"isolated","flags":[1,2]}');
  assert.equal(await second.locator('[data-param="0"]').inputValue(),'');
- await page.locator('#input-only-blocked').check();assert.equal(await first.locator('[data-param="0"]').inputValue(),'0');
+ await page.locator('label:has(#input-only-blocked)').click();assert.equal(await first.locator('[data-param="0"]').inputValue(),'0');
  await first.locator('[data-reuse-input="0"]').click();await page.locator('#apply-input-reuse').click();assert.ok((await page.locator('#reuse-input-error').innerText()).includes('明确选择'));
  const row=page.locator('.reuse-target').filter({has:page.getByText('集中准备目标',{exact:true})});
- await row.locator('input[type="checkbox"]').check();await page.locator('#apply-input-reuse').click();assert.ok((await page.locator('#reuse-input-error').innerText()).includes('接收参数'));
- await row.locator('select').selectOption('0');await page.locator('#apply-input-reuse').click();
+ await row.locator('[data-reuse-target]').click();await page.locator('#apply-input-reuse').click();assert.ok((await page.locator('#reuse-input-error').innerText()).includes('接收参数'));
+ await choose(row.locator('[data-reuse-parameter]'),/^count — /);await page.locator('#apply-input-reuse').click();
  assert.equal(await second.locator('[data-param="0"]').inputValue(),'0');
- assert.equal(await second.locator('[data-param="1"]').inputValue(),'');
- await second.locator('[data-param="1"]').selectOption('true');await second.locator('[data-param="2"]').fill('{"mode":"second"}');
- await file.locator('input[type="file"]').setInputFiles({name:'shared.txt',mimeType:'text/plain',buffer:Buffer.from('prepared-file')});await page.waitForFunction(()=>[...document.querySelectorAll('#input-preparation input[type=file]')].every(f=>f.validity.valid));
+ assert.equal(await selectedText(second.locator('[data-param="1"]')),'待填写');
+ await choose(second.locator('[data-param="1"]'),'否');
+ await choose(second.locator('[data-param="1"]'),'待填写');
+ assert.equal(await selectedText(second.locator('[data-param="1"]')),'待填写');
+ await choose(second.locator('[data-param="1"]'),'是');await second.locator('[data-param="2"]').fill('{"mode":"second"}');
+ await file.locator('input[type="file"]').setInputFiles({name:'shared.txt',mimeType:'text/plain',buffer:Buffer.from('prepared-file')});await file.getByText(/shared\.txt · 单文件/).waitFor();
  await page.screenshot({path:path.join(out,'central-preparation-draft.png'),fullPage:true});
  await page.locator('#save-all-preparations').click();await page.getByText('已保存 3 条计划并重新检查，尚未执行测试',{exact:true}).waitFor();
  const persisted=(await context({plan_id:a})).plan;assert.equal(persisted.parameters[0].value,0);assert.equal(persisted.parameters[1].value,false);assert.deepEqual(persisted.parameters[2].value,{mode:'isolated',flags:[1,2]});assert.equal(persisted.parameters[3].value,null);
  assert.equal((await context({plan_id:b})).plan.parameters[1].value,true);
  assert.equal((await context({plan_id:f})).plan.parameters[0].value.base64,Buffer.from('prepared-file').toString('base64'));
  const metadata=await api('preparations');assert.equal(metadata.items.find(i=>i.planId===f).parameters[0].value.base64,undefined);
- await page.locator('#input-only-blocked').uncheck();assert.ok((await first.locator('[data-input-status]').innerText()).includes('已就绪'));
+ await page.locator('label:has(#input-only-blocked)').click();assert.ok((await first.locator('[data-input-status]').innerText()).includes('已就绪'));
  // Existing file bytes must survive an environment-only edit without being returned by overview.
- await file.locator('summary').first().click();await file.locator('[data-input-environment]').selectOption('local');await file.locator('[data-save-one]').click();await page.getByText('已保存 1 条计划并重新检查，尚未执行测试',{exact:true}).waitFor();
+ await first.locator('.el-collapse-item__header').first().click();
+ await first.locator('[data-param="0"]').fill('1e');
+ await first.getByText('请输入合法的 integer 值',{exact:true}).waitFor();
+ await first.locator('.el-collapse-item__header').first().click();
+ await file.locator('.el-collapse-item__header').first().click();await choose(file.locator('[data-input-environment]'),/^备用隔离环境 · /);await choose(file.locator('[data-input-environment]'),/^隔离测试环境 · /);await page.locator('#save-all-preparations').click();
+ await first.getByText('请输入合法的 integer 值',{exact:true}).waitFor();
+ assert.equal((await context({plan_id:a})).plan.parameters[0].value,0);
+ await file.locator('[data-save-one]').click();await page.getByText('已保存 1 条计划并重新检查，尚未执行测试',{exact:true}).waitFor();
  assert.equal((await context({plan_id:f})).plan.parameters[0].value.base64,Buffer.from('prepared-file').toString('base64'));
- await first.locator('summary').first().click();await first.locator('[data-param="0"]').fill('9');
+ assert.equal(await first.locator('[data-param="0"]').inputValue(),'1e');
+ await first.locator('[data-param="0"]').fill('9');
  const edited=await context({plan_id:a});edited.plan.description='智能体并发修改';await save([edited.plan],edited);
  await page.locator('#save-all-preparations').click();await page.getByText(/未保存任何修改：计划已被智能体/).waitFor();assert.equal((await context({plan_id:a})).plan.parameters[0].value,0);
  assert.equal(await first.locator('[data-param="0"]').inputValue(),'9');
- page.once('dialog',d=>d.accept());await page.locator('#reload-preparations').click();await page.locator('#input-category').selectOption('集中准备测试');
- await first.locator('summary').first().click();await first.locator('[data-param="0"]').fill('5');
+ await confirmClick(page,'#reload-preparations',true);await choose(page.locator('#input-category'),'集中准备测试');
+ await first.locator('.el-collapse-item__header').first().click();await first.locator('[data-param="0"]').fill('5');
  const ws=await api('workspace');const env=ws.environments.find(e=>e.id==='local');await api('environments/local','PUT',{...env,name:env.name+' updated'});
  await page.locator('#save-all-preparations').click();await page.getByText(/未保存任何修改：环境配置已变化/).waitFor();assert.equal((await context({plan_id:a})).plan.parameters[0].value,0);
- page.once('dialog',d=>d.accept());await page.locator('#reload-preparations').click();
+ await confirmClick(page,'#reload-preparations',true);
  await page.locator('#input-preparation').waitFor();
  await page.locator('#main').evaluate(el=>el.scrollTop=0);
  await page.screenshot({path:path.join(out,'central-preparation-saved.png'),fullPage:true});
@@ -69,8 +82,8 @@ module.exports=async function preparationChecks({page,api,context,save,plan,step
  await page.locator('#expand-groups').click();await page.locator(`[data-plan="${a}"]`).click();await page.locator('#save-inputs').waitFor();
  const single=i=>page.locator(`#parameter-fields [data-param="${i}"]`);
  assert.equal(await single(0).inputValue(),'17');
- await single(2).fill('[]');assert.equal(await single(2).evaluate(el=>el.validity.valid),false);
- await single(2).fill('{"mode":"edited"}');await single(1).selectOption('true');
+ await single(2).fill('[]');await page.getByText('请输入合法的 object 值',{exact:true}).waitFor();
+ await single(2).fill('{"mode":"edited"}');await choose(single(1),'是');
  await page.locator('#save-inputs').click();await page.getByText('执行输入已保存',{exact:true}).waitFor();
  const fresh=(await api(route)).plan.parameters;
  assert.equal(fresh[0].value,17);assert.equal(fresh[1].value,true);assert.deepEqual(fresh[2].value,{mode:'edited'});

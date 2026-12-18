@@ -2,29 +2,29 @@
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using FarmPaperlessService.ApiVerify;
+using TestPilot.Api;
 using Microsoft.AspNetCore.DataProtection;
 
-Environment.SetEnvironmentVariable("APIVERIFY_DATA_DIR", Path.Combine(Path.GetTempPath(), "ApiVerifyAiContract-" + Guid.NewGuid().ToString("N")));
-var store = new ApiVerifyStore(new EphemeralDataProtectionProvider());
+Environment.SetEnvironmentVariable("TESTPILOT_DATA_DIR", Path.Combine(Path.GetTempPath(), "TestPilotAiContract-" + Guid.NewGuid().ToString("N")));
+var store = new TestPilotStore(new EphemeralDataProtectionProvider());
 await store.WriteAsync(state =>
 {
-    state.Ai = new ApiVerifyAiConfigurationRequest { BaseUrl = "https://ai.example.test/v1", Model = "test-model", ApiKey = "fixture-key" };
-    state.Workspace.Environments.Add(new ApiVerifyEnvironment { Id = "test", Name = "测试", BaseUrl = "http://127.0.0.1:17883", Variables = new() { ["password"] = "MUST_NOT_LEAK" } });
-    state.Workspace.Apis.Add(new ApiVerifyOperation { Id = "GET:/fixture", Method = "GET", Path = "/fixture", Name = "查询" });
+    state.Ai = new TestPilotAiConfigurationRequest { BaseUrl = "https://ai.example.test/v1", Model = "test-model", ApiKey = "fixture-key" };
+    state.Workspace.Environments.Add(new TestPilotEnvironment { Id = "test", Name = "测试", BaseUrl = "http://127.0.0.1:17883", Variables = new() { ["password"] = "MUST_NOT_LEAK" } });
+    state.Workspace.Apis.Add(new TestPilotOperation { Id = "GET:/fixture", Method = "GET", Path = "/fixture", Name = "查询" });
     return true;
 });
 var handler = new FakeHandler();
-var service = new ApiVerifyAiService(new FakeFactory(handler), store);
-var firstBatch = await service.GenerateAsync(new ApiVerifyGenerateRequest { Goal = "查询并校验", TestCases = "TC-001：调用查询接口，预期 HTTP 200。", EnvironmentId = "test" }, CancellationToken.None);
+var service = new TestPilotAiService(new FakeFactory(handler), store);
+var firstBatch = await service.GenerateAsync(new TestPilotGenerateRequest { Goal = "查询并校验", TestCases = "TC-001：调用查询接口，预期 HTTP 200。", EnvironmentId = "test" }, CancellationToken.None);
 var plan = firstBatch.Plans.Single();
 if (handler.Uri != "https://ai.example.test/v1/chat/completions" || handler.Body.Contains("MUST_NOT_LEAK") || !handler.Body.Contains("password")) throw new Exception("AI 请求契约或变量隔离失败");
 if (plan.Source != "ai" || plan.Steps.Count != 1 || !await store.ReadAsync(s => s.Workspace.Plans.Any(p => p.Id == plan.Id))) throw new Exception("AI 计划未保存");
 await StoreLockChecks.RunAsync(store);
 handler.Invalid = true;
-try { await service.GenerateAsync(new ApiVerifyGenerateRequest { Goal = "查询", TestCases = "TC-001：调用查询接口，预期 HTTP 200。", EnvironmentId = "test" }, CancellationToken.None); throw new Exception("未知 API 未被拒绝"); }
+try { await service.GenerateAsync(new TestPilotGenerateRequest { Goal = "查询", TestCases = "TC-001：调用查询接口，预期 HTTP 200。", EnvironmentId = "test" }, CancellationToken.None); throw new Exception("未知 API 未被拒绝"); }
 catch (InvalidDataException) { }
-var sourceDir = Path.Combine(Path.GetTempPath(), "ApiVerifyDescription-" + Guid.NewGuid().ToString("N"));
+var sourceDir = Path.Combine(Path.GetTempPath(), "TestPilotDescription-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(sourceDir);
 await File.WriteAllTextAsync(Path.Combine(sourceDir, "Example.csproj"), "<Project Sdk=\"Microsoft.NET.Sdk.Web\" />");
 await File.WriteAllTextAsync(Path.Combine(sourceDir, "Example.cs"), "public class Request { public string modelCode { get; set; } }\n// modelCode is the model identifier\n// fixture: returns HTTP 200 for query\n");
@@ -35,11 +35,11 @@ const string openApi = """
 """;
 using (var doc = JsonDocument.Parse(openApi)) await store.WriteAsync(state => {
     state.Projects[0].SourcePath = sourceDir;
-    ApiVerifyOpenApiImporter.Import(state.Workspace, doc.RootElement);
+    TestPilotOpenApiImporter.Import(state.Workspace, doc.RootElement);
     return true;
 });
 handler.Invalid = false;
-var planRequest = new ApiVerifyGenerateRequest { EnvironmentId = "test", ApiIds = new() { "GET:/fixture" } };
+var planRequest = new TestPilotGenerateRequest { EnvironmentId = "test", ApiIds = new() { "GET:/fixture" } };
 var codeBatch = await service.GenerateAsync(planRequest, CancellationToken.None);
 var codePlan = codeBatch.Plans[0];
 using (var prompt = JsonDocument.Parse(handler.Body))
@@ -101,7 +101,7 @@ catch (ArgumentException) { }
 if (handler.RequestCount != beforeBadFile) throw new Exception("测例读取失败后仍然调用了 AI");
 planRequest.TestCases = "";
 planRequest.PreferSourceCode = true;
-await store.WriteAsync(state => { state.Projects.Add(new ApiVerifyProject { Id = "plan-other" }); return true; });
+await store.WriteAsync(state => { state.Projects.Add(new TestPilotProject { Id = "plan-other" }); return true; });
 handler.OnPlanRequest = () => store.WriteAsync(state => { state.ActiveProjectId = "plan-other"; return true; });
 var pinnedBatch = await service.GenerateAsync(planRequest, CancellationToken.None);
 if (pinnedBatch.Plans.Count != 2) throw new Exception("项目隔离验证没有生成多条计划");
@@ -125,13 +125,13 @@ const string responseDocument = """
 {"openapi":"3.0.1","paths":{"/response":{"get":{"description":"已有接口说明","responses":{"200":{"description":"OK","content":{"application/json":{"schema":{"type":"object","properties":{"data":{"type":"object","description":"[代码推断] 已展开","properties":{"total":{"type":"integer"},"list":{"type":"array","items":{"$ref":"#/components/schemas/ResponseItem"}},"choice":{"anyOf":[{"type":"object","properties":{"value":{"type":"string","description":"取值摘要","x-apiverify-description-origin":"code-assignment"}}}]}}}}}},"text/json":{"schema":{"type":"object","properties":{"data":{"type":"object","description":"父对象已有说明","properties":{"total":{"type":"integer"},"list":{"type":"array","items":{"$ref":"#/components/schemas/ResponseItem"}}}}}}}}},"400":{"description":"Bad Request","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}}}}}}}}}},"components":{"schemas":{"ResponseItem":{"type":"object","properties":{"name":{"type":"string"},"fixed":{"type":"string","description":"保留正式说明"},"child":{"$ref":"#/components/schemas/ResponseItem"}}}}}}
 """;
 using (var doc = JsonDocument.Parse(responseDocument)) await store.WriteAsync(state => {
-    var project = new ApiVerifyProject { Id = "response-test", SourcePath = sourceDir };
-    ApiVerifyOpenApiImporter.Import(project.Workspace, doc.RootElement);
+    var project = new TestPilotProject { Id = "response-test", SourcePath = sourceDir };
+    TestPilotOpenApiImporter.Import(project.Workspace, doc.RootElement);
     state.Projects.Add(project); state.ActiveProjectId = project.Id;
-    state.Ai = new ApiVerifyAiConfigurationRequest(); return true;
+    state.Ai = new TestPilotAiConfigurationRequest(); return true;
 });
 await File.AppendAllTextAsync(Path.Combine(sourceDir, "Example.cs"), "\n// response fixture: total is record count; name is display name; error is failure reason; value is selected value.\n");
-var responseService = new ApiVerifyDescriptionService(new FakeFactory(handler), store);
+var responseService = new TestPilotDescriptionService(new FakeFactory(handler), store);
 var beforeResponseCalls = handler.RequestCount;
 var responseContext = JsonSerializer.SerializeToElement(await responseService.PrepareAsync("GET:/response", CancellationToken.None), new JsonSerializerOptions(JsonSerializerDefaults.Web));
 var responseTargets = responseContext.GetProperty("input").GetProperty("targets").EnumerateArray().ToArray();
@@ -146,7 +146,7 @@ foreach (var item in responseTargets)
 if (responseItems.Count != 5) throw new Exception("返回字段遍历遗漏或重复：" + responseContext);
 var savedResponse = JsonSerializer.SerializeToElement(await responseService.SaveAsync("response-test", "GET:/response", responseContext.GetProperty("revision").GetString()!, responseItems, CancellationToken.None), new JsonSerializerOptions(JsonSerializerDefaults.Web));
 if (savedResponse.GetProperty("added").GetInt32() != 5 || handler.RequestCount != beforeResponseCalls) throw new Exception("返回说明未保存或意外调用 AI 服务");
-using (var doc = JsonDocument.Parse(responseDocument)) await store.WriteAsync(state => { ApiVerifyOpenApiImporter.Import(state.Workspace, doc.RootElement); return true; });
+using (var doc = JsonDocument.Parse(responseDocument)) await store.WriteAsync(state => { TestPilotOpenApiImporter.Import(state.Workspace, doc.RootElement); return true; });
 await store.ReadAsync(state => {
     var responses = state.Workspace.Apis[0].Responses;
     foreach (var media in new[] { "application/json", "text/json" })
@@ -156,11 +156,11 @@ await store.ReadAsync(state => {
     if (state.Workspace.Schemas.GetProperty("ResponseItem").GetProperty("properties").GetProperty("fixed").GetProperty("description").GetString() != "保留正式说明") throw new Exception("正式返回说明被覆盖");
     return true;
 });
-await store.WriteAsync(state => { state.ActiveProjectId = state.Projects[0].Id; state.Ai = new ApiVerifyAiConfigurationRequest { BaseUrl = "https://ai.example.test/v1", Model = "test-model", ApiKey = "fixture-key" }; return true; });
+await store.WriteAsync(state => { state.ActiveProjectId = state.Projects[0].Id; state.Ai = new TestPilotAiConfigurationRequest { BaseUrl = "https://ai.example.test/v1", Model = "test-model", ApiKey = "fixture-key" }; return true; });
 Console.WriteLine("PASS: unified response descriptions, annotated parent traversal, nested lists/refs, cyclic refs, anyOf, error responses, media types, summary upgrade and rescan preservation without AI config.");
 handler.DescriptionMode = true;
-var descriptionService = new ApiVerifyDescriptionService(new FakeFactory(handler), store);
-await store.WriteAsync(state => { state.Ai = new ApiVerifyAiConfigurationRequest(); return true; });
+var descriptionService = new TestPilotDescriptionService(new FakeFactory(handler), store);
+await store.WriteAsync(state => { state.Ai = new TestPilotAiConfigurationRequest(); return true; });
 var beforeClientCompletion = handler.RequestCount;
 var completionTask = JsonSerializer.SerializeToElement(await descriptionService.PrepareAsync(null, CancellationToken.None), new JsonSerializerOptions(JsonSerializerDefaults.Web));
 if (completionTask.GetProperty("mode").GetString() != "client_ai" || completionTask.GetProperty("completed").GetBoolean() ||
@@ -192,7 +192,7 @@ await store.ReadAsync(state => {
     if (properties.GetProperty("modelCode").GetProperty("description").GetString() != "[AI 推断] 模型标识" || properties.GetProperty("fileType").GetProperty("description").GetString() != "已有说明") throw new Exception("智能体保存丢失说明或覆盖已有说明");
     return true;
 });
-using (var doc = JsonDocument.Parse(openApi)) await store.WriteAsync(state => { state.Workspace.Schemas = default; ApiVerifyOpenApiImporter.Import(state.Workspace, doc.RootElement); state.Ai = new ApiVerifyAiConfigurationRequest { BaseUrl = "https://ai.example.test/v1", Model = "test-model", ApiKey = "fixture-key" }; return true; });
+using (var doc = JsonDocument.Parse(openApi)) await store.WriteAsync(state => { state.Workspace.Schemas = default; TestPilotOpenApiImporter.Import(state.Workspace, doc.RootElement); state.Ai = new TestPilotAiConfigurationRequest { BaseUrl = "https://ai.example.test/v1", Model = "test-model", ApiKey = "fixture-key" }; return true; });
 await descriptionService.CompleteAsync("POST:/fixture", CancellationToken.None);
 await store.ReadAsync(state => {
     var properties = state.Workspace.Schemas.GetProperty("Request").GetProperty("properties");
@@ -201,38 +201,38 @@ await store.ReadAsync(state => {
     if (properties.GetProperty("fileType").GetProperty("description").GetString() != "已有说明") throw new Exception("已有说明被覆盖");
     return true;
 });
-using (var doc = JsonDocument.Parse(openApi)) await store.WriteAsync(state => { ApiVerifyOpenApiImporter.Import(state.Workspace, doc.RootElement); return true; });
+using (var doc = JsonDocument.Parse(openApi)) await store.WriteAsync(state => { TestPilotOpenApiImporter.Import(state.Workspace, doc.RootElement); return true; });
 await store.ReadAsync(state => {
     if (!state.Workspace.Schemas.GetProperty("Request").GetProperty("properties").GetProperty("modelCode").TryGetProperty("description", out _)) throw new Exception("重新扫描后 AI 说明丢失");
     return true;
 });
 var assignmentDocument = openApi.Replace("\"modelCode\":{\"type\":\"string\"}", "\"modelCode\":{\"type\":\"string\",\"description\":\"[代码推断] 取值自 record.Id\",\"x-apiverify-description-origin\":\"code-assignment\"}");
 using (var doc = JsonDocument.Parse(assignmentDocument))
-    await store.WriteAsync(state => { ApiVerifyOpenApiImporter.Import(state.Workspace, doc.RootElement); return true; });
+    await store.WriteAsync(state => { TestPilotOpenApiImporter.Import(state.Workspace, doc.RootElement); return true; });
 await store.ReadAsync(state => {
     var property = state.Workspace.Schemas.GetProperty("Request").GetProperty("properties").GetProperty("modelCode");
     if (property.GetProperty("description").GetString() != "[AI 推断] 模型标识" || property.TryGetProperty("x-apiverify-description-origin", out _)) throw new Exception("自动赋值摘要覆盖了已有业务说明");
     return true;
 });
 using (var doc = JsonDocument.Parse(openApi.Replace("\"modelCode\":{\"type\":\"string\"}", "\"modelCode\":{\"type\":\"string\",\"description\":\"正式说明\"}")))
-    await store.WriteAsync(state => { ApiVerifyOpenApiImporter.Import(state.Workspace, doc.RootElement); return true; });
+    await store.WriteAsync(state => { TestPilotOpenApiImporter.Import(state.Workspace, doc.RootElement); return true; });
 await store.ReadAsync(state => {
     if (state.Workspace.Schemas.GetProperty("Request").GetProperty("properties").GetProperty("modelCode").GetProperty("description").GetString() != "正式说明") throw new Exception("正式说明未优先");
     return true;
 });
 Console.WriteLine("PASS: source-backed AI descriptions, existing descriptions, rescan persistence and authoritative replacement.");
 await File.AppendAllTextAsync(Path.Combine(sourceDir, "Example.cs"), "\n// fixture fail next complete: batch fixture actions\n");
-void ResetBatch(ApiVerifyState state)
+void ResetBatch(TestPilotState state)
 {
     using var document = JsonDocument.Parse(openApi);
-    var batch = new ApiVerifyProject { Id = "batch", SourcePath = sourceDir };
-    ApiVerifyOpenApiImporter.Import(batch.Workspace, document.RootElement);
-    batch.Workspace.Apis.Add(new ApiVerifyOperation { Id = "GET:/fail", Method = "GET", Path = "/fail" });
-    batch.Workspace.Apis.Add(new ApiVerifyOperation { Id = "POST:/next", Method = "POST", Path = "/next", RequestSchema = batch.Workspace.Apis[0].RequestSchema });
-    batch.Workspace.Apis.Add(new ApiVerifyOperation { Id = "GET:/complete", Method = "GET", Path = "/complete", Description = "完整说明" });
+    var batch = new TestPilotProject { Id = "batch", SourcePath = sourceDir };
+    TestPilotOpenApiImporter.Import(batch.Workspace, document.RootElement);
+    batch.Workspace.Apis.Add(new TestPilotOperation { Id = "GET:/fail", Method = "GET", Path = "/fail" });
+    batch.Workspace.Apis.Add(new TestPilotOperation { Id = "POST:/next", Method = "POST", Path = "/next", RequestSchema = batch.Workspace.Apis[0].RequestSchema });
+    batch.Workspace.Apis.Add(new TestPilotOperation { Id = "GET:/complete", Method = "GET", Path = "/complete", Description = "完整说明" });
     state.Projects.RemoveAll(p => p.Id == "batch");
     state.Projects.Add(batch);
-    if (!state.Projects.Any(p => p.Id == "other")) state.Projects.Add(new ApiVerifyProject { Id = "other", SourcePath = sourceDir });
+    if (!state.Projects.Any(p => p.Id == "other")) state.Projects.Add(new TestPilotProject { Id = "other", SourcePath = sourceDir });
     state.ActiveProjectId = "batch";
 }
 await store.WriteAsync(state => { ResetBatch(state); return true; });

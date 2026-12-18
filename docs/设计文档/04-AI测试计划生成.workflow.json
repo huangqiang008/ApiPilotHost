@@ -2,7 +2,7 @@
   "schema_version": 2,
   "diagram_type": "workflow",
   "meta": {
-    "title": "04  /  AI测试计划生成 · ApiVerify",
+    "title": "04  /  AI测试计划生成 · TestPilot",
     "locale": "zh-CN",
     "quality_profile": "showcase",
     "output": "docs/设计文档/04-AI测试计划生成.html",
@@ -50,7 +50,7 @@
           "end_line": 162
         },
         {
-          "path": "Core/Agent/ApiVerifyAgentInstructions.cs",
+          "path": "TestPilot.Api/Services/Plans/Generation/TestPilotAgentInstructions.cs",
           "line": 20,
           "end_line": 22
         }
@@ -66,12 +66,12 @@
       "sublabel": "自动或明确指定",
       "sources": [
         {
-          "path": "Core/Agent/ApiVerifyPlanGeneration.cs",
+          "path": "TestPilot.Api/Services/Plans/Generation/PlanGenerationService.cs",
           "line": 23,
           "end_line": 28
         },
         {
-          "path": "Core/Agent/ApiVerifyGenerationPolicy.cs",
+          "path": "TestPilot.Api/Services/Plans/Generation/TestPilotGenerationPolicy.cs",
           "line": 6,
           "end_line": 11
         }
@@ -87,12 +87,12 @@
       "sublabel": "按目标和变更推导",
       "sources": [
         {
-          "path": "Core/Agent/ApiVerifyAgentInstructions.cs",
+          "path": "TestPilot.Api/Services/Plans/Generation/TestPilotAgentInstructions.cs",
           "line": 21,
           "end_line": 22
         },
         {
-          "path": "Core/Agent/ApiVerifyPlanContext.cs",
+          "path": "TestPilot.Api/Services/Plans/Generation/TestPilotPlanContext.cs",
           "line": 94,
           "end_line": 105
         }
@@ -108,17 +108,17 @@
       "sublabel": "保留编号与原始预期",
       "sources": [
         {
-          "path": "Core/Agent/ApiVerifyAgentInstructions.cs",
+          "path": "TestPilot.Api/Services/Plans/Generation/TestPilotAgentInstructions.cs",
           "line": 7,
           "end_line": 8
         },
         {
-          "path": "Core/Agent/ApiVerifyAgentInstructions.cs",
+          "path": "TestPilot.Api/Services/Plans/Generation/TestPilotAgentInstructions.cs",
           "line": 21,
           "end_line": 25
         },
         {
-          "path": "Core/Agent/ApiVerifyGenerationPolicy.cs",
+          "path": "TestPilot.Api/Services/Plans/Generation/TestPilotGenerationPolicy.cs",
           "line": 44,
           "end_line": 51
         }
@@ -134,17 +134,17 @@
       "sublabel": "接口、环境与版本",
       "sources": [
         {
-          "path": "Core/Agent/ApiVerifyPlanGeneration.cs",
+          "path": "TestPilot.Api/Services/Plans/Generation/PlanGenerationService.cs",
           "line": 32,
           "end_line": 55
         },
         {
-          "path": "Core/Agent/ApiVerifyPlanContext.cs",
+          "path": "TestPilot.Api/Services/Plans/Generation/TestPilotPlanContext.cs",
           "line": 35,
           "end_line": 60
         },
         {
-          "path": "Core/Agent/ApiVerifyPlanContext.cs",
+          "path": "TestPilot.Api/Services/Plans/Generation/TestPilotPlanContext.cs",
           "line": 94,
           "end_line": 105
         }
@@ -160,12 +160,12 @@
       "sublabel": "是否可由 HTTP 验证",
       "sources": [
         {
-          "path": "Core/Agent/ApiVerifyAgentInstructions.cs",
+          "path": "TestPilot.Api/Services/Plans/Generation/TestPilotAgentInstructions.cs",
           "line": 6,
           "end_line": 8
         },
         {
-          "path": "Core/Agent/ApiVerifyAgentInstructions.cs",
+          "path": "TestPilot.Api/Services/Plans/Generation/TestPilotAgentInstructions.cs",
           "line": 21,
           "end_line": 26
         }
@@ -181,7 +181,7 @@
       "sublabel": "一条计划一个场景",
       "sources": [
         {
-          "path": "Core/Agent/ApiVerifyAgentInstructions.cs",
+          "path": "TestPilot.Api/Services/Plans/Generation/TestPilotAgentInstructions.cs",
           "line": 24,
           "end_line": 32
         }
@@ -197,12 +197,12 @@
       "sublabel": "分别说明原因",
       "sources": [
         {
-          "path": "Core/Agent/ApiVerifyAgentInstructions.cs",
+          "path": "TestPilot.Api/Services/Plans/Generation/TestPilotAgentInstructions.cs",
           "line": 7,
           "end_line": 8
         },
         {
-          "path": "Core/Agent/ApiVerifyAgentInstructions.cs",
+          "path": "TestPilot.Api/Services/Plans/Generation/TestPilotAgentInstructions.cs",
           "line": 24,
           "end_line": 25
         }
@@ -218,17 +218,17 @@
       "sublabel": "来源、设计和计划",
       "sources": [
         {
-          "path": "Core/Mcp/ApiVerifyMcpTools.cs",
+          "path": "TestPilot.Api/Services/Mcp/Tools/ToolCatalog.cs",
           "line": 18,
           "end_line": 18
         },
         {
-          "path": "Core/Agent/ApiVerifyPlanGeneration.cs",
+          "path": "TestPilot.Api/Services/Plans/Generation/PlanGenerationService.cs",
           "line": 74,
           "end_line": 83
         },
         {
-          "path": "Core/Agent/ApiVerifyAgentInstructions.cs",
+          "path": "TestPilot.Api/Services/Plans/Generation/TestPilotAgentInstructions.cs",
           "line": 34,
           "end_line": 34
         }
@@ -244,17 +244,17 @@
       "sublabel": "校验来源和每步断言",
       "sources": [
         {
-          "path": "Core/Agent/ApiVerifyPlanGeneration.cs",
+          "path": "TestPilot.Api/Services/Plans/Generation/PlanGenerationService.cs",
           "line": 85,
           "end_line": 111
         },
         {
-          "path": "Core/Agent/ApiVerifyGenerationPolicy.cs",
+          "path": "TestPilot.Api/Services/Plans/Generation/TestPilotGenerationPolicy.cs",
           "line": 34,
           "end_line": 52
         },
         {
-          "path": "Core/Infrastructure/ApiVerifyStore.cs",
+          "path": "TestPilot.Api/Repositories/Storage/TestPilotStore.cs",
           "line": 173,
           "end_line": 186
         }
@@ -270,12 +270,12 @@
       "sublabel": "按错误更新设计",
       "sources": [
         {
-          "path": "Core/Agent/ApiVerifyPlanGeneration.cs",
+          "path": "TestPilot.Api/Services/Plans/Generation/PlanGenerationService.cs",
           "line": 85,
           "end_line": 111
         },
         {
-          "path": "Core/Infrastructure/ApiVerifyStore.cs",
+          "path": "TestPilot.Api/Repositories/Storage/TestPilotStore.cs",
           "line": 173,
           "end_line": 186
         }
@@ -291,12 +291,12 @@
       "sublabel": "新计划入库，旧计划更新",
       "sources": [
         {
-          "path": "Core/Agent/ApiVerifyPlanGeneration.cs",
+          "path": "TestPilot.Api/Services/Plans/Generation/PlanGenerationService.cs",
           "line": 112,
           "end_line": 124
         },
         {
-          "path": "Core/Infrastructure/ApiVerifyStore.cs",
+          "path": "TestPilot.Api/Repositories/Storage/TestPilotStore.cs",
           "line": 173,
           "end_line": 186
         }
@@ -312,17 +312,17 @@
       "sublabel": "输入、角色与待确认项",
       "sources": [
         {
-          "path": "Core/Web/ApiVerifyPlanController.cs",
+          "path": "TestPilot.Api/Controllers/PlanController.cs",
           "line": 17,
           "end_line": 25
         },
         {
-          "path": "Core/Execution/ApiVerifyValidator.cs",
+          "path": "TestPilot.Api/Services/Executions/Engine/TestPilotValidator.cs",
           "line": 17,
           "end_line": 26
         },
         {
-          "path": "Core/Execution/ApiVerifyValidator.cs",
+          "path": "TestPilot.Api/Services/Executions/Engine/TestPilotValidator.cs",
           "line": 47,
           "end_line": 56
         }
@@ -338,17 +338,17 @@
       "sublabel": "本轮没有执行计划",
       "sources": [
         {
-          "path": "Core/Agent/ApiVerifyAgentInstructions.cs",
+          "path": "TestPilot.Api/Services/Plans/Generation/TestPilotAgentInstructions.cs",
           "line": 24,
           "end_line": 24
         },
         {
-          "path": "Core/Agent/ApiVerifyPlanGeneration.cs",
+          "path": "TestPilot.Api/Services/Plans/Generation/PlanGenerationService.cs",
           "line": 77,
           "end_line": 80
         },
         {
-          "path": "Core/Agent/ApiVerifyPlanGeneration.cs",
+          "path": "TestPilot.Api/Services/Plans/Generation/PlanGenerationService.cs",
           "line": 117,
           "end_line": 124
         }
@@ -364,17 +364,17 @@
       "sublabel": "处理阻塞项，见图 06",
       "sources": [
         {
-          "path": "Core/Execution/ApiVerifyValidator.cs",
+          "path": "TestPilot.Api/Services/Executions/Engine/TestPilotValidator.cs",
           "line": 47,
           "end_line": 56
         },
         {
-          "path": "Core/Execution/ApiVerifyValidator.cs",
+          "path": "TestPilot.Api/Services/Executions/Engine/TestPilotValidator.cs",
           "line": 84,
           "end_line": 101
         },
         {
-          "path": "Core/Execution/ApiVerifyRoleCredentials.cs",
+          "path": "TestPilot.Api/Services/Executions/Engine/TestPilotRoleCredentials.cs",
           "line": 49,
           "end_line": 62
         }
@@ -390,12 +390,12 @@
       "sublabel": "进入图 05",
       "sources": [
         {
-          "path": "Core/Agent/ApiVerifyAgentInstructions.cs",
+          "path": "TestPilot.Api/Services/Plans/Generation/TestPilotAgentInstructions.cs",
           "line": 12,
           "end_line": 12
         },
         {
-          "path": "Core/Mcp/ApiVerifyMcpTools.cs",
+          "path": "TestPilot.Api/Services/Mcp/Tools/ToolCatalog.cs",
           "line": 19,
           "end_line": 21
         }

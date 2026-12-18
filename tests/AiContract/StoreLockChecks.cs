@@ -1,11 +1,11 @@
-using FarmPaperlessService.ApiVerify;
+using TestPilot.Api;
 
 internal static class StoreLockChecks
 {
-    internal static async Task RunAsync(ApiVerifyStore store)
+    internal static async Task RunAsync(TestPilotStore store)
     {
         if (!OperatingSystem.IsWindows()) return;
-        var path = Path.Combine(Environment.GetEnvironmentVariable("APIVERIFY_DATA_DIR")!, "data", "workspace.json");
+        var path = Path.Combine(Environment.GetEnvironmentVariable("TESTPILOT_DATA_DIR")!, "data", "writer.lock");
         var originalName = await store.ReadAsync(s => s.Workspace.Plans[0].Name);
         var lockedFile = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
         var write = store.WriteAsync(s => { s.Workspace.Plans[0].Name = "lock-retry-check"; return true; });
@@ -25,6 +25,6 @@ internal static class StoreLockChecks
         if (await store.ReadAsync(s => s.Workspace.Plans[0].Name) != "lock-retry-check") throw new Exception("保存失败后内存状态被更改");
         if (Directory.EnumerateFiles(Path.GetDirectoryName(path)!, "*.tmp").Any()) throw new Exception("失败保存留下临时文件");
         await store.WriteAsync(s => { s.Workspace.Plans[0].Name = originalName; return true; });
-        Console.WriteLine("PASS: bounded Windows state-file replacement retry, eventual success, persistent lock error and failed-write rollback.");
+        Console.WriteLine("PASS: bounded Windows writer lock retry, eventual success, persistent lock error and failed-write rollback.");
     }
 }

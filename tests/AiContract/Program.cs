@@ -1,23 +1,23 @@
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using FarmPaperlessService.ApiVerify;
+using TestPilot.Api;
 using Microsoft.AspNetCore.DataProtection;
 
-Environment.SetEnvironmentVariable("APIVERIFY_DATA_DIR", Path.Combine(Path.GetTempPath(), "apiverify-current-" + Guid.NewGuid().ToString("N")));
+Environment.SetEnvironmentVariable("TESTPILOT_DATA_DIR", Path.Combine(Path.GetTempPath(), "testpilot-current-" + Guid.NewGuid().ToString("N")));
 var historyProtection = new EphemeralDataProtectionProvider();
-var store = new ApiVerifyStore(historyProtection);
-var workspace = new ApiVerifyWorkspace { ProjectId = "local", Environments = new() { new() { Id = "local", BaseUrl = "http://fixture.invalid" } },
+var store = new TestPilotStore(historyProtection);
+var workspace = new TestPilotWorkspace { ProjectId = "local", Environments = new() { new() { Id = "local", BaseUrl = "http://fixture.invalid" } },
     Apis = new() { new() { Id = "GET:/create", Path = "/create" }, new() { Id = "GET:/read", Path = "/read" }, new() { Id = "GET:/cleanup", Path = "/cleanup" } } };
-ApiVerifyAssertion Status() => new() { Kind = "httpStatus", Expected = JsonSerializer.SerializeToElement(200) };
-var plan = new ApiVerifyPlan { Id = "current", Name = "创建查询清理", Category = "原分类 <历史>", EnvironmentId = "local", Steps = new() {
+TestPilotAssertion Status() => new() { Kind = "httpStatus", Expected = JsonSerializer.SerializeToElement(200) };
+var plan = new TestPilotPlan { Id = "current", Name = "创建查询清理", Category = "原分类 <历史>", EnvironmentId = "local", Steps = new() {
     new() { Id = "create", ApiId = "GET:/create", Scenario = "中文仅展示", Extract = new() { new() { Name = "taskId", JsonPath = "$.id" } }, Assertions = new() { Status() } },
     new() { Id = "read", ApiId = "GET:/read", Scenario = "中文仅展示", Input = JsonNode.Parse("""{"query":{"id":"{{taskId}}"}}""")!.AsObject(), Assertions = new() { Status() } },
     new() { Id = "cleanup", ApiId = "GET:/cleanup", Scenario = "中文仅展示", AlwaysRun = true, Assertions = new() { Status() } }
 } };
 workspace.Plans.Add(plan);
 await store.WriteAsync(s => { s.Workspace = workspace; return true; });
-var handler = new Fixture(); var runner = new ApiVerifyRunner(new HttpClient(handler), store);
+var handler = new Fixture(); var runner = new TestPilotRunner(new HttpClient(handler), store);
 void Check(bool condition, string message) { if (!condition) throw new Exception(message); }
 Check((await runner.ValidateAsync(plan)).Count == 0, "单场景计划未就绪");
 Check((await runner.RunAsync(plan.Id)).Passed && handler.Reads == 1 && handler.Cleanups == 1, "变量传递失败");
@@ -26,12 +26,12 @@ Check(firstRun.PlanCategory == plan.Category && firstRun.EnvironmentId == "local
 await store.WriteAsync(s => { s.Workspace.Plans[0].Category = "新分类"; s.Workspace.Environments[0].Name = "新环境"; return true; });
 var historicalRun = await store.ReadAsync(s => s.Workspace.Runs.First(r => r.Id == firstRun.Id));
 Check(historicalRun.PlanCategory == firstRun.PlanCategory && historicalRun.EnvironmentName == firstRun.EnvironmentName, "修改计划或环境改变了历史记录");
-var reopenedHistory = await new ApiVerifyStore(historyProtection).ReadAsync(s => s.Workspace.Runs.First(r => r.Id == firstRun.Id));
-Check(reopenedHistory.PlanCategory == firstRun.PlanCategory && reopenedHistory.EnvironmentName == firstRun.EnvironmentName, "重新读取JSON 工作区丢失历史快照");
-Check(ApiVerifyReports.Html(historicalRun).Contains("原分类 &lt;历史&gt;") && !ApiVerifyReports.Html(historicalRun).Contains("新环境"), "导出报告未使用转义后的历史快照");
-var oldRun = JsonSerializer.Deserialize<ApiVerifyRun>("{\"PlanName\":\"旧记录\"}")!;
-Check(oldRun.PlanCategory is null && oldRun.EnvironmentName is null && ApiVerifyReports.Html(oldRun).Contains("历史环境未记录"), "旧记录被伪造快照或无法导出");
-Console.WriteLine("PASS: run category/environment snapshots survive plan/environment edits and JSON store reopen; legacy metadata remains unknown; HTML escapes historical values.");
+var reopenedHistory = await new TestPilotStore(historyProtection).ReadAsync(s => s.Workspace.Runs.First(r => r.Id == firstRun.Id));
+Check(reopenedHistory.PlanCategory == firstRun.PlanCategory && reopenedHistory.EnvironmentName == firstRun.EnvironmentName, "重新读取数据库丢失历史快照");
+Check(TestPilotReports.Html(historicalRun).Contains("原分类 &lt;历史&gt;") && !TestPilotReports.Html(historicalRun).Contains("新环境"), "导出报告未使用转义后的历史快照");
+var oldRun = JsonSerializer.Deserialize<TestPilotRun>("{\"PlanName\":\"旧记录\"}")!;
+Check(oldRun.PlanCategory is null && oldRun.EnvironmentName is null && TestPilotReports.Html(oldRun).Contains("历史环境未记录"), "旧记录被伪造快照或无法导出");
+Console.WriteLine("PASS: run category/environment snapshots survive plan/environment edits and database reopen; legacy metadata remains unknown; HTML escapes historical values.");
 var reads = handler.Reads; handler.Fail = true;
 var failed = await runner.RunAsync(plan.Id);
 Check(!failed.Passed && failed.Steps[1].Skipped && handler.Reads == reads && handler.Cleanups == 2, "失败依赖跳过或清理失败");
@@ -41,7 +41,7 @@ Check(!timed.Passed && timed.Steps[0].Error!.Contains("超时") && handler.Clean
 handler.Fail = handler.Timeout = false;
 foreach (var kind in new[] { "multi", "manual", "rows" })
 {
-    var old = JsonSerializer.Deserialize<ApiVerifyPlan>(JsonSerializer.Serialize(plan))!;
+    var old = JsonSerializer.Deserialize<TestPilotPlan>(JsonSerializer.Serialize(plan))!;
     if (kind == "multi") old.Steps[1].Scenario = "另一个场景";
     if (kind == "manual") { old.Steps[1].Kind = "manual"; old.Steps[1].ApiId = ""; old.Steps[1].Instructions = "人工确认"; }
     if (kind == "rows") old.DataRows.Add(new() { Id = "r", Name = "旧数据", Evidence = "旧依据" });
@@ -52,7 +52,7 @@ foreach (var kind in new[] { "multi", "manual", "rows" })
     try { await runner.RunAsync(old.Id); throw new Exception("执行了不支持的旧计划"); } catch (InvalidOperationException) { }
     Check(handler.Calls == calls && JsonSerializer.Serialize(old) == original, "旧计划被执行或修改");
 }
-ApiVerifyCompactPolicy.Prepare(plan);
+TestPilotCompactPolicy.Prepare(plan);
 Check(plan.Steps.All(s => s.Scenario == "plan"), "计划内部作用域未统一");
 await store.WriteAsync(s => { s.Workspace.Plans[0] = plan; return true; });
 Check((await runner.RunAsync(plan.Id)).Passed, "内部固定标识未保留变量");
@@ -62,6 +62,8 @@ Check(cancelled.Status == "cancelled" && handler.Calls == beforeCalls + 1, "取�
 handler.OnCall = null;
 Console.WriteLine("PASS: one plan one scope; extraction; failure skip/cleanup; timeout; cancellation; legacy data/manual/multi-scenario blocked without altering saved data.");
 // These checks use their own isolated stores and scan delegates.
+ArchitectureChecks.Run(store);
+await ErrorLogChecks.RunAsync(store);
 await StoreLockChecks.RunAsync(store);
 await ProjectStorageChecks.RunAsync();
 await ExecutionIntegrityChecks.RunAsync();
@@ -80,7 +82,7 @@ await PreparationChecks.RunAsync();
 await ResultOverviewChecks.RunAsync();
 await CleanupChecks.RunAsync();
 await ApiCleanupChecks.RunAsync();
-Environment.SetEnvironmentVariable("APIVERIFY_DATA_DIR", null);
+Environment.SetEnvironmentVariable("TESTPILOT_DATA_DIR", null);
 await WorkbenchFeatureChecks.RunAsync();
 
 sealed class Fixture : HttpMessageHandler

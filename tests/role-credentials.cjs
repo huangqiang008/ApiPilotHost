@@ -1,3 +1,4 @@
+const { choose, selectedText } = require('./element-controls.cjs')
 const assert=require('node:assert/strict');
 
 module.exports=async({page,api,rpc,context,save,plan,step,finished,out,path,roleRequests})=>{
@@ -10,7 +11,7 @@ module.exports=async({page,api,rpc,context,save,plan,step,finished,out,path,role
  row=page.locator('.role-credential').nth(1);
  await row.locator('[data-role="role"]').fill('普通用户');
  await row.locator('[data-role="token"]').fill('ROLE-USER-SECRET');
- await row.locator('summary').click();
+ await row.locator('.el-collapse-item__header').click();
  await row.locator('[data-role="headerName"]').fill('Authorization');
  await row.locator('[data-role="prefix"]').fill('Bearer ');
  assert.equal(await row.locator('[data-role="token"]').getAttribute('type'),'password');
@@ -26,12 +27,12 @@ module.exports=async({page,api,rpc,context,save,plan,step,finished,out,path,role
  assert.ok(!JSON.stringify(c).includes('ROLE-USER-SECRET'));
  assert.ok(c.instruction.includes('authRole')&&c.instruction.includes('越权'));
  const list=await api('mcp','POST',{jsonrpc:'2.0',id:88,method:'tools/list'});
- assert.ok(list.result.tools.find(t=>t.name==='apiverify_save_plans').inputSchema.properties.plans.items.properties.steps.items.properties.authRole);
+ assert.ok(list.result.tools.find(t=>t.name==='testpilot_save_plans').inputSchema.properties.plans.items.properties.steps.items.properties.authRole);
  const p=plan('角色自动绑定',[step('管理员准备','GET:/public/catalog',{authRole:'管理员'}),step('普通用户验证','GET:/public/catalog',{authRole:'普通用户'}),step('未登录验证','GET:/public/catalog',{authRole:'anonymous'})]);
  const result=await save([p]);const id=result.plans[0].id;
- assert.equal((await rpc('apiverify_validate_plan',{plan_id:id})).errors.length,0);
+ assert.equal((await rpc('testpilot_validate_plan',{plan_id:id})).errors.length,0);
  const offset=roleRequests.length;
- let execution=await rpc('apiverify_execute_plan',{plan_id:id});let done=await finished(execution.executionId);
+ let execution=await rpc('testpilot_execute_plan',{plan_id:id});let done=await finished(execution.executionId);
  assert.equal(done.status,'passed');
  assert.deepEqual(roleRequests.slice(offset),[{token:'ROLE-ADMIN-SECRET',authorization:null,cookie:null},{token:null,authorization:'Bearer ROLE-USER-SECRET',cookie:null},{token:null,authorization:null,cookie:null}]);
  const stored=(await context({plan_id:id})).plan;
@@ -40,10 +41,12 @@ module.exports=async({page,api,rpc,context,save,plan,step,finished,out,path,role
  await page.locator('nav [data-view="plans"]').click();await page.locator('#search').fill('');await page.locator('#expand-groups').click();
  await page.locator(`[data-plan="${id}"]`).click();await page.locator('.auth-role').first().waitFor();
  assert.deepEqual(await page.locator('.auth-role').allTextContents(),['角色：管理员','角色：普通用户','未登录']);
- await page.locator('.plan-step > summary').first().click();
- assert.equal(await page.locator('[data-step-role="0"]').inputValue(),'管理员');
+ await page.locator('.plan-step > .el-collapse-item > .el-collapse-item__header').first().click();
+ assert.equal(await selectedText(page.locator('[data-step-role="0"]')),'管理员');
+ await choose(page.locator('[data-step-role="0"]'),/^默认认证/);
+ assert.match(await selectedText(page.locator('[data-step-role="0"]')),/^默认认证/);
  const beforeManual=roleRequests.length;
- await page.locator('[data-step-role="0"]').selectOption('普通用户');
+ await choose(page.locator('[data-step-role="0"]'),'普通用户');
  assert.ok((await page.locator('#readiness').innerText()).includes('尚未保存'));
  await page.locator('#save-inputs').click();await page.getByText('执行输入已保存',{exact:true}).waitFor();
  assert.equal(roleRequests.length,beforeManual,'saving a role sent business requests');
@@ -51,34 +54,34 @@ module.exports=async({page,api,rpc,context,save,plan,step,finished,out,path,role
  assert.equal(manuallySaved.steps[0].authRole,'普通用户');
  const expected=structuredClone(stored);expected.steps[0].authRole='普通用户';expected.updatedAt=manuallySaved.updatedAt;
  assert.deepEqual(manuallySaved,expected,'manual role editing changed other plan fields');
- execution=await rpc('apiverify_execute_plan',{plan_id:id});done=await finished(execution.executionId);
+ execution=await rpc('testpilot_execute_plan',{plan_id:id});done=await finished(execution.executionId);
  assert.equal(done.status,'passed');assert.equal(roleRequests.at(-3).authorization,'Bearer ROLE-USER-SECRET');assert.equal(roleRequests.at(-3).token,null);
- await page.locator('#refresh').click();await page.locator('#refresh:not([disabled])').waitFor();await page.locator('.plan-step > summary').first().click();
- assert.equal(await page.locator('[data-step-role="0"]').inputValue(),'普通用户');
- await page.locator('[data-step-role="0"]').selectOption('管理员');
+ await page.locator('#refresh').click();await page.locator('#refresh:not([disabled])').waitFor();await page.locator('.plan-step > .el-collapse-item > .el-collapse-item__header').first().click();
+ assert.equal(await selectedText(page.locator('[data-step-role="0"]')),'普通用户');
+ await choose(page.locator('[data-step-role="0"]'),'管理员');
  await page.locator('#save-inputs').click();await page.getByText('执行输入已保存',{exact:true}).waitFor();
- await page.locator('.plan-step > summary').first().click();await page.screenshot({path:path.join(out,'role-token-plan.png'),fullPage:true});
- execution=await rpc('apiverify_execute_plan',{plan_id:id});done=await finished(execution.executionId);
+ await page.locator('.plan-step > .el-collapse-item > .el-collapse-item__header').first().click();await page.screenshot({path:path.join(out,'role-token-plan.png'),fullPage:true});
+ execution=await rpc('testpilot_execute_plan',{plan_id:id});done=await finished(execution.executionId);
  const report=await api('runs/'+done.run.id);assert.deepEqual(report.steps.map(s=>s.authRole),['管理员','普通用户','anonymous']);
- const html=await (await fetch(new URL('/api/apiverify/runs/'+done.run.id+'/report?format=html',page.url()))).text();
+ const html=await (await page.request.get(new URL('/api/testpilot/runs/'+done.run.id+'/report?format=html',page.url()).href)).text();
  assert.ok(html.includes('执行角色：管理员')&&!html.includes('ROLE-ADMIN-SECRET'));
  // An unavailable role blocks the complete plan before any fixture receives a request.
  const missing=(await context({plan_id:id}));missing.plan.steps[1].authRole='审核员';await save([missing.plan],missing);
- assert.ok((await rpc('apiverify_validate_plan',{plan_id:id})).errors.some(e=>e.includes('审核员')));
+ assert.ok((await rpc('testpilot_validate_plan',{plan_id:id})).errors.some(e=>e.includes('审核员')));
  const calls=roleRequests.length;
- await rpc('apiverify_execute_plan',{plan_id:id},true);assert.equal(roleRequests.length,calls);
+ await rpc('testpilot_execute_plan',{plan_id:id},true);assert.equal(roleRequests.length,calls);
  // Updating an environment token applies to a saved plan without editing its steps.
  env.roleCredentials[0].token='ROLE-UPDATED-SECRET';await api('environments/'+env.id,'PUT',env);
- await page.locator('#refresh').click();await page.locator('#refresh:not([disabled])').waitFor();await page.locator('.plan-step > summary').nth(1).click();
- assert.equal(await page.locator('[data-step-role="1"]').inputValue(),'审核员');
- assert.ok((await page.locator('[data-step-role="1"] option:checked').innerText()).includes('当前环境未配置'));
- await page.locator('[data-step-role="1"]').selectOption('普通用户');
+ await page.locator('#refresh').click();await page.locator('#refresh:not([disabled])').waitFor();await page.locator('.plan-step > .el-collapse-item > .el-collapse-item__header').nth(1).click();
+ assert.equal(await selectedText(page.locator('[data-step-role="1"]')),'审核员（当前环境未配置）');
+ assert.ok((await selectedText(page.locator('[data-step-role="1"]'))).includes('当前环境未配置'));
+ await choose(page.locator('[data-step-role="1"]'),'普通用户');
  await page.locator('#save-inputs').click();await page.getByText('执行输入已保存',{exact:true}).waitFor();
- execution=await rpc('apiverify_execute_plan',{plan_id:id});done=await finished(execution.executionId);
+ execution=await rpc('testpilot_execute_plan',{plan_id:id});done=await finished(execution.executionId);
  assert.equal(done.status,'passed');assert.equal(roleRequests.at(-3).token,'ROLE-UPDATED-SECRET');
  // Concurrent environment changes cannot overwrite the selected role.
- await page.locator('#refresh').click();await page.locator('#refresh:not([disabled])').waitFor();await page.locator('.plan-step > summary').nth(1).click();
- await page.locator('[data-step-role="1"]').selectOption('管理员');
+ await page.locator('#refresh').click();await page.locator('#refresh:not([disabled])').waitFor();await page.locator('.plan-step > .el-collapse-item > .el-collapse-item__header').nth(1).click();
+ await choose(page.locator('[data-step-role="1"]'),'管理员');
  env.name+=' concurrent edit';
  await api('environments/'+env.id,'PUT',env);
  await page.locator('#save-inputs').click();await page.getByText(/环境配置已变化/).waitFor();

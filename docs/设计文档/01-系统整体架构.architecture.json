@@ -2,7 +2,7 @@
   "schema_version": 1,
   "diagram_type": "architecture",
   "meta": {
-    "title": "01  /  系统整体架构 · ApiVerify",
+    "title": "01  /  系统整体架构 · TestPilot",
     "locale": "zh-CN",
     "quality_profile": "showcase",
     "output": "docs/设计文档/01-系统整体架构.html",
@@ -33,12 +33,12 @@
           "end_line": 162
         },
         {
-          "path": "Core/Mcp/ApiVerifyMcpTools.cs",
+          "path": "TestPilot.Api/Services/Mcp/Tools/ToolCatalog.cs",
           "line": 14,
           "end_line": 21
         },
         {
-          "path": "Core/Agent/ApiVerifyAgentInstructions.cs",
+          "path": "TestPilot.Api/Services/Plans/Generation/TestPilotAgentInstructions.cs",
           "line": 21,
           "end_line": 27
         }
@@ -52,17 +52,17 @@
       "sublabel": "标准输入输出",
       "sources": [
         {
-          "path": "Core/Mcp/ApiVerifyMcpStdio.cs",
+          "path": "TestPilot.Api/Infrastructure/Mcp/TestPilotMcpStdio.cs",
           "line": 14,
           "end_line": 26
         },
         {
-          "path": "Core/Mcp/ApiVerifyMcpStdio.cs",
+          "path": "TestPilot.Api/Infrastructure/Mcp/TestPilotMcpStdio.cs",
           "line": 65,
           "end_line": 88
         },
         {
-          "path": "Program.cs",
+          "path": "TestPilot.Api/Program.cs",
           "line": 9,
           "end_line": 13
         }
@@ -76,17 +76,17 @@
       "sublabel": "分派工具调用",
       "sources": [
         {
-          "path": "Core/Mcp/ApiVerifyMcpController.cs",
+          "path": "TestPilot.Api/Controllers/McpController.cs",
           "line": 12,
           "end_line": 20
         },
         {
-          "path": "Core/Mcp/ApiVerifyMcpController.cs",
+          "path": "TestPilot.Api/Controllers/McpController.cs",
           "line": 40,
           "end_line": 51
         },
         {
-          "path": "Core/Mcp/ApiVerifyMcpDispatcher.cs",
+          "path": "TestPilot.Api/Services/Mcp/Tools/McpToolDispatcher.cs",
           "line": 13,
           "end_line": 44
         }
@@ -100,17 +100,17 @@
       "sublabel": "扫描、合并与复查",
       "sources": [
         {
-          "path": "Core/ApiCatalog/ApiVerifyScans.cs",
+          "path": "TestPilot.Api/Services/ApiCatalog/TestPilotScans.cs",
           "line": 100,
           "end_line": 130
         },
         {
-          "path": "Core/ApiCatalog/ApiVerifyScans.cs",
+          "path": "TestPilot.Api/Services/ApiCatalog/TestPilotScans.cs",
           "line": 141,
           "end_line": 177
         },
         {
-          "path": "Core/ApiCatalog/ApiVerifyProjectScanner.cs",
+          "path": "TestPilot.Api/Services/ApiCatalog/TestPilotProjectScanner.cs",
           "line": 40,
           "end_line": 56
         }
@@ -124,22 +124,22 @@
       "sublabel": "控制器与响应模型",
       "sources": [
         {
-          "path": "tools/ApiVerify.Export/Program.cs",
+          "path": "tools/TestPilot.Export/Program.cs",
           "line": 13,
           "end_line": 35
         },
         {
-          "path": "tools/ApiVerify.Export/Program.cs",
+          "path": "tools/TestPilot.Export/Program.cs",
           "line": 43,
           "end_line": 68
         },
         {
-          "path": "tools/ApiVerify.Export/Program.cs",
+          "path": "tools/TestPilot.Export/Program.cs",
           "line": 96,
           "end_line": 98
         }
       ],
-      "explanation": "ApiVerify.Export 读取编译产物并结合源码推断响应结构，通过临时 JSON 文件返回 OpenAPI 文档。"
+      "explanation": "TestPilot.Export 读取编译产物并结合源码推断响应结构，通过临时 JSON 文件返回 OpenAPI 文档。"
     },
     {
       "id": "plans",
@@ -148,17 +148,17 @@
       "sublabel": "上下文和保存校验",
       "sources": [
         {
-          "path": "Core/Agent/ApiVerifyPlanGeneration.cs",
+          "path": "TestPilot.Api/Services/Plans/Generation/PlanGenerationService.cs",
           "line": 32,
           "end_line": 54
         },
         {
-          "path": "Core/Agent/ApiVerifyPlanGeneration.cs",
+          "path": "TestPilot.Api/Services/Plans/Generation/PlanGenerationService.cs",
           "line": 83,
           "end_line": 110
         },
         {
-          "path": "Core/Agent/ApiVerifyDescriptionService.cs",
+          "path": "TestPilot.Api/Services/ApiCatalog/Descriptions/TestPilotDescriptionService.cs",
           "line": 55,
           "end_line": 78
         }
@@ -172,12 +172,12 @@
       "sublabel": "输入、执行与报告",
       "sources": [
         {
-          "path": "wwwroot/js/plans.js",
+          "path": "TestPilot.Web/src/views/PlanEditor.vue",
           "line": 86,
           "end_line": 86
         },
         {
-          "path": "wwwroot/js/execution.js",
+          "path": "TestPilot.Web/src/views/Batch.vue",
           "line": 20,
           "end_line": 31
         },
@@ -196,17 +196,17 @@
       "sublabel": "准备、启动与查询",
       "sources": [
         {
-          "path": "Core/Web/ApiVerifyPreparation.cs",
+          "path": "TestPilot.Api/Services/Preparations/PreparationService.cs",
           "line": 182,
           "end_line": 199
         },
         {
-          "path": "Core/Web/ApiVerifyExecutionController.cs",
+          "path": "TestPilot.Api/Controllers/ExecutionController.cs",
           "line": 8,
           "end_line": 38
         },
         {
-          "path": "Core/Web/ApiVerifyResultController.cs",
+          "path": "TestPilot.Api/Controllers/ResultController.cs",
           "line": 32,
           "end_line": 44
         }
@@ -220,17 +220,17 @@
       "sublabel": "版本检查与预检",
       "sources": [
         {
-          "path": "Core/Execution/ApiVerifyExecutions.cs",
+          "path": "TestPilot.Api/Services/Executions/TestPilotExecutions.cs",
           "line": 45,
           "end_line": 96
         },
         {
-          "path": "Core/Execution/ApiVerifyExecutions.cs",
+          "path": "TestPilot.Api/Services/Executions/TestPilotExecutions.cs",
           "line": 125,
           "end_line": 168
         },
         {
-          "path": "Core/Execution/ApiVerifySuites.cs",
+          "path": "TestPilot.Api/Services/Executions/TestPilotSuites.cs",
           "line": 45,
           "end_line": 67
         }
@@ -244,17 +244,17 @@
       "sublabel": "调用、断言与提取",
       "sources": [
         {
-          "path": "Core/Execution/ApiVerifyRunner.cs",
+          "path": "TestPilot.Api/Services/Executions/Engine/TestPilotRunner.cs",
           "line": 138,
           "end_line": 173
         },
         {
-          "path": "Core/Execution/ApiVerifyRequestBuilder.cs",
+          "path": "TestPilot.Api/Services/Executions/Engine/TestPilotRequestBuilder.cs",
           "line": 70,
           "end_line": 110
         },
         {
-          "path": "Core/Execution/ApiVerifyPolling.cs",
+          "path": "TestPilot.Api/Services/Executions/Engine/TestPilotPolling.cs",
           "line": 9,
           "end_line": 32
         }
@@ -268,12 +268,12 @@
       "sublabel": "所选环境的 HTTP API",
       "sources": [
         {
-          "path": "Core/Execution/ApiVerifyRequestBuilder.cs",
+          "path": "TestPilot.Api/Services/Executions/Engine/TestPilotRequestBuilder.cs",
           "line": 35,
           "end_line": 58
         },
         {
-          "path": "Core/Execution/ApiVerifyRequestBuilder.cs",
+          "path": "TestPilot.Api/Services/Executions/Engine/TestPilotRequestBuilder.cs",
           "line": 107,
           "end_line": 115
         }
@@ -287,17 +287,17 @@
       "sublabel": "JSON 文件与附件",
       "sources": [
         {
-          "path": "Core/Infrastructure/ApiVerifyStore.cs",
+          "path": "TestPilot.Api/Repositories/Storage/TestPilotStore.cs",
           "line": 173,
           "end_line": 191
         },
         {
-          "path": "Core/Infrastructure/ApiVerifyStore.Json.cs",
+          "path": "TestPilot.Api/Repositories/Storage/TestPilotStore.Attachments.cs",
           "line": 123,
           "end_line": 155
         },
         {
-          "path": "Core/Infrastructure/ApiVerifyStore.Transaction.cs",
+          "path": "TestPilot.Api/Repositories/Storage/TestPilotStore.Session.cs",
           "line": 49,
           "end_line": 74
         }

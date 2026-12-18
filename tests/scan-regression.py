@@ -1,4 +1,7 @@
 import json
+from http.cookiejar import CookieJar
+from urllib.request import build_opener, HTTPCookieProcessor
+
 import os
 import socket
 import subprocess
@@ -7,39 +10,42 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+import urllib.parse
 from pathlib import Path
+
+client = build_opener(HTTPCookieProcessor(CookieJar()))
 
 root = Path(__file__).resolve().parents[1]
 source = sys.argv[1] if len(sys.argv) > 1 else None
 with socket.socket() as sock:
     sock.bind(('127.0.0.1', 0))
     port = sock.getsockname()[1]
-base = f'http://127.0.0.1:{port}/api/apiverify/'
+base = f'http://127.0.0.1:{port}/api/testpilot/'
 
 def request(path, body=None, token=None, method=None):
     headers = {'Content-Type': 'application/json'}
     if token:
         headers['Authorization'] = 'Bearer ' + token
-    req = urllib.request.Request(base + path, data=json.dumps(body).encode() if body is not None else None, headers=headers, method=method)
-    with urllib.request.urlopen(req, timeout=300) as response:
+    req = urllib.request.Request(urllib.parse.urljoin(base, path), data=json.dumps(body).encode() if body is not None else None, headers=headers, method=method)
+    with client.open(req, timeout=300) as response:
         payload = response.read()
         return json.loads(payload) if payload else None
 
-with tempfile.TemporaryDirectory(prefix='apiverify-scan-test-') as data:
-    env = dict(os.environ, APIVERIFY_DATA_DIR=data)
-    process = subprocess.Popen(['dotnet', os.environ.get('APIPILOT_HOST_DLL', str(root / 'test-output/scan-build/ApiVerifyHost.dll')), '--Port', str(port),
+with tempfile.TemporaryDirectory(prefix='testpilot-scan-test-') as data:
+    env = dict(os.environ, TESTPILOT_ACCESS_PASSWORD='test-only-password', TESTPILOT_DATA_DIR=data)
+    process = subprocess.Popen(['dotnet', os.environ.get('TESTPILOT_HOST_DLL', str(root / 'test-output/scan-build/TestPilot.Api.dll')), '--Port', str(port),
                                 '--OpenApiPath', str(root / 'docs/api/openapi.json')], cwd=root, env=env,
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         for _ in range(100):
             try:
-                request('projects')
+                request('/access/login', {'username': 'admin', 'password': 'test-only-password'})
                 break
             except (OSError, urllib.error.URLError):
                 time.sleep(.1)
         config = request('mcp/config', {'enabled': True, 'baseUrl': f'http://127.0.0.1:{port}'}, method='PUT')
         assert 'API_PILOT_MCP_TOKEN' not in config['configuration']['codex']
-        bridge_config = json.loads(config['configuration']['claude'])['mcpServers']['apiverify-local']
+        bridge_config = json.loads(config['configuration']['claude'])['mcpServers']['testpilot']
         bridge_env = dict(os.environ, **bridge_config['env'])
         bridge_env.pop('API_PILOT_MCP_TOKEN', None)
         bridge = subprocess.run([bridge_config['command'], *bridge_config['args']], env=bridge_env,
@@ -51,20 +57,20 @@ with tempfile.TemporaryDirectory(prefix='apiverify-scan-test-') as data:
                                   input=oversized + '\n' + ping + '\n', text=True, capture_output=True, timeout=20, check=True)
         replies = [json.loads(line) for line in recovery.stdout.splitlines()]
         assert len(replies) == 2 and 'error' in replies[0] and replies[1]['id'] == 100, replies
-        complete_tool = next(t for t in json.loads(bridge.stdout)['result']['tools'] if t['name'] == 'apiverify_complete_descriptions')
+        complete_tool = next(t for t in json.loads(bridge.stdout)['result']['tools'] if t['name'] == 'testpilot_complete_descriptions')
         assert complete_tool['inputSchema']['required'] == ['action'], complete_tool
         tools = json.loads(bridge.stdout)['result']['tools']
         assert len(tools) == 8
-        assert set(next(t for t in tools if t['name'] == 'apiverify_execute_plan')['inputSchema']['required']) == {'plan_id', 'revision', 'project_id'}
+        assert set(next(t for t in tools if t['name'] == 'testpilot_execute_plan')['inputSchema']['required']) == {'plan_id', 'revision', 'project_id'}
         def call_tool(name, arguments):
             return request('mcp', {'jsonrpc': '2.0', 'id': 4, 'method': 'tools/call',
                                    'params': {'name': name, 'arguments': arguments}})['result']
         def scan(arguments, preview_only=False):
-            preview = call_tool('apiverify_scan_apis', {'action': 'preview', **arguments})
+            preview = call_tool('testpilot_scan_apis', {'action': 'preview', **arguments})
             if preview.get('isError') or preview_only:
                 return preview
             assert not preview['structuredContent']['failures'], preview
-            return call_tool('apiverify_scan_apis', {'action': 'apply', 'preview_id': preview['structuredContent']['previewId']})
+            return call_tool('testpilot_scan_apis', {'action': 'apply', 'preview_id': preview['structuredContent']['previewId']})
         def retired(path, method):
             try:
                 request(path, method=method)
@@ -84,7 +90,7 @@ with tempfile.TemporaryDirectory(prefix='apiverify-scan-test-') as data:
         assert missing.get('isError'), missing
         fixtures = None
         if source is None:
-            fixtures = tempfile.TemporaryDirectory(prefix='apiverify-multi-')
+            fixtures = tempfile.TemporaryDirectory(prefix='testpilot-multi-')
             source = fixtures.name
             models = Path(source) / 'Shared'
             models.mkdir()
@@ -138,26 +144,26 @@ public class TypedResult {{ public int Status {{ get; set; }} public Dto Data {{
         workspace = request('workspace')
         print('API count:', len(workspace['apis']))
         api_id = workspace['apis'][0]['id']
-        context_result = call_tool('apiverify_complete_descriptions', {'action': 'context', 'api_id': api_id})
+        context_result = call_tool('testpilot_complete_descriptions', {'action': 'context', 'api_id': api_id})
         assert not context_result.get('isError'), context_result
         context = context_result['structuredContent']
         target = context['input']['targets'][0]
         evidence = context['input']['sources'][0]['text'][:20]
         save_args = {'project_id': context['projectId'], 'api_id': api_id, 'revision': context['revision'],
                      'items': [{'id': target['id'], 'description': '测试说明', 'evidence': evidence}]}
-        saved = call_tool('apiverify_complete_descriptions', {'action': 'save', **save_args})
+        saved = call_tool('testpilot_complete_descriptions', {'action': 'save', **save_args})
         assert not saved.get('isError') and saved['structuredContent']['added'] == 1, saved
-        assert call_tool('apiverify_complete_descriptions', {'action': 'save', **save_args}).get('isError')
+        assert call_tool('testpilot_complete_descriptions', {'action': 'save', **save_args}).get('isError')
         completion = request('mcp', {'jsonrpc': '2.0', 'id': 2, 'method': 'tools/call',
-                                    'params': {'name': 'apiverify_complete_descriptions', 'arguments': {'action': 'context'}}})['result']
+                                    'params': {'name': 'testpilot_complete_descriptions', 'arguments': {'action': 'context'}}})['result']
         assert not completion.get('isError'), completion
         task = completion['structuredContent']
         assert task['mode'] == 'client_ai' and task['total'] == len(workspace['apis']) and not task['completed'], task
-        direct = call_tool('apiverify_complete_descriptions', {'action': 'context', 'api_id': api_id})
+        direct = call_tool('testpilot_complete_descriptions', {'action': 'context', 'api_id': api_id})
         assert not direct.get('isError') and 'input' in direct['structuredContent'], direct
-        context_again = call_tool('apiverify_complete_descriptions', {'action': 'context', 'api_id': api_id, 'project_id': task['projectId']})
+        context_again = call_tool('testpilot_complete_descriptions', {'action': 'context', 'api_id': api_id, 'project_id': task['projectId']})
         assert not context_again.get('isError'), context_again
-        generation = call_tool('apiverify_get_plan_context', {'environment_id': 'local', 'test_cases': 'TC-001: HTTP 200'})
+        generation = call_tool('testpilot_get_plan_context', {'environment_id': 'local', 'test_cases': 'TC-001: HTTP 200'})
         assert not generation.get('isError'), generation
         prepared = generation['structuredContent']
         assert prepared['mode'] == 'client_ai' and not prepared['completed']
@@ -168,17 +174,17 @@ public class TypedResult {{ public int Status {{ get; set; }} public Dto Data {{
                            'assertions': [{'kind': 'httpStatus', 'operator': 'equals', 'expected': 200}]}],
                 'coverage': [{'apiId': get_api['id'], 'category': '源码扫描回归', 'scenario': 'S01 查询', 'evidence': 'TC-001: HTTP 200'}]}
         save_plan = {'project_id': prepared['projectId'], 'revision': prepared['revision'], 'plans': [plan]}
-        assert call_tool('apiverify_save_plans', {**save_plan, 'revision': 'invalid'}).get('isError')
+        assert call_tool('testpilot_save_plans', {**save_plan, 'revision': 'invalid'}).get('isError')
         if fixtures:
             other_project = next(p['projectId'] for p in result['structuredContent']['projects'] if p['projectId'] != prepared['projectId'])
             request('projects/' + other_project + '/activate', {}, method='PUT')
-        created = call_tool('apiverify_save_plans', save_plan)
+        created = call_tool('testpilot_save_plans', save_plan)
         assert not created.get('isError'), created
         if fixtures:
             assert not any(p['id'] == created['structuredContent']['plans'][0]['id'] for p in request('workspace')['plans'])
             request('projects/' + prepared['projectId'] + '/activate', {}, method='PUT')
         assert any(p['id'] == created['structuredContent']['plans'][0]['id'] for p in request('workspace')['plans'])
-        source_plan = call_tool('apiverify_get_plan_context', {'include_source': True, 'environment_id': 'local', 'api_ids': [get_api['id']]})
+        source_plan = call_tool('testpilot_get_plan_context', {'include_source': True, 'environment_id': 'local', 'api_ids': [get_api['id']]})
         assert not source_plan.get('isError') and source_plan['structuredContent']['context']['basis'] == 'sourceCode', source_plan
         if fixtures:
             assert len(result['structuredContent']['projects']) == 2
@@ -238,7 +244,7 @@ public class TypedResult {{ public int Status {{ get; set; }} public Dto Data {{
             assert len(request('projects')) == project_count
             assert len(preview['structuredContent']['projects']) == 1
             preview_id = preview['structuredContent']['previewId']
-            applied = call_tool('apiverify_scan_apis', {'action': 'apply', 'preview_id': preview_id})
+            applied = call_tool('testpilot_scan_apis', {'action': 'apply', 'preview_id': preview_id})
             assert not applied.get('isError'), applied
             assert len(request('projects')) == project_count
             directory_scan = scan({'source_path': str(Path(source) / 'Second')})
@@ -252,7 +258,7 @@ public class TypedResult {{ public int Status {{ get; set; }} public Dto Data {{
             assert 'GET:/Second/unknown' in changes['removed'], changes
             assert 'GET:/Second/renamed-unknown' in changes['added'], changes
             assert {a['id'] for a in request('workspace')['apis']} == before_routes
-            assert not call_tool('apiverify_scan_apis', {'action': 'apply', 'preview_id': preview_data['previewId']}).get('isError')
+            assert not call_tool('testpilot_scan_apis', {'action': 'apply', 'preview_id': preview_data['previewId']}).get('isError')
             assert not any(a['id'] == 'GET:/Second/unknown' for a in request('workspace')['apis'])
             print('PASS: MCP preview/apply, 25 retired HTTP routes, change confirmation and route removal, csproj/directory/root reuse without duplicate projects.')
             fixtures.cleanup()

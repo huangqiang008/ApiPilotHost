@@ -1,0 +1,145 @@
+main.access-login {
+  min-height: 100dvh;
+  display: grid;
+  grid-template-columns: 51% 49%;
+  padding: 0;
+  background: white;
+}
+.login-art {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 74% 58%, #234db1 0%, transparent 55%),
+    linear-gradient(149deg, #0f1c38, #142f68 70%, #10254f);
+  color: white;
+  padding: 6vh 5.5vw 0;
+}
+.login-art:before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(#b2caff40 0.9px, transparent 1px);
+  background-size: 24px 24px;
+  mask-image: linear-gradient(transparent 4%, #0008 50%, #000);
+}
+.wordmark {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.8px;
+}
+.wordmark img {
+  width: 39px;
+}
+.intro {
+  margin-top: clamp(48px, 14vh, 190px);
+  position: relative;
+}
+.intro h1 {
+  font-size: clamp(27px, 2.85vw, 50px);
+  line-height: 1.35;
+  letter-spacing: 0.01em;
+  margin: 0;
+  color: white;
+}
+.intro p {
+  color: #c6d7ff;
+  margin: 16px 0 0;
+  font-size: clamp(14px, 1.1vw, 19px);
+}
+.flight {
+  position: relative;
+  align-self: center;
+  width: 130%;
+  max-height: 51vh;
+  margin-top: 2vh;
+}
+.login-pane {
+  display: grid;
+  place-items: center;
+  padding: 48px 28px;
+}
+.login-box {
+  width: min(100%, 380px);
+}
+.login-box .wordmark {
+  display: none;
+}
+.login-box h2 {
+  font-size: 30px;
+  margin: 0;
+  letter-spacing: -0.6px;
+}
+.login-box > p {
+  margin: 8px 0 32px;
+  color: var(--muted);
+  font-size: 15px;
+}
+.login-box .el-form-item__label {
+  font-size: 14px;
+  font-weight: 500;
+  margin: 0;
+}
+.login-box .el-input {
+  height: 48px;
+  --el-input-border-radius: 8px;
+  font-size: 15px;
+  margin-top: 9px;
+}
+.login-box .el-input__wrapper {
+  padding: 0 15px;
+}
+.login-box .el-input__icon {
+  font-size: 18px;
+}
+.login-box button {
+  width: 100%;
+  height: 48px;
+  font-size: 16px;
+  border-radius: 8px;
+}
+#access-error {
+  min-height: 24px;
+  margin: 8px 0;
+  font-size: 13px;
+}
+@media (max-width: 780px) {
+  main.access-login {
+    display: block;
+    background: linear-gradient(165deg, #e7efff, #fff 45%);
+  }
+  .login-pane {
+    min-height: 100dvh;
+  }
+  .login-art {
+    display: none;
+  }
+  .login-box .wordmark {
+    display: flex;
+    margin-bottom: 40px;
+  }
+}
+
+.login-box .el-form-item {
+  margin-bottom: 0;
+}
+.login-box .el-form-item .el-form-item__label {
+  margin-bottom: 0;
+  line-height: 1.6;
+}
+.login-box #access-error {
+  height: auto;
+  min-height: 32px;
+  margin-top: 12px;
+}
+.login-box .el-button {
+  margin-top: 20px;
+}
+
+.login-box .el-form-item + .el-form-item {
+  margin-top: 18px;
+}

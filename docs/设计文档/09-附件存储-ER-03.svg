@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1300 642" width="1300" height="642" font-family="Microsoft YaHei, PingFang SC, sans-serif" role="img" aria-label="执行与报告实体关系图">
+<rect width="1300" height="642" rx="18" fill="#f3f7fb"/>
+<defs><marker id="arr2" markerWidth="9" markerHeight="9" refX="8" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 z" fill="#59718b"/></marker></defs><text x="26" y="46" font-size="25" font-weight="700" text-anchor="start" fill="#152f47">03   /   执行与报告</text>
+<path d="M700 40h48" stroke="#59718b" stroke-width="2"/><path d="M831 40h48" stroke="#59718b" stroke-width="2" stroke-dasharray="6 4"/><text x="758" y="46" font-size="16" font-weight="400" text-anchor="start" fill="#25425e">外键</text>
+<text x="890" y="46" font-size="16" font-weight="400" text-anchor="start" fill="#25425e">逻辑引用</text>
+<text x="1270" y="46" font-size="16" font-weight="400" text-anchor="end" fill="#59718b">箭头指向被引用表</text>
+<path d="M375 190 H472" stroke="#59718b" stroke-width="2" fill="none" stroke-dasharray="6 5" marker-end="url(#arr2)"/><text x="425" y="178" font-size="15" font-weight="500" text-anchor="middle" fill="#415e79">批量任务</text>
+<path d="M925 190 H828" stroke="#59718b" stroke-width="2" fill="none"  marker-end="url(#arr2)"/><text x="875" y="178" font-size="15" font-weight="500" text-anchor="middle" fill="#415e79">批次条目</text>
+<path d="M300 290 V337 H550 V399" stroke="#59718b" stroke-width="2" fill="none" stroke-dasharray="6 5" marker-end="url(#arr2)"/><text x="425" y="327" font-size="15" font-weight="500" text-anchor="middle" fill="#415e79">单计划</text>
+<path d="M1000 290 V337 H750 V399" stroke="#59718b" stroke-width="2" fill="none" stroke-dasharray="6 5" marker-end="url(#arr2)"/><text x="875" y="327" font-size="15" font-weight="500" text-anchor="middle" fill="#415e79">条目报告</text>
+<path d="M375 512 H472" stroke="#59718b" stroke-width="2" fill="none" stroke-dasharray="6 5" marker-end="url(#arr2)"/><text x="425" y="500" font-size="15" font-weight="500" text-anchor="middle" fill="#415e79">报告标识</text>
+<path d="M825 512 H922" stroke="#59718b" stroke-width="2" fill="none"  marker-end="url(#arr2)"/><text x="875" y="500" font-size="15" font-weight="500" text-anchor="middle" fill="#415e79">报告详情</text>
+<g data-table="av_execution" transform="translate(25,80)"><rect width="350" height="210" rx="12" fill="#fff" stroke="#bdcddd" stroke-width="1.5"/><path d="M12 0H338Q350 0 350 12V62H0V12Q0 0 12 0" fill="#214463"/><text x="16" y="26" font-size="19" font-weight="700" text-anchor="start" fill="#fff">执行任务</text>
+<text x="16" y="49" font-size="15" font-weight="400" text-anchor="start" fill="#f3faff">av_execution</text>
+<text x="332" y="37" font-size="14" font-weight="400" text-anchor="end" fill="#fff">15 列</text>
+<text x="15" y="89" font-size="13" font-weight="600" text-anchor="start" fill="#157668">PK</text>
+<text x="82" y="89" font-size="16" font-weight="500" text-anchor="start" fill="#1b3c57">execution_id</text>
+<text x="334" y="89" font-size="13" font-weight="400" text-anchor="end" fill="#54708c">VARCHAR(128)</text>
+<path d="M15 99h320" stroke="#e3ebf3"/><text x="15" y="123" font-size="13" font-weight="600" text-anchor="start" fill="#157668"></text>
+<text x="82" y="123" font-size="16" font-weight="500" text-anchor="start" fill="#1b3c57">kind</text>
+<text x="334" y="123" font-size="13" font-weight="400" text-anchor="end" fill="#54708c">VARCHAR(32)</text>
+<path d="M15 133h320" stroke="#e3ebf3"/><text x="15" y="157" font-size="13" font-weight="600" text-anchor="start" fill="#157668"></text>
+<text x="82" y="157" font-size="16" font-weight="500" text-anchor="start" fill="#1b3c57">status</text>
+<text x="334" y="157" font-size="13" font-weight="400" text-anchor="end" fill="#54708c">VARCHAR(32)</text>
+<path d="M15 167h320" stroke="#e3ebf3"/><text x="15" y="191" font-size="13" font-weight="600" text-anchor="start" fill="#157668">REF</text>
+<text x="82" y="191" font-size="16" font-weight="500" text-anchor="start" fill="#1b3c57">batch_id</text>
+<text x="334" y="191" font-size="13" font-weight="400" text-anchor="end" fill="#54708c">VARCHAR(128)</text>
+</g>
+<g data-table="av_batch_run" transform="translate(475,80)"><rect width="350" height="210" rx="12" fill="#fff" stroke="#bdcddd" stroke-width="1.5"/><path d="M12 0H338Q350 0 350 12V62H0V12Q0 0 12 0" fill="#126e74"/><text x="16" y="26" font-size="19" font-weight="700" text-anchor="start" fill="#fff">批次运行</text>
+<text x="16" y="49" font-size="15" font-weight="400" text-anchor="start" fill="#f3faff">av_batch_run</text>
+<text x="332" y="37" font-size="14" font-weight="400" text-anchor="end" fill="#fff">7 列</text>
+<text x="15" y="89" font-size="13" font-weight="600" text-anchor="start" fill="#157668">PK</text>
+<text x="82" y="89" font-size="16" font-weight="500" text-anchor="start" fill="#1b3c57">batch_id</text>
+<text x="334" y="89" font-size="13" font-weight="400" text-anchor="end" fill="#54708c">VARCHAR(128)</text>
+<path d="M15 99h320" stroke="#e3ebf3"/><text x="15" y="123" font-size="13" font-weight="600" text-anchor="start" fill="#157668">REF</text>
+<text x="82" y="123" font-size="16" font-weight="500" text-anchor="start" fill="#1b3c57">execution_id</text>
+<text x="334" y="123" font-size="13" font-weight="400" text-anchor="end" fill="#54708c">VARCHAR(128)</text>
+<path d="M15 133h320" stroke="#e3ebf3"/><text x="15" y="157" font-size="13" font-weight="600" text-anchor="start" fill="#157668"></text>
+<text x="82" y="157" font-size="16" font-weight="500" text-anchor="start" fill="#1b3c57">status</text>
+<text x="334" y="157" font-size="13" font-weight="400" text-anchor="end" fill="#54708c">VARCHAR(32)</text>
+<path d="M15 167h320" stroke="#e3ebf3"/><text x="15" y="191" font-size="13" font-weight="600" text-anchor="start" fill="#157668"></text>
+<text x="82" y="191" font-size="16" font-weight="500" text-anchor="start" fill="#1b3c57">started_at</text>
+<text x="334" y="191" font-size="13" font-weight="400" text-anchor="end" fill="#54708c">DATETIME(6)</text>
+</g>
+<g data-table="av_batch_item" transform="translate(925,80)"><rect width="350" height="210" rx="12" fill="#fff" stroke="#bdcddd" stroke-width="1.5"/><path d="M12 0H338Q350 0 350 12V62H0V12Q0 0 12 0" fill="#445993"/><text x="16" y="26" font-size="19" font-weight="700" text-anchor="start" fill="#fff">批次条目</text>
+<text x="16" y="49" font-size="15" font-weight="400" text-anchor="start" fill="#f3faff">av_batch_item</text>
+<text x="332" y="37" font-size="14" font-weight="400" text-anchor="end" fill="#fff">10 列</text>
+<text x="15" y="89" font-size="13" font-weight="600" text-anchor="start" fill="#157668">PK/FK</text>
+<text x="82" y="89" font-size="16" font-weight="500" text-anchor="start" fill="#1b3c57">batch_id</text>
+<text x="334" y="89" font-size="13" font-weight="400" text-anchor="end" fill="#54708c">VARCHAR(128)</text>
+<path d="M15 99h320" stroke="#e3ebf3"/><text x="15" y="123" font-size="13" font-weight="600" text-anchor="start" fill="#157668">PK</text>
+<text x="82" y="123" font-size="16" font-weight="500" text-anchor="start" fill="#1b3c57">seq</text>
+<text x="334" y="123" font-size="13" font-weight="400" text-anchor="end" fill="#54708c">INT</text>
+<path d="M15 133h320" stroke="#e3ebf3"/><text x="15" y="157" font-size="13" font-weight="600" text-anchor="start" fill="#157668">REF</text>
+<text x="82" y="157" font-size="16" font-weight="500" text-anchor="start" fill="#1b3c57">plan_id</text>
+<text x="334" y="157" font-size="13" font-weight="400" text-anchor="end" fill="#54708c">VARCHAR(128)</text>
+<path d="M15 167h320" stroke="#e3ebf3"/><text x="15" y="191" font-size="13" font-weight="600" text-anchor="start" fill="#157668">REF</text>
+<text x="82" y="191" font-size="16" font-weight="500" text-anchor="start" fill="#1b3c57">run_id</text>
+<text x="334" y="191" font-size="13" font-weight="400" text-anchor="end" fill="#54708c">VARCHAR(128)</text>
+</g>
+<g data-table="av_latest_result" transform="translate(25,402)"><rect width="350" height="210" rx="12" fill="#fff" stroke="#bdcddd" stroke-width="1.5"/><path d="M12 0H338Q350 0 350 12V62H0V12Q0 0 12 0" fill="#236e64"/><text x="16" y="26" font-size="19" font-weight="700" text-anchor="start" fill="#fff">最近执行结果</text>
+<text x="16" y="49" font-size="15" font-weight="400" text-anchor="start" fill="#f3faff">av_latest_result</text>
+<text x="332" y="37" font-size="14" font-weight="400" text-anchor="end" fill="#fff">8 列</text>
+<text x="15" y="89" font-size="13" font-weight="600" text-anchor="start" fill="#157668">PK/FK</text>
+<text x="82" y="89" font-size="16" font-weight="500" text-anchor="start" fill="#1b3c57">plan_id</text>
+<text x="334" y="89" font-size="13" font-weight="400" text-anchor="end" fill="#54708c">VARCHAR(128)</text>
+<path d="M15 99h320" stroke="#e3ebf3"/><text x="15" y="123" font-size="13" font-weight="600" text-anchor="start" fill="#157668"></text>
+<text x="82" y="123" font-size="16" font-weight="500" text-anchor="start" fill="#1b3c57">status</text>
+<text x="334" y="123" font-size="13" font-weight="400" text-anchor="end" fill="#54708c">VARCHAR(32)</text>
+<path d="M15 133h320" stroke="#e3ebf3"/><text x="15" y="157" font-size="13" font-weight="600" text-anchor="start" fill="#157668"></text>
+<text x="82" y="157" font-size="16" font-weight="500" text-anchor="start" fill="#1b3c57">start_ticks</text>
+<text x="334" y="157" font-size="13" font-weight="400" text-anchor="end" fill="#54708c">BIGINT</text>
+<path d="M15 167h320" stroke="#e3ebf3"/><text x="15" y="191" font-size="13" font-weight="600" text-anchor="start" fill="#157668">REF</text>
+<text x="82" y="191" font-size="16" font-weight="500" text-anchor="start" fill="#1b3c57">run_id</text>
+<text x="334" y="191" font-size="13" font-weight="400" text-anchor="end" fill="#54708c">VARCHAR(128)</text>
+</g>
+<g data-table="av_run" transform="translate(475,402)"><rect width="350" height="210" rx="12" fill="#fff" stroke="#bdcddd" stroke-width="1.5"/><path d="M12 0H338Q350 0 350 12V62H0V12Q0 0 12 0" fill="#215273"/><text x="16" y="26" font-size="19" font-weight="700" text-anchor="start" fill="#fff">报告摘要</text>
+<text x="16" y="49" font-size="15" font-weight="400" text-anchor="start" fill="#f3faff">av_run</text>
+<text x="332" y="37" font-size="14" font-weight="400" text-anchor="end" fill="#fff">22 列</text>
+<text x="15" y="89" font-size="13" font-weight="600" text-anchor="start" fill="#157668">PK</text>
+<text x="82" y="89" font-size="16" font-weight="500" text-anchor="start" fill="#1b3c57">run_id</text>
+<text x="334" y="89" font-size="13" font-weight="400" text-anchor="end" fill="#54708c">VARCHAR(128)</text>
+<path d="M15 99h320" stroke="#e3ebf3"/><text x="15" y="123" font-size="13" font-weight="600" text-anchor="start" fill="#157668">REF</text>
+<text x="82" y="123" font-size="16" font-weight="500" text-anchor="start" fill="#1b3c57">plan_id</text>
+<text x="334" y="123" font-size="13" font-weight="400" text-anchor="end" fill="#54708c">VARCHAR(128)</text>
+<path d="M15 133h320" stroke="#e3ebf3"/><text x="15" y="157" font-size="13" font-weight="600" text-anchor="start" fill="#157668"></text>
+<text x="82" y="157" font-size="16" font-weight="500" text-anchor="start" fill="#1b3c57">status</text>
+<text x="334" y="157" font-size="13" font-weight="400" text-anchor="end" fill="#54708c">VARCHAR(32)</text>
+<path d="M15 167h320" stroke="#e3ebf3"/><text x="15" y="191" font-size="13" font-weight="600" text-anchor="start" fill="#157668">FK</text>
+<text x="82" y="191" font-size="16" font-weight="500" text-anchor="start" fill="#1b3c57">detail_file</text>
+<text x="334" y="191" font-size="13" font-weight="400" text-anchor="end" fill="#54708c">BINARY(16)</text>
+</g>
+<g data-table="av_attachment" transform="translate(925,402)"><rect width="350" height="210" rx="12" fill="#fff" stroke="#bdcddd" stroke-width="1.5"/><path d="M12 0H338Q350 0 350 12V62H0V12Q0 0 12 0" fill="#75532d"/><text x="16" y="26" font-size="19" font-weight="700" text-anchor="start" fill="#fff">附件目录</text>
+<text x="16" y="49" font-size="15" font-weight="400" text-anchor="start" fill="#f3faff">av_attachment</text>
+<text x="332" y="37" font-size="14" font-weight="400" text-anchor="end" fill="#fff">15 列</text>
+<text x="15" y="89" font-size="13" font-weight="600" text-anchor="start" fill="#157668">PK</text>
+<text x="82" y="89" font-size="16" font-weight="500" text-anchor="start" fill="#1b3c57">attachment_id</text>
+<text x="334" y="89" font-size="13" font-weight="400" text-anchor="end" fill="#54708c">BINARY(16)</text>
+<path d="M15 99h320" stroke="#e3ebf3"/><text x="15" y="123" font-size="13" font-weight="600" text-anchor="start" fill="#157668"></text>
+<text x="82" y="123" font-size="16" font-weight="500" text-anchor="start" fill="#1b3c57">kind</text>
+<text x="334" y="123" font-size="13" font-weight="400" text-anchor="end" fill="#54708c">VARCHAR(24)</text>
+<path d="M15 133h320" stroke="#e3ebf3"/><text x="15" y="157" font-size="13" font-weight="600" text-anchor="start" fill="#157668"></text>
+<text x="82" y="157" font-size="16" font-weight="500" text-anchor="start" fill="#1b3c57">stored_bytes</text>
+<text x="334" y="157" font-size="13" font-weight="400" text-anchor="end" fill="#54708c">BIGINT</text>
+<path d="M15 167h320" stroke="#e3ebf3"/><text x="15" y="191" font-size="13" font-weight="600" text-anchor="start" fill="#157668"></text>
+<text x="82" y="191" font-size="16" font-weight="500" text-anchor="start" fill="#1b3c57">gc_after</text>
+<text x="334" y="191" font-size="13" font-weight="400" text-anchor="end" fill="#54708c">DATETIME(6)</text>
+</g>
+</svg>

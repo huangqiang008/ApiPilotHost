@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="TestPilot.Database/TestPilot.Database.csproj" />
+  <Project Path="TestPilot.Api/TestPilot.Api.csproj" />
+  <Project Path="tools/TestPilot.Export/TestPilot.Export.csproj" />
+  <Project Path="tests/AiContract/AiContract.csproj" />
+</Solution>

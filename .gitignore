@@ -6,8 +6,8 @@ publish/
 .vs/
 *.user
 *.suo
-tools/ApiPilot.Export/artifacts/
-tools/ApiVerify.Export/artifacts/
+/TestPilot.Api/data/
+tools/TestPilot.Export/artifacts/
 .openidea/
 .presentation-build/
 .slidep/

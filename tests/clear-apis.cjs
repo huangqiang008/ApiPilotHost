@@ -5,9 +5,9 @@ const { mkdtempSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const path = require('node:path');
 const root = path.resolve(__dirname, '..');
-const dll = process.env.APIPILOT_TEST_DLL || path.join(root, 'bin/Web/Debug/net10.0/ApiVerifyHost.dll');
-const data = mkdtempSync(path.join(tmpdir(), 'apiverify-clear-'));
-const base = 'http://127.0.0.1:17885/api/apiverify/';
+const dll = process.env.TESTPILOT_TEST_DLL || path.join(root, 'TestPilot.Api/bin/Web/Debug/net10.0/TestPilot.Api.dll');
+const data = mkdtempSync(path.join(tmpdir(), 'testpilot-clear-'));
+const base = 'http://127.0.0.1:17885/api/testpilot/';
 let host;
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function api(route, method = 'GET', body, status = 200) {
@@ -17,7 +17,7 @@ async function api(route, method = 'GET', body, status = 200) {
   return text ? JSON.parse(text) : null;
 }
 async function start() {
-  host = spawn('dotnet', [dll, '--Port', '17885'], { cwd: root, env: { ...process.env, APIVERIFY_DATA_DIR: data }, stdio: ['ignore', 'pipe', 'pipe'] });
+  host = spawn('dotnet', [dll, '--Port', '17885'], { cwd: root, env: { ...process.env, TESTPILOT_DATA_DIR: data }, stdio: ['ignore', 'pipe', 'pipe'] });
   let log = '';
   host.stdout.on('data', chunk => log += chunk);
   host.stderr.on('data', chunk => log += chunk);

@@ -1,22 +1,22 @@
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using FarmPaperlessService.ApiVerify;
+using TestPilot.Api;
 using Microsoft.AspNetCore.DataProtection;
 
 internal static class HeaderOverrideChecks
 {
     internal static async Task RunAsync()
     {
-        var previous = Environment.GetEnvironmentVariable("APIVERIFY_DATA_DIR");
-        Environment.SetEnvironmentVariable("APIVERIFY_DATA_DIR", Path.Combine(Path.GetTempPath(), "apiverify-headers-" + Guid.NewGuid().ToString("N")));
-        var store = new ApiVerifyStore(new EphemeralDataProtectionProvider());
-        Environment.SetEnvironmentVariable("APIVERIFY_DATA_DIR", previous);
-        var plan = new ApiVerifyPlan { Id = "headers", Name = "请求头覆盖", EnvironmentId = "local", Parameters = new() { new() { Name = "stepToken", Description = "步骤身份", Value = JsonValue.Create("step-value") } }, Steps = new() {
+        var previous = Environment.GetEnvironmentVariable("TESTPILOT_DATA_DIR");
+        Environment.SetEnvironmentVariable("TESTPILOT_DATA_DIR", Path.Combine(Path.GetTempPath(), "testpilot-headers-" + Guid.NewGuid().ToString("N")));
+        var store = new TestPilotStore(new EphemeralDataProtectionProvider());
+        Environment.SetEnvironmentVariable("TESTPILOT_DATA_DIR", previous);
+        var plan = new TestPilotPlan { Id = "headers", Name = "请求头覆盖", EnvironmentId = "local", Parameters = new() { new() { Name = "stepToken", Description = "步骤身份", Value = JsonValue.Create("step-value") } }, Steps = new() {
             new() { Id = "s", ApiId = "GET:/headers", Input = JsonNode.Parse("""{"headers":{"ToKeN":"{{stepToken}}","X-Context":"step-context"}}""")!.AsObject(), Assertions = new() { new() { Kind = "httpStatus", Expected = JsonSerializer.SerializeToElement(200) } } }
         } };
         await store.WriteAsync(s => { s.Workspace.Environments.Add(new() { Id = "local", BaseUrl = "http://fixture.invalid", Headers = new(StringComparer.OrdinalIgnoreCase) { ["token"] = "environment-value", ["X-Context"] = "environment-context" } }); s.Workspace.Apis.Add(new() { Id = "GET:/headers", Path = "/headers" }); s.Workspace.Plans.Add(plan); return true; });
-        var handler = new Capture(); var runner = new ApiVerifyRunner(new HttpClient(handler), store);
+        var handler = new Capture(); var runner = new TestPilotRunner(new HttpClient(handler), store);
         if (!(await runner.RunAsync(plan.Id)).Passed || !handler.Tokens.SequenceEqual(new[] { "step-value" }) || !handler.Contexts.SequenceEqual(new[] { "step-context" })) throw new Exception("步骤token或普通请求头被追加而未覆盖");
         plan.Steps[0].Input = new();
         await store.WriteAsync(s => { s.Workspace.Plans[0] = plan; return true; });
@@ -30,8 +30,8 @@ internal static class HeaderOverrideChecks
         plan.Steps[0].Input["query"] = JsonNode.Parse("""{"id":"{{stepToken}}"}""");
         if (!(await runner.ValidateAsync(plan)).Any(e => e.Contains("待补参数"))) throw new Exception("业务输入错误继承了认证凭据");
         plan.Steps[0].Input.Remove("query");
-        var noToken = new ApiVerifyEnvironment { Headers = new() };
-        if (ApiVerifyRunner.InheritedHeaders(plan, noToken).Count != 0) throw new Exception("无公共token仍标记继承");
+        var noToken = new TestPilotEnvironment { Headers = new() };
+        if (TestPilotRunner.InheritedHeaders(plan, noToken).Count != 0) throw new Exception("无公共token仍标记继承");
         plan.Parameters[0].Value = JsonValue.Create("invalid-explicit");
         await store.WriteAsync(s => { s.Workspace.Plans[0] = plan; return true; });
         await runner.RunAsync(plan.Id);

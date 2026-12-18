@@ -2,7 +2,7 @@
   "schema_version": 2,
   "diagram_type": "workflow",
   "meta": {
-    "title": "07  /  接口变更与计划复查 · ApiVerify",
+    "title": "07  /  接口变更与计划复查 · TestPilot",
     "locale": "zh-CN",
     "quality_profile": "showcase",
     "output": "docs/设计文档/07-接口变更与计划复查.html",
@@ -45,7 +45,7 @@
       "sublabel": "替换接口目录",
       "sources": [
         {
-          "path": "Core/ApiCatalog/ApiVerifyScans.cs",
+          "path": "TestPilot.Api/Services/ApiCatalog/TestPilotScans.cs",
           "line": 134,
           "end_line": 170
         }
@@ -61,7 +61,7 @@
       "sublabel": "补说明时也可能触发",
       "sources": [
         {
-          "path": "Core/Agent/ApiVerifyDescriptionSchemas.cs",
+          "path": "TestPilot.Api/Services/ApiCatalog/Descriptions/TestPilotDescriptionSchemas.cs",
           "line": 90,
           "end_line": 112
         }
@@ -77,12 +77,12 @@
       "sublabel": "按接口 ID 对比",
       "sources": [
         {
-          "path": "Core/ApiCatalog/ApiVerifyScans.cs",
+          "path": "TestPilot.Api/Services/ApiCatalog/TestPilotScans.cs",
           "line": 41,
           "end_line": 84
         },
         {
-          "path": "Core/Agent/ApiVerifyDescriptionSchemas.cs",
+          "path": "TestPilot.Api/Services/ApiCatalog/Descriptions/TestPilotDescriptionSchemas.cs",
           "line": 93,
           "end_line": 108
         }
@@ -98,7 +98,7 @@
       "sublabel": "是否影响已有接口",
       "sources": [
         {
-          "path": "Core/ApiCatalog/ApiVerifyScans.cs",
+          "path": "TestPilot.Api/Services/ApiCatalog/TestPilotScans.cs",
           "line": 49,
           "end_line": 85
         }
@@ -114,7 +114,7 @@
       "sublabel": "按步骤的接口 ID 匹配",
       "sources": [
         {
-          "path": "Core/ApiCatalog/ApiVerifyScans.cs",
+          "path": "TestPilot.Api/Services/ApiCatalog/TestPilotScans.cs",
           "line": 81,
           "end_line": 97
         }
@@ -130,7 +130,7 @@
       "sublabel": "保留原计划状态",
       "sources": [
         {
-          "path": "Core/ApiCatalog/ApiVerifyScans.cs",
+          "path": "TestPilot.Api/Services/ApiCatalog/TestPilotScans.cs",
           "line": 79,
           "end_line": 97
         }
@@ -146,17 +146,17 @@
       "sublabel": "保留旧定义和变化原因",
       "sources": [
         {
-          "path": "Core/ApiCatalog/ApiVerifyScans.cs",
+          "path": "TestPilot.Api/Services/ApiCatalog/TestPilotScans.cs",
           "line": 87,
           "end_line": 97
         },
         {
-          "path": "Core/ApiCatalog/ApiVerifyScans.cs",
+          "path": "TestPilot.Api/Services/ApiCatalog/TestPilotScans.cs",
           "line": 162,
           "end_line": 168
         },
         {
-          "path": "Core/ApiCatalog/ApiVerifyPlanSnapshot.cs",
+          "path": "TestPilot.Api/Services/ApiCatalog/TestPilotPlanSnapshot.cs",
           "line": 10,
           "end_line": 29
         }
@@ -172,12 +172,12 @@
       "sublabel": "允许读取和修订",
       "sources": [
         {
-          "path": "Core/Execution/ApiVerifyValidator.cs",
+          "path": "TestPilot.Api/Services/Executions/Engine/TestPilotValidator.cs",
           "line": 47,
           "end_line": 57
         },
         {
-          "path": "Core/Agent/ApiVerifyPlanGeneration.cs",
+          "path": "TestPilot.Api/Services/Plans/Generation/PlanGenerationService.cs",
           "line": 13,
           "end_line": 28
         }
@@ -193,12 +193,12 @@
       "sublabel": "是否采纳最新接口",
       "sources": [
         {
-          "path": "Core/Agent/ApiVerifyPlanGeneration.cs",
+          "path": "TestPilot.Api/Services/Plans/Generation/PlanGenerationService.cs",
           "line": 81,
           "end_line": 110
         },
         {
-          "path": "Core/Agent/ApiVerifyAgentInstructions.cs",
+          "path": "TestPilot.Api/Services/Plans/Generation/TestPilotAgentInstructions.cs",
           "line": 34,
           "end_line": 34
         }
@@ -214,12 +214,12 @@
       "sublabel": "继续保留复查要求",
       "sources": [
         {
-          "path": "Core/Agent/ApiVerifyPlanGeneration.cs",
+          "path": "TestPilot.Api/Services/Plans/Generation/PlanGenerationService.cs",
           "line": 103,
           "end_line": 108
         },
         {
-          "path": "Core/ApiCatalog/ApiVerifyPlanSnapshot.cs",
+          "path": "TestPilot.Api/Services/ApiCatalog/TestPilotPlanSnapshot.cs",
           "line": 45,
           "end_line": 59
         }
@@ -235,12 +235,12 @@
       "sublabel": "明确采纳当前目录",
       "sources": [
         {
-          "path": "Core/Agent/ApiVerifyPlanGeneration.cs",
+          "path": "TestPilot.Api/Services/Plans/Generation/PlanGenerationService.cs",
           "line": 103,
           "end_line": 111
         },
         {
-          "path": "Core/ApiCatalog/ApiVerifyPlanSnapshot.cs",
+          "path": "TestPilot.Api/Services/ApiCatalog/TestPilotPlanSnapshot.cs",
           "line": 12,
           "end_line": 32
         }
@@ -256,17 +256,17 @@
       "sublabel": "引用与断言是否有效",
       "sources": [
         {
-          "path": "Core/Execution/ApiVerifyValidator.cs",
+          "path": "TestPilot.Api/Services/Executions/Engine/TestPilotValidator.cs",
           "line": 129,
           "end_line": 136
         },
         {
-          "path": "Core/Agent/ApiVerifyPlanGeneration.cs",
+          "path": "TestPilot.Api/Services/Plans/Generation/PlanGenerationService.cs",
           "line": 108,
           "end_line": 123
         },
         {
-          "path": "Core/Infrastructure/ApiVerifyStore.cs",
+          "path": "TestPilot.Api/Repositories/Storage/TestPilotStore.cs",
           "line": 173,
           "end_line": 186
         }
@@ -282,12 +282,12 @@
       "sublabel": "修正接口或断言",
       "sources": [
         {
-          "path": "Core/Agent/ApiVerifyPlanGeneration.cs",
+          "path": "TestPilot.Api/Services/Plans/Generation/PlanGenerationService.cs",
           "line": 108,
           "end_line": 111
         },
         {
-          "path": "Core/Infrastructure/ApiVerifyStore.cs",
+          "path": "TestPilot.Api/Repositories/Storage/TestPilotStore.cs",
           "line": 173,
           "end_line": 186
         }
@@ -303,7 +303,7 @@
       "sublabel": "解除本次复查标记",
       "sources": [
         {
-          "path": "Core/Agent/ApiVerifyPlanGeneration.cs",
+          "path": "TestPilot.Api/Services/Plans/Generation/PlanGenerationService.cs",
           "line": 103,
           "end_line": 123
         }
@@ -319,12 +319,12 @@
       "sublabel": "就绪后才能启动",
       "sources": [
         {
-          "path": "Core/Web/ApiVerifyPlanController.cs",
+          "path": "TestPilot.Api/Controllers/PlanController.cs",
           "line": 17,
           "end_line": 25
         },
         {
-          "path": "Core/Execution/ApiVerifyValidator.cs",
+          "path": "TestPilot.Api/Services/Executions/Engine/TestPilotValidator.cs",
           "line": 47,
           "end_line": 57
         }

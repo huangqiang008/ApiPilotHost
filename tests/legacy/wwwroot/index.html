@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+ <meta charset="UTF-8">
+ <meta name="viewport" content="width=device-width,initial-scale=1">
+ <title>TestPilot · AI 自动化测试平台</title>
+ <link rel="stylesheet" href="css/app.css?v=20261215-structure">
+ <!-- 普通 defer 脚本按顺序执行，公共函数在前，工作台启动入口放在最后。 -->
+ <script src="js/common.js?v=20261215-structure" defer></script>
+ <script src="js/schema.js?v=20261215-structure" defer></script>
+ <script src="js/apis.js?v=20261215-structure" defer></script>
+ <script src="js/plans.js?v=20261215-structure" defer></script>
+ <script src="js/generation.js?v=20261215-structure" defer></script>
+ <script src="js/preparation.js?v=20261215-structure" defer></script>
+ <script src="js/execution.js?v=20261217-batch100" defer></script>
+ <script src="js/reports.js?v=20261215-structure" defer></script>
+ <script src="js/overview.js?v=20261217-batch100" defer></script>
+ <script src="js/mcp.js?v=20261215-structure" defer></script>
+ <script src="js/settings.js?v=20261216-project-storage" defer></script>
+ <script src="js/cleanup.js?v=20261215-structure" defer></script>
+ <script src="js/app.js?v=20261215-structure" defer></script>
+</head>
+<body>
+<header><strong><span class="logo">T</span> TestPilot <small>AI 自动化测试平台</small></strong><span class="workspace-name">API 工作区</span><select id="project-picker" aria-label="当前项目"></select><button id="refresh">刷新</button><span id="mcp-status" class="muted">MCP</span></header>
+<div class="shell no-sidebar"><nav><button data-view="overview" class="active"><b>▦</b>总览</button><button data-view="apis"><b>⌘</b>APIs</button><button data-view="plans"><b>▷</b>AI计划</button><button data-view="runs"><b>◷</b>执行记录</button><button data-view="mcp"><b>◇</b>MCP</button><button data-view="settings"><b>⚙</b>设置</button><span class="local-label">LOCAL</span></nav><aside hidden><div id="sidebar-title"></div><input id="search" placeholder="搜索…" autocomplete="off"><div id="plan-actions" class="plan-actions" role="group" aria-label="计划操作" hidden></div><div id="group-controls" class="group-controls" role="group" aria-label="分组显示" hidden><span>分组</span><div><button id="expand-groups">全部展开</button><button id="collapse-groups">全部折叠</button></div></div><div id="run-filters" class="run-filters" hidden><label>结果<select id="run-status-filter"><option value="all">全部结果</option><option value="failed">失败</option><option value="passed">通过</option><option value="cancelled">已取消</option></select></label><label>时间<select id="run-time-filter"><option value="all">全部时间</option><option value="1">今天</option><option value="7">最近7天</option><option value="30">最近30天</option></select></label></div><div id="sidebar"></div><div class="sidebar-footer" id="counts"></div></aside><main id="main"><p class="empty">正在读取工作区…</p></main></div><div id="toast" role="status"></div>
+</body></html>

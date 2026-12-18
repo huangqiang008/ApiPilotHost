@@ -5,9 +5,9 @@ import tempfile
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
-exporter = root / 'tools/ApiVerify.Export/ApiVerify.Export.csproj'
+exporter = root / 'tools/TestPilot.Export/TestPilot.Export.csproj'
 
-with tempfile.TemporaryDirectory(prefix='apiverify-response-') as temporary:
+with tempfile.TemporaryDirectory(prefix='testpilot-response-') as temporary:
     folder = Path(temporary)
     project = folder / 'ResponseFixture.csproj'
     project.write_text('''<Project Sdk="Microsoft.NET.Sdk.Web"><PropertyGroup>

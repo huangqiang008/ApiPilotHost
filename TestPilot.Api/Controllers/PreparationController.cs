@@ -1,0 +1,23 @@
+using Microsoft.AspNetCore.Mvc;
+
+namespace TestPilot.Api.Controllers;
+
+public sealed class PreparationController(IPreparationService service) : ApiControllerBase
+{
+    [HttpGet("preparations")]
+    public Task<PreparationOverviewDto> Preparations(CancellationToken ct) => service.PreparationsAsync(ct);
+
+    [HttpPut("preparations")]
+    [RequestSizeLimit(TestPilotUploadLimits.MaxPreparationBytes)]
+    public Task<PreparationOverviewDto> SavePreparations([FromBody] TestPilotPreparationBatchRequest request, CancellationToken ct) =>
+        service.SavePreparationsAsync(request, ct);
+
+    [HttpGet("plans/{id}/preparation")]
+    public async Task<ActionResult<PreparationDto>> Preparation(string id, CancellationToken ct) =>
+        await service.PreparationAsync(id, ct) is { } result ? Ok(result) : NotFound();
+
+    [HttpPut("plans/{id}/preparation")]
+    [RequestSizeLimit(TestPilotUploadLimits.MaxPreparationBytes)]
+    public Task<PreparationDto> SavePreparation(string id, [FromBody] TestPilotPreparationRequest request, CancellationToken ct) =>
+        service.SavePreparationAsync(id, request, ct);
+}

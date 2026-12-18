@@ -1,6 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using FarmPaperlessService.ApiVerify;
+using TestPilot.Api;
 using Microsoft.AspNetCore.DataProtection;
 
 internal static class DescriptionSchemaChecks
@@ -11,7 +11,7 @@ internal static class DescriptionSchemaChecks
 
     internal static async Task RunAsync()
     {
-        var root = Path.Combine(Path.GetTempPath(), "apiverify-description-schema-" + Guid.NewGuid().ToString("N"));
+        var root = Path.Combine(Path.GetTempPath(), "testpilot-description-schema-" + Guid.NewGuid().ToString("N"));
         var web = Path.Combine(root, "Web"); var shared = Path.Combine(root, "Shared");
         Directory.CreateDirectory(web); Directory.CreateDirectory(shared);
         var projectFile = Path.Combine(web, "Fixture.csproj");
@@ -21,12 +21,12 @@ internal static class DescriptionSchemaChecks
         const string evidence = "name stores the display name";
         await File.WriteAllTextAsync(sharedSource, "public class Dto { public string name {get;set;} } // " + evidence);
         await File.WriteAllTextAsync(Path.Combine(web, "FixtureController.cs"), "public class FixtureController { public object Direct() => new { total = 1 }; }");
-        var previous = Environment.GetEnvironmentVariable("APIVERIFY_DATA_DIR");
-        Environment.SetEnvironmentVariable("APIVERIFY_DATA_DIR", Path.Combine(root, "state"));
+        var previous = Environment.GetEnvironmentVariable("TESTPILOT_DATA_DIR");
+        Environment.SetEnvironmentVariable("TESTPILOT_DATA_DIR", Path.Combine(root, "state"));
         try
         {
             var protection = new EphemeralDataProtectionProvider();
-            var store = new ApiVerifyStore(protection);
+            var store = new TestPilotStore(protection);
             using var oldDocument = JsonDocument.Parse("""
                 {"openapi":"3.0.1","paths":{
                   "/Direct":{"get":{"responses":{"200":{"description":"保存的响应说明","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Result"}},"text/json":{"schema":{"$ref":"#/components/schemas/Result"}}}}}}},
@@ -34,15 +34,15 @@ internal static class DescriptionSchemaChecks
                   "/Unknown":{"get":{"responses":{"200":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/Result"}}}}}}}},
                  "components":{"schemas":{"Result":{"type":"object","properties":{"status":{"type":"integer","description":"[AI 推断] 保存的业务状态"},"data":{"type":"object","nullable":true,"description":"[AI 推断] 接口返回的业务数据"},"description":{"type":"string"}}},"Dto":{"type":"object","properties":{"name":{"type":"string","description":"[AI 推断] 保存的显示名称"},"description":{"type":"string","description":"[AI 推断] 保存的业务备注"}}}}}}
                 """);
-            var workspace = new ApiVerifyWorkspace();
-            ApiVerifyOpenApiImporter.Import(workspace, oldDocument.RootElement);
+            var workspace = new TestPilotWorkspace();
+            TestPilotOpenApiImporter.Import(workspace, oldDocument.RootElement);
             var direct = workspace.Apis.First(a => a.Path == "/Direct");
             direct.Description = "已有接口说明"; direct.Notes = "用户备注"; direct.Tags.Add("用户标签");
             direct.RequestSchema = Element(new { type = "string", description = "已有请求定义" });
             workspace.Plans.Add(new() { Id = "saved", ReviewReasons = new() { "已有审核原因" }, Steps = new() { new() { Id = "read", ApiId = direct.Id } } });
             await store.WriteAsync(s => { s.Projects[0].SourcePath = projectFile; s.Workspace = workspace; return true; });
             var scans = 0; var field = "total"; var fail = false;
-            var schemas = new ApiVerifyDescriptionSchemas(store) { Scan = (_, _, _) =>
+            var schemas = new TestPilotDescriptionSchemas(store) { Scan = (_, _, _) =>
             {
                 scans++;
                 if (fail) throw new InvalidOperationException("fixture scan failed");
@@ -67,7 +67,7 @@ internal static class DescriptionSchemaChecks
                 return Task.FromResult(JsonDocument.Parse(new JsonObject { ["openapi"] = "3.0.1", ["paths"] = paths,
                     ["components"] = JsonNode.Parse("""{"schemas":{"Dto":{"type":"object","properties":{"name":{"type":"string"},"description":{"type":"string"}}}}}""") }.ToJsonString()));
             } };
-            var service = new ApiVerifyDescriptionService(store, schemas);
+            var service = new TestPilotDescriptionService(store, schemas);
             try { await service.GetContextAsync("GET:/Missing", default); throw new Exception("不存在的接口取得了上下文"); }
             catch (KeyNotFoundException) { }
             Check(scans == 0, "无效接口触发了源码扫描");
@@ -85,7 +85,7 @@ internal static class DescriptionSchemaChecks
             Check(result.GetProperty("added").GetInt32() == 1, "未保存新展开的返回字段说明");
             await service.GetContextAsync(direct.Id, default);
             var saved = await store.ReadAsync(s => s.Workspace);
-            JsonElement Data(ApiVerifyWorkspace w, string route) => w.Apis.First(a => a.Path == route).Responses.GetProperty("200").GetProperty("content").GetProperty("application/json").GetProperty("schema").GetProperty("properties").GetProperty("data");
+            JsonElement Data(TestPilotWorkspace w, string route) => w.Apis.First(a => a.Path == route).Responses.GetProperty("200").GetProperty("content").GetProperty("application/json").GetProperty("schema").GetProperty("properties").GetProperty("data");
             Check(Data(saved, "/Direct").GetProperty("properties").GetProperty("total").GetProperty("description").GetString() == "[AI 推断] 返回记录总数", "重新读取上下文丢失已保存说明");
             Check(Data(saved, "/Other").GetProperty("properties").EnumerateObject().Select(p => p.Name).SequenceEqual(new[] { "url" }), "不同接口的 data 结构混在一起");
             var refreshed = saved.Apis.First(a => a.Id == direct.Id);
@@ -117,7 +117,7 @@ internal static class DescriptionSchemaChecks
             Check(Element(await store.ReadAsync(s => s.Workspace.Apis)).GetRawText() == beforeFailure, "扫描失败覆盖了接口目录");
             fail = false;
             Check((await schemas.RefreshAsync("local", default)).Status == "partial" && scans == 4, "失败结果被缓存，不能重试");
-            var reopened = await new ApiVerifyStore(protection).ReadAsync(s => s.Workspace);
+            var reopened = await new TestPilotStore(protection).ReadAsync(s => s.Workspace);
             Check(Data(reopened, "/Direct").GetProperty("properties").TryGetProperty("updatedTotal", out _), "展开结构未持久保存");
             using var cancelled = new CancellationTokenSource(); cancelled.Cancel();
             try { await schemas.RefreshAsync("local", cancelled.Token); throw new Exception("吞掉了取消信号"); } catch (OperationCanceledException) { }
@@ -125,7 +125,7 @@ internal static class DescriptionSchemaChecks
         }
         finally
         {
-            Environment.SetEnvironmentVariable("APIVERIFY_DATA_DIR", previous);
+            Environment.SetEnvironmentVariable("TESTPILOT_DATA_DIR", previous);
             Directory.Delete(root, true);
         }
     }

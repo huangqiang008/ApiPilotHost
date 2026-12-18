@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <DefaultItemExcludes>$(DefaultItemExcludes);data/**</DefaultItemExcludes>
+    <TargetFramework>net10.0</TargetFramework>
+    <!-- 已有 MCP 客户端可能常驻 bin/Debug 下的程序，Web 调试使用独立输出。 -->
+    <OutputPath Condition="'$(Configuration)' == 'Debug' and '$(UseArtifactsOutput)' != 'true'">bin/Web/Debug/</OutputPath>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Serilog.Extensions.Logging" Version="8.0.0" />
+    <PackageReference Include="Serilog.Sinks.File" Version="7.0.0" />
+    <ProjectReference Include="../TestPilot.Database/TestPilot.Database.csproj" />
+    <InternalsVisibleTo Include="AiContract" />
+    <Content Include="../docs/api/openapi.json" Link="docs/api/openapi.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <PropertyGroup>
+    <BuildWeb Condition="'$(BuildWeb)' == '' and '$(BuildingInsideVisualStudio)' == 'true' and '$(DesignTimeBuild)' != 'true'">true</BuildWeb>
+    <ClientRoot>$(MSBuildProjectDirectory)/../TestPilot.Web</ClientRoot>
+    <ExporterOutput>$(MSBuildProjectDirectory)/obj/$(Configuration)/exporter/</ExporterOutput>
+  </PropertyGroup>
+
+  <!-- API 独立构建无需 Node。整站启动和发布使用同一套 Vue 构建步骤。 -->
+  <Target Name="RestoreClient" Inputs="$(ClientRoot)/package-lock.json;$(ClientRoot)/package.json" Outputs="$(ClientRoot)/node_modules/.testpilot-installed">
+    <Exec WorkingDirectory="$(ClientRoot)" Command="npm ci" />
+    <Touch Files="$(ClientRoot)/node_modules/.testpilot-installed" AlwaysCreate="true" />
+  </Target>
+  <Target Name="BuildClient" DependsOnTargets="RestoreClient">
+    <Exec WorkingDirectory="$(ClientRoot)" Command="npm run build" />
+  </Target>
+  <Target Name="BuildWorkspaceClient" AfterTargets="Build" Condition="'$(BuildWeb)' == 'true'" DependsOnTargets="BuildClient" />
+  <Target Name="PublishWorkspace" AfterTargets="ComputeFilesToPublish" DependsOnTargets="BuildClient">
+    <Exec Command="dotnet publish &quot;../tools/TestPilot.Export/TestPilot.Export.csproj&quot; -c $(Configuration) -o &quot;$(ExporterOutput)&quot; -v:q" />
+    <ItemGroup>
+      <ClientAsset Include="$(ClientRoot)/dist/**/*" />
+      <ExporterFile Include="$(ExporterOutput)**/*" />
+      <ResolvedFileToPublish Include="@(ClientAsset)" RelativePath="wwwroot/%(RecursiveDir)%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
+      <ResolvedFileToPublish Include="@(ExporterFile)" RelativePath="tools/TestPilot.Export/%(RecursiveDir)%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+</Project>

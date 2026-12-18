@@ -23,11 +23,11 @@
 
 ## 源码入口
 
-- [Core/ApiCatalog/ApiVerifyProjectScanner.cs](../../Core/ApiCatalog/ApiVerifyProjectScanner.cs)
-- [tools/ApiVerify.Export/Program.cs](../../tools/ApiVerify.Export/Program.cs)
-- [tools/ApiVerify.Export/ResponseDataInference.cs](../../tools/ApiVerify.Export/ResponseDataInference.cs)
-- [Core/ApiCatalog/ApiVerifyOpenApiImporter.cs](../../Core/ApiCatalog/ApiVerifyOpenApiImporter.cs)
-- [Core/ApiCatalog/ApiVerifyScans.cs](../../Core/ApiCatalog/ApiVerifyScans.cs)
+- [TestPilot.Api/Services/ApiCatalog/TestPilotProjectScanner.cs](../../TestPilot.Api/Services/ApiCatalog/TestPilotProjectScanner.cs)
+- [tools/TestPilot.Export/Program.cs](../../tools/TestPilot.Export/Program.cs)
+- [tools/TestPilot.Export/ResponseDataInference.cs](../../tools/TestPilot.Export/ResponseDataInference.cs)
+- [TestPilot.Api/Services/ApiCatalog/TestPilotOpenApiImporter.cs](../../TestPilot.Api/Services/ApiCatalog/TestPilotOpenApiImporter.cs)
+- [TestPilot.Api/Services/ApiCatalog/TestPilotScans.cs](../../TestPilot.Api/Services/ApiCatalog/TestPilotScans.cs)
 
 **关联图**　[03 AI 自动补全接口说明](./03-AI自动补全接口说明.html) · [07 接口变更与计划复查](./07-接口变更与计划复查.html)
 

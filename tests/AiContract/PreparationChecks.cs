@@ -1,6 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using FarmPaperlessService.ApiVerify;
+using TestPilot.Api;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -9,13 +9,13 @@ internal static class PreparationChecks
 {
     internal static async Task RunAsync()
     {
-        var oldRoot = Environment.GetEnvironmentVariable("APIVERIFY_DATA_DIR");
-        Environment.SetEnvironmentVariable("APIVERIFY_DATA_DIR", Path.Combine(Path.GetTempPath(), "apiverify-inputs-" + Guid.NewGuid().ToString("N")));
-        var store = new ApiVerifyStore(new EphemeralDataProtectionProvider());
-        Environment.SetEnvironmentVariable("APIVERIFY_DATA_DIR", oldRoot);
+        var oldRoot = Environment.GetEnvironmentVariable("TESTPILOT_DATA_DIR");
+        Environment.SetEnvironmentVariable("TESTPILOT_DATA_DIR", Path.Combine(Path.GetTempPath(), "testpilot-inputs-" + Guid.NewGuid().ToString("N")));
+        var store = new TestPilotStore(new EphemeralDataProtectionProvider());
+        Environment.SetEnvironmentVariable("TESTPILOT_DATA_DIR", oldRoot);
         var json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
         void Check(bool condition, string message) { if (!condition) throw new Exception(message); }
-        ApiVerifyPlan Plan(string id) => new() { Id = id, Name = id, EnvironmentId = "local", Parameters = new() {
+        TestPilotPlan Plan(string id) => new() { Id = id, Name = id, EnvironmentId = "local", Parameters = new() {
             new() { Name = "count", Description = "数量", Type = "integer" },
             new() { Name = "enabled", Description = "开关", Type = "boolean" },
             new() { Name = "token", Description = "认证", Type = "string" },
@@ -25,41 +25,44 @@ internal static class PreparationChecks
             Environments = new() { new() { Id = "local", BaseUrl = "http://fixture.invalid", Headers = new() { ["token"] = "SECRET" } }, new() { Id = "empty", BaseUrl = "http://fixture.invalid" } },
             Plans = new() { Plan("first"), Plan("second") } }; return true; });
         using var http = new HttpClient(new NoRequests());
-        var controller = new ApiVerifyController(store, null!, NullLogger<ApiVerifyController>.Instance);
-        async Task<JsonElement> Overview() => JsonSerializer.SerializeToElement(((OkObjectResult)await controller.Preparations(default)).Value, json);
-        async Task<ApiVerifyPreparationBatchRequest> Request(params string[] ids)
+        using var hostFixture = ControllerFixture.Create(store);
+        using var requestScope = hostFixture.Services.CreateScope();
+        var servicesForTest = requestScope.ServiceProvider;
+        var controller = ActivatorUtilities.CreateInstance<PreparationController>(servicesForTest);
+        async Task<JsonElement> Overview() => JsonSerializer.SerializeToElement(await controller.Preparations(default), json);
+        async Task<TestPilotPreparationBatchRequest> Request(params string[] ids)
         {
             var view = await Overview();
-            return new() { ProjectId = "local", EnvironmentRevision = view.GetProperty("environmentRevision").GetString()!, Items = ids.Select(id => new ApiVerifyPreparationItem {
+            return new() { ProjectId = "local", EnvironmentRevision = view.GetProperty("environmentRevision").GetString()!, Items = ids.Select(id => new TestPilotPreparationItem {
                 PlanId = id, EnvironmentId = "local", Revision = view.GetProperty("items").EnumerateArray().First(i => i.GetProperty("planId").GetString() == id).GetProperty("revision").GetString()!,
                 Values = new() { ["count"] = JsonValue.Create(0), ["enabled"] = JsonValue.Create(false) } }).ToList() };
         }
         var view = await Overview();
         Check(!view.ToString().Contains("SECRET") && !view.ToString().Contains("YWJj"), "集中查询泄漏环境凭据或传送文件内容");
         Check(view.GetProperty("items")[0].GetProperty("inheritedHeaders").GetProperty("token").GetString() == "token", "未识别公共认证");
-        Check(await controller.SavePreparations(await Request("first", "second"), default) is OkObjectResult, "合法集中输入保存失败");
+        Check(await ControllerFixture.Status(controller.SavePreparations(await Request("first", "second"), default)) == 200, "合法集中输入保存失败");
         Check(await store.ReadAsync(s => s.Workspace.Plans.All(p => p.Parameters[0].Value!.GetValue<int>() == 0 && !p.Parameters[1].Value!.GetValue<bool>() && p.Parameters[2].Value is null && p.Parameters[3].Value!["base64"]!.GetValue<string>() == "YWJj")), "零值/false丢失、凭据被持久化或已有文件丢失");
         var invalid = await Request("first", "second");invalid.Items[0].Values["count"] = JsonValue.Create(12);invalid.Items[1].Values["count"] = JsonValue.Create("bad");
-        Check(await controller.SavePreparations(invalid, default) is BadRequestObjectResult, "非法类型未拒绝");
+        Check(await ControllerFixture.Status(controller.SavePreparations(invalid, default)) == 400, "非法类型未拒绝");
         Check(await store.ReadAsync(s => s.Workspace.Plans[0].Parameters[0].Value!.GetValue<int>() == 0), "后项失败造成部分保存");
         invalid = await Request("first");invalid.Items[0].Values["file"] = JsonNode.Parse("""{"fileName":"bad","base64":"!"}""");
-        Check(await controller.SavePreparations(invalid, default) is BadRequestObjectResult, "损坏文件未拒绝");
+        Check(await ControllerFixture.Status(controller.SavePreparations(invalid, default)) == 400, "损坏文件未拒绝");
         invalid = await Request("first");invalid.Items[0].Values["unknown"] = JsonValue.Create(1);
-        Check(await controller.SavePreparations(invalid, default) is BadRequestObjectResult, "额外参数可写入");
+        Check(await ControllerFixture.Status(controller.SavePreparations(invalid, default)) == 400, "额外参数可写入");
         var stale = await Request("first", "second");await store.WriteAsync(s => { s.Workspace.Plans[1].Description = "AI更新"; return true; });
-        Check(await controller.SavePreparations(stale, default) is ConflictObjectResult, "计划并发更新未拒绝");
+        Check(await ControllerFixture.Status(controller.SavePreparations(stale, default)) == 409, "计划并发更新未拒绝");
         stale = await Request("first");await store.WriteAsync(s => { s.Workspace.Environments[0].Headers["token"] = "NEW"; return true; });
-        Check(await controller.SavePreparations(stale, default) is ConflictObjectResult, "环境并发更新未拒绝");
+        Check(await ControllerFixture.Status(controller.SavePreparations(stale, default)) == 409, "环境并发更新未拒绝");
         invalid = await Request("first");invalid.ProjectId = "foreign";
-        Check(await controller.SavePreparations(invalid, default) is ConflictObjectResult, "跨项目输入未拒绝");
+        Check(await ControllerFixture.Status(controller.SavePreparations(invalid, default)) == 409, "跨项目输入未拒绝");
         invalid = await Request("first");invalid.Items.Add(invalid.Items[0]);
-        Check(await controller.SavePreparations(invalid, default) is BadRequestObjectResult, "重复计划未拒绝");
+        Check(await ControllerFixture.Status(controller.SavePreparations(invalid, default)) == 400, "重复计划未拒绝");
         var switchEnvironment = await Request("first");switchEnvironment.Items[0].EnvironmentId = "empty";
-        Check(await controller.SavePreparations(switchEnvironment, default) is OkObjectResult, "切换环境不能保存");
+        Check(await ControllerFixture.Status(controller.SavePreparations(switchEnvironment, default)) == 200, "切换环境不能保存");
         view = await Overview();
         Check(view.GetProperty("items")[0].GetProperty("errors").EnumerateArray().Any(e => e.GetString()!.Contains("待补参数 token")), "切换环境未重新检查认证");
         await store.WriteAsync(s => { s.Workspace.Plans[1].Design = new() { PendingConfirmations = new() { "权限规则未知" } }; return true; });
-        Check(await controller.SavePreparations(await Request("second"), default) is OkObjectResult, "业务预期待确认影响输入保存");
+        Check(await ControllerFixture.Status(controller.SavePreparations(await Request("second"), default)) == 200, "业务预期待确认影响输入保存");
         Check((await Overview()).GetProperty("items")[1].GetProperty("errors").EnumerateArray().Any(e => e.GetString()!.Contains("预期待确认")), "输入保存错误解除业务规则阻塞");
         Console.WriteLine("PASS: centralized typed preparation, inherited auth without persisted secrets, file metadata/preservation, atomic rollback, plan/environment conflicts, project isolation and pending rules. No HTTP requests.");
     }

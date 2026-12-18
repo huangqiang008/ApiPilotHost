@@ -1,5 +1,5 @@
 using System.Text.Json;
-using FarmPaperlessService.ApiVerify;
+using TestPilot.Api;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -11,45 +11,45 @@ internal static class ResultOverviewChecks
         var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
         var now = DateTimeOffset.UtcNow;
         void Check(bool value, string message) { if (!value) throw new Exception(message); }
-        var workspace = new ApiVerifyWorkspace { ProjectId = "local",
+        var workspace = new TestPilotWorkspace { ProjectId = "local",
             Environments = new() { new() { Id = "local", BaseUrl = "http://fixture.invalid" } },
             Apis = new() { new() { Id = "GET:/test", Path = "/test" } },
-            Plans = new[] { "fixed", "failed", "cancel", "new", "running", "interrupted", "legacy", "queued" }.Select(id => new ApiVerifyPlan {
+            Plans = new[] { "fixed", "failed", "cancel", "new", "running", "interrupted", "legacy", "queued" }.Select(id => new TestPilotPlan {
                 Id = id, Name = id, Category = "业务", EnvironmentId = "local", UpdatedAt = now.AddDays(1), Steps = new() { new() {
                     Id = "s", ApiId = "GET:/test", Assertions = new() { new() { Kind = "httpStatus", Expected = JsonSerializer.SerializeToElement(200) } }
                 } }
             }).ToList() };
-        ApiVerifyRun Run(string id, string status, int minutes) => new() { Id = id + minutes, PlanId = id, Status = status, Passed = status is "passed" or "cancelled", StartedAt = now.AddMinutes(minutes) };
+        TestPilotRun Run(string id, string status, int minutes) => new() { Id = id + minutes, PlanId = id, Status = status, Passed = status is "passed" or "cancelled", StartedAt = now.AddMinutes(minutes) };
         workspace.Runs.AddRange(new[] { Run("fixed", "failed", -20), Run("failed", "passed", -19), Run("fixed", "passed", -10),
             Run("cancel", "passed", -20), Run("cancel", "cancelled", -10), Run("failed", "failed", -10), Run("legacy", "completed", -10), Run("deleted", "failed", -1), Run("queued", "passed", -1) });
         workspace.Runs.First(r => r.PlanId == "legacy").Passed = true;
-        var executions = new List<ApiVerifyExecution> {
+        var executions = new List<TestPilotExecution> {
             new() { ProjectId = "local", TargetId = "running", StartedAt = now, Status = "running" },
             new() { ProjectId = "other", TargetId = "fixed", StartedAt = now, Status = "failed" },
             new() { ProjectId = "local", TargetId = "interrupted", StartedAt = now, Status = "interrupted" },
             new() { ProjectId = "local", Kind = "batch", StartedAt = now, Status = "cancelled", SuiteRun = new() { Items = new() { new() { PlanId = "queued", Status = "cancelled" } } } }
         };
-        JsonElement View() => JsonSerializer.SerializeToElement(ApiVerifyResultOverview.Build(workspace, executions), options);
+        JsonElement View() => JsonSerializer.SerializeToElement(TestPilotResultOverview.Build(workspace, executions), options);
         string Status(string id) => View().GetProperty("items").EnumerateArray().First(i => i.GetProperty("planId").GetString() == id).GetProperty("status").GetString()!;
         Check(Status("fixed") == "passed", "第一次失败后通过未更新，或计划修改清除了结果");
         Check(Status("failed") == "failed" && Status("cancel") == "cancelled", "最新失败/取消回退到了旧通过");
         Check(Status("new") == "not_run" && Status("running") == "running" && Status("interrupted") == "interrupted", "未执行/执行中/中断状态不正确");
         Check(Status("legacy") == "passed" && Status("queued") == "passed", "旧状态或未启动队列覆盖了真实结果");
         Check(View().GetProperty("total").GetInt32() == 8 && View().GetProperty("counts").EnumerateObject().Sum(p => p.Value.GetInt32()) == 8, "历史执行重复计数或删除计划进入总数");
-        ApiVerifyResultOverview.Remember(workspace, Run("fixed", "passed", -10));
+        TestPilotResultOverview.Remember(workspace, Run("fixed", "passed", -10));
         workspace.Runs.Clear();executions.Clear();
         Check(Status("fixed") == "passed" && Status("cancel") == "cancelled", "历史报告裁剪丢失最近状态");
-        ApiVerifyResultOverview.Remember(workspace, Run("fixed", "failed", -15));
+        TestPilotResultOverview.Remember(workspace, Run("fixed", "failed", -15));
         Check(Status("fixed") == "passed", "较早启动且较晚完成的执行覆盖了较新的结果");
         var item = View().GetProperty("items").EnumerateArray().First(i => i.GetProperty("planId").GetString() == "fixed");
         Check(!item.GetProperty("reportAvailable").GetBoolean(), "被裁剪报告仍提供打开入口");
-        var old = Environment.GetEnvironmentVariable("APIVERIFY_DATA_DIR");
-        Environment.SetEnvironmentVariable("APIVERIFY_DATA_DIR", Path.Combine(Path.GetTempPath(), "apiverify-results-" + Guid.NewGuid().ToString("N")));
+        var old = Environment.GetEnvironmentVariable("TESTPILOT_DATA_DIR");
+        Environment.SetEnvironmentVariable("TESTPILOT_DATA_DIR", Path.Combine(Path.GetTempPath(), "testpilot-results-" + Guid.NewGuid().ToString("N")));
         try
         {
-            var provider = new EphemeralDataProtectionProvider();var store = new ApiVerifyStore(provider);
+            var provider = new EphemeralDataProtectionProvider();var store = new TestPilotStore(provider);
             await store.WriteAsync(s => { s.Workspace = workspace; return true; });
-            Check(await new ApiVerifyStore(provider).ReadAsync(s => s.Workspace.LatestResults.Any(r => r.PlanId == "fixed" && r.Status == "passed")), "最近状态未持久化");
+            Check(await new TestPilotStore(provider).ReadAsync(s => s.Workspace.LatestResults.Any(r => r.PlanId == "fixed" && r.Status == "passed")), "最近状态未持久化");
             // 第 51 份仍是该计划的最近报告，工作区截断不得影响按 ID 读取。
             var retained = Run("fixed", "passed", 0);
             await store.WriteAsync(s =>
@@ -57,17 +57,21 @@ internal static class ResultOverviewChecks
                 s.Workspace.Runs = Enumerable.Range(1, 50).Reverse().Select(i => Run("failed", "passed", i)).Append(retained).ToList();
                 return true;
             });
-            var controller = new ApiVerifyController(store, null!, NullLogger<ApiVerifyController>.Instance);
-            var recent = (ApiVerifyWorkspace)((OkObjectResult)(await controller.GetWorkspace(default)).Result!).Value!;
+            using var hostFixture = ControllerFixture.Create(store);
+            using var requestScope = hostFixture.Services.CreateScope();
+            var servicesForTest = requestScope.ServiceProvider;
+            var projectController = ActivatorUtilities.CreateInstance<ProjectController>(servicesForTest);
+            var controller = ActivatorUtilities.CreateInstance<ResultController>(servicesForTest);
+            var recent = await projectController.GetWorkspace(default);
             Check(recent.Runs.Count == 50 && recent.Runs.All(r => r.Id != retained.Id), "工作区历史窗口不正确");
-            var detail = (ApiVerifyRun)((OkObjectResult)await controller.GetRun(retained.Id, default, "local")).Value!;
+            var detail = (RunDto)((OkObjectResult)await controller.GetRun(retained.Id, default, "local")).Value!;
             Check(detail.Id == retained.Id, "不能按 ID 获取第 51 份报告");
-            detail.PlanName = "客户端修改";
+            detail = detail with { PlanName = "客户端修改" };
             Check((await store.ReadRunAsync(retained.Id, default))!.PlanName != detail.PlanName, "详情修改污染了缓存");
             Check(await controller.GetRun(retained.Id, default, "other") is NotFoundResult, "报告查询忽略了项目变化");
             Check(await controller.GetRun("missing", default) is NotFoundResult, "报告不存在时错误回退到其他记录");
         }
-        finally { Environment.SetEnvironmentVariable("APIVERIFY_DATA_DIR", old); }
-        Console.WriteLine("PASS: latest result per plan, fail-to-pass, latest cancellation/failure, unordered history, edits ignored, running/interrupted and batch queues, project isolation, retained summaries and JSON persistence.");
+        finally { Environment.SetEnvironmentVariable("TESTPILOT_DATA_DIR", old); }
+        Console.WriteLine("PASS: latest result per plan, fail-to-pass, latest cancellation/failure, unordered history, edits ignored, running/interrupted and batch queues, project isolation, retained summaries and database persistence.");
     }
 }

@@ -1,0 +1,283 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1300 873" width="1300" height="873" font-family="Microsoft YaHei, PingFang SC, sans-serif" role="img" aria-label="执行、批次与报告实体关系图">
+<rect x="0" y="0" width="1300" height="873" rx="18" fill="#f4f7fb" stroke="none"/>
+<text x="30" y="43" font-size="25" fill="#162e46" font-weight="700" text-anchor="start" >03   /   执行、批次与报告</text>
+<path d="M693 35h42" fill="none" stroke="#526780" stroke-width="2" />
+<text x="748" y="41" font-size="16" fill="#162e46" font-weight="400" text-anchor="start" >外键</text>
+<path d="M823 35h42" fill="none" stroke="#526780" stroke-width="2" stroke-dasharray="6 5"/>
+<text x="878" y="41" font-size="16" fill="#162e46" font-weight="400" text-anchor="start" >逻辑引用</text>
+<text x="1270" y="41" font-size="16" fill="#51677e" font-weight="500" text-anchor="end" >PK 主键     FK 外键     REF 引用</text>
+<path d="M386 168H472" fill="none" stroke="#526780" stroke-width="2" stroke-dasharray="6 5"/>
+<g transform="translate(386 168) rotate(0)">
+<path d="M8 -9v18" fill="none" stroke="#526780" stroke-width="2" />
+<circle cx="21" cy="0" r="5.5" stroke="#526780" stroke-width="2" fill="#f4f7fb"/>
+</g>
+<g transform="translate(472 168) rotate(180)">
+<path d="M0 -9L15 0L0 9" fill="none" stroke="#526780" stroke-width="2" />
+<circle cx="21" cy="0" r="5.5" stroke="#526780" stroke-width="2" fill="#f4f7fb"/>
+</g>
+<text x="429" y="155" font-size="15" fill="#51677e" font-weight="500" text-anchor="middle" >来源</text>
+<path d="M828 168H914" fill="none" stroke="#526780" stroke-width="2" stroke-dasharray="6 5"/>
+<g transform="translate(828 168) rotate(0)">
+<path d="M8 -9v18" fill="none" stroke="#526780" stroke-width="2" />
+<circle cx="21" cy="0" r="5.5" stroke="#526780" stroke-width="2" fill="#f4f7fb"/>
+</g>
+<g transform="translate(914 168) rotate(180)">
+<path d="M8 -9v18" fill="none" stroke="#526780" stroke-width="2" />
+<circle cx="21" cy="0" r="5.5" stroke="#526780" stroke-width="2" fill="#f4f7fb"/>
+</g>
+<text x="871" y="155" font-size="15" fill="#51677e" font-weight="500" text-anchor="middle" >批次</text>
+<path d="M1092 260V332" fill="none" stroke="#526780" stroke-width="2" stroke-dasharray="6 5"/>
+<g transform="translate(1092 260) rotate(90)">
+<path d="M8 -9v18" fill="none" stroke="#526780" stroke-width="2" />
+<circle cx="21" cy="0" r="5.5" stroke="#526780" stroke-width="2" fill="#f4f7fb"/>
+</g>
+<g transform="translate(1092 332) rotate(-90)">
+<path d="M8 -9v18" fill="none" stroke="#526780" stroke-width="2" />
+<circle cx="21" cy="0" r="5.5" stroke="#526780" stroke-width="2" fill="#f4f7fb"/>
+</g>
+<text x="1106" y="302" font-size="15" fill="#51677e" font-weight="400" text-anchor="start" >报告</text>
+<path d="M650 260V332" fill="none" stroke="#526780" stroke-width="2" />
+<g transform="translate(650 260) rotate(90)">
+<path d="M8 -9v18" fill="none" stroke="#526780" stroke-width="2" />
+<path d="M15 -9v18" fill="none" stroke="#526780" stroke-width="2" />
+</g>
+<g transform="translate(650 332) rotate(-90)">
+<path d="M0 -9L15 0L0 9" fill="none" stroke="#526780" stroke-width="2" />
+<circle cx="21" cy="0" r="5.5" stroke="#526780" stroke-width="2" fill="#f4f7fb"/>
+</g>
+<text x="664" y="302" font-size="15" fill="#51677e" font-weight="400" text-anchor="start" >明细</text>
+<path d="M386 424H472" fill="none" stroke="#526780" stroke-width="2" stroke-dasharray="6 5"/>
+<g transform="translate(386 424) rotate(0)">
+<path d="M8 -9v18" fill="none" stroke="#526780" stroke-width="2" />
+<circle cx="21" cy="0" r="5.5" stroke="#526780" stroke-width="2" fill="#f4f7fb"/>
+</g>
+<g transform="translate(472 424) rotate(180)">
+<path d="M0 -9L15 0L0 9" fill="none" stroke="#526780" stroke-width="2" />
+<circle cx="21" cy="0" r="5.5" stroke="#526780" stroke-width="2" fill="#f4f7fb"/>
+</g>
+<text x="429" y="411" font-size="15" fill="#51677e" font-weight="500" text-anchor="middle" >计划</text>
+<path d="M828 424H914" fill="none" stroke="#526780" stroke-width="2" stroke-dasharray="6 5"/>
+<g transform="translate(828 424) rotate(0)">
+<path d="M8 -9v18" fill="none" stroke="#526780" stroke-width="2" />
+<circle cx="21" cy="0" r="5.5" stroke="#526780" stroke-width="2" fill="#f4f7fb"/>
+</g>
+<g transform="translate(914 424) rotate(180)">
+<path d="M8 -9v18" fill="none" stroke="#526780" stroke-width="2" />
+<circle cx="21" cy="0" r="5.5" stroke="#526780" stroke-width="2" fill="#f4f7fb"/>
+</g>
+<text x="871" y="411" font-size="15" fill="#51677e" font-weight="500" text-anchor="middle" >报告</text>
+<path d="M1092 516V588" fill="none" stroke="#526780" stroke-width="2" />
+<g transform="translate(1092 516) rotate(90)">
+<path d="M8 -9v18" fill="none" stroke="#526780" stroke-width="2" />
+<path d="M15 -9v18" fill="none" stroke="#526780" stroke-width="2" />
+</g>
+<g transform="translate(1092 588) rotate(-90)">
+<path d="M0 -9L15 0L0 9" fill="none" stroke="#526780" stroke-width="2" />
+<circle cx="21" cy="0" r="5.5" stroke="#526780" stroke-width="2" fill="#f4f7fb"/>
+</g>
+<text x="1106" y="558" font-size="15" fill="#51677e" font-weight="400" text-anchor="start" >步骤</text>
+<path d="M208 516V588" fill="none" stroke="#526780" stroke-width="2" />
+<g transform="translate(208 516) rotate(90)">
+<path d="M8 -9v18" fill="none" stroke="#526780" stroke-width="2" />
+<path d="M15 -9v18" fill="none" stroke="#526780" stroke-width="2" />
+</g>
+<g transform="translate(208 588) rotate(-90)">
+<path d="M8 -9v18" fill="none" stroke="#526780" stroke-width="2" />
+<circle cx="21" cy="0" r="5.5" stroke="#526780" stroke-width="2" fill="#f4f7fb"/>
+</g>
+<text x="222" y="558" font-size="15" fill="#51677e" font-weight="400" text-anchor="start" >最近</text>
+<path d="M386 680H866V552h113v-36" fill="none" stroke="#526780" stroke-width="2" stroke-dasharray="6 5"/>
+<g transform="translate(386 680) rotate(0)">
+<path d="M8 -9v18" fill="none" stroke="#526780" stroke-width="2" />
+<circle cx="21" cy="0" r="5.5" stroke="#526780" stroke-width="2" fill="#f4f7fb"/>
+</g>
+<g transform="translate(979 516) rotate(90)">
+<path d="M8 -9v18" fill="none" stroke="#526780" stroke-width="2" />
+<circle cx="21" cy="0" r="5.5" stroke="#526780" stroke-width="2" fill="#f4f7fb"/>
+</g>
+<text x="626" y="666" font-size="16" fill="#51677e" font-weight="500" text-anchor="middle" >最近报告</text>
+<path d="M208 260V332" fill="none" stroke="#526780" stroke-width="2" stroke-dasharray="6 5"/>
+<g transform="translate(208 260) rotate(90)">
+<path d="M0 -9L15 0L0 9" fill="none" stroke="#526780" stroke-width="2" />
+<circle cx="21" cy="0" r="5.5" stroke="#526780" stroke-width="2" fill="#f4f7fb"/>
+</g>
+<g transform="translate(208 332) rotate(-90)">
+<path d="M0 -9L15 0L0 9" fill="none" stroke="#526780" stroke-width="2" />
+<circle cx="21" cy="0" r="5.5" stroke="#526780" stroke-width="2" fill="#f4f7fb"/>
+</g>
+<text x="222" y="302" font-size="15" fill="#51677e" font-weight="400" text-anchor="start" >成员</text>
+<g data-table="av_suite"><title>旧测试集 · av_suite</title>
+<rect x="30" y="76" width="356" height="184" rx="10" fill="#fff" stroke="#c1cfde"/>
+<rect x="30" y="76" width="356" height="46" rx="10" fill="#086e68" stroke="none"/>
+<rect x="30" y="109" width="356" height="13" rx="0" fill="#086e68" stroke="none"/>
+<text x="44" y="106" font-size="19" fill="#fff" font-weight="700" text-anchor="start" >旧测试集</text>
+<text x="372" y="105" font-size="17" fill="#fff" font-weight="600" text-anchor="end" font-family="Consolas, monospace">av_suite</text>
+<rect x="31" y="122" width="354" height="34" rx="0" fill="#f7fafd" stroke="none"/>
+<text x="42" y="144" font-size="14" fill="#975915" font-weight="700" text-anchor="start" font-family="Consolas, monospace">PK/FK</text>
+<text x="97" y="145" font-size="16" fill="#162e46" font-weight="500" text-anchor="start" font-family="Consolas, monospace">project_id</text>
+<text x="374" y="144" font-size="14" fill="#51677e" font-weight="400" text-anchor="end" font-family="Consolas, monospace">VARCHAR(128)</text>
+<text x="42" y="178" font-size="14" fill="#975915" font-weight="700" text-anchor="start" font-family="Consolas, monospace">PK</text>
+<text x="97" y="179" font-size="16" fill="#162e46" font-weight="500" text-anchor="start" font-family="Consolas, monospace">suite_id</text>
+<text x="374" y="178" font-size="14" fill="#51677e" font-weight="400" text-anchor="end" font-family="Consolas, monospace">VARCHAR(128)</text>
+<rect x="31" y="190" width="354" height="34" rx="0" fill="#f7fafd" stroke="none"/>
+<text x="42" y="212" font-size="14" fill="#086e68" font-weight="700" text-anchor="start" font-family="Consolas, monospace">·</text>
+<text x="97" y="213" font-size="16" fill="#162e46" font-weight="500" text-anchor="start" font-family="Consolas, monospace">name</text>
+<text x="374" y="212" font-size="14" fill="#51677e" font-weight="400" text-anchor="end" font-family="Consolas, monospace">LONGTEXT</text>
+<text x="42" y="246" font-size="14" fill="#77579e" font-weight="700" text-anchor="start" font-family="Consolas, monospace">REF</text>
+<text x="97" y="247" font-size="16" fill="#162e46" font-weight="500" text-anchor="start" font-family="Consolas, monospace">plan_ids</text>
+<text x="374" y="246" font-size="14" fill="#51677e" font-weight="400" text-anchor="end" font-family="Consolas, monospace">LONGTEXT</text>
+</g>
+<g data-table="av_batch_run"><title>批次运行 · av_batch_run</title>
+<rect x="472" y="76" width="356" height="184" rx="10" fill="#fff" stroke="#c1cfde"/>
+<rect x="472" y="76" width="356" height="46" rx="10" fill="#654593" stroke="none"/>
+<rect x="472" y="109" width="356" height="13" rx="0" fill="#654593" stroke="none"/>
+<text x="486" y="106" font-size="19" fill="#fff" font-weight="700" text-anchor="start" >批次运行</text>
+<text x="814" y="105" font-size="17" fill="#fff" font-weight="600" text-anchor="end" font-family="Consolas, monospace">av_batch_run</text>
+<rect x="473" y="122" width="354" height="34" rx="0" fill="#f7fafd" stroke="none"/>
+<text x="484" y="144" font-size="14" fill="#975915" font-weight="700" text-anchor="start" font-family="Consolas, monospace">PK/FK</text>
+<text x="539" y="145" font-size="16" fill="#162e46" font-weight="500" text-anchor="start" font-family="Consolas, monospace">project_id</text>
+<text x="816" y="144" font-size="14" fill="#51677e" font-weight="400" text-anchor="end" font-family="Consolas, monospace">VARCHAR(128)</text>
+<text x="484" y="178" font-size="14" fill="#975915" font-weight="700" text-anchor="start" font-family="Consolas, monospace">PK</text>
+<text x="539" y="179" font-size="16" fill="#162e46" font-weight="500" text-anchor="start" font-family="Consolas, monospace">batch_run_id</text>
+<text x="816" y="178" font-size="14" fill="#51677e" font-weight="400" text-anchor="end" font-family="Consolas, monospace">VARCHAR(128)</text>
+<rect x="473" y="190" width="354" height="34" rx="0" fill="#f7fafd" stroke="none"/>
+<text x="484" y="212" font-size="14" fill="#77579e" font-weight="700" text-anchor="start" font-family="Consolas, monospace">REF</text>
+<text x="539" y="213" font-size="16" fill="#162e46" font-weight="500" text-anchor="start" font-family="Consolas, monospace">suite_id</text>
+<text x="816" y="212" font-size="14" fill="#51677e" font-weight="400" text-anchor="end" font-family="Consolas, monospace">VARCHAR(128)</text>
+<text x="484" y="246" font-size="14" fill="#654593" font-weight="700" text-anchor="start" font-family="Consolas, monospace">·</text>
+<text x="539" y="247" font-size="16" fill="#162e46" font-weight="500" text-anchor="start" font-family="Consolas, monospace">status</text>
+<text x="816" y="246" font-size="14" fill="#51677e" font-weight="400" text-anchor="end" font-family="Consolas, monospace">VARCHAR(32)</text>
+</g>
+<g data-table="av_execution"><title>执行任务 · av_execution</title>
+<rect x="914" y="76" width="356" height="184" rx="10" fill="#fff" stroke="#c1cfde"/>
+<rect x="914" y="76" width="356" height="46" rx="10" fill="#654593" stroke="none"/>
+<rect x="914" y="109" width="356" height="13" rx="0" fill="#654593" stroke="none"/>
+<text x="928" y="106" font-size="19" fill="#fff" font-weight="700" text-anchor="start" >执行任务</text>
+<text x="1256" y="105" font-size="17" fill="#fff" font-weight="600" text-anchor="end" font-family="Consolas, monospace">av_execution</text>
+<rect x="915" y="122" width="354" height="34" rx="0" fill="#f7fafd" stroke="none"/>
+<text x="926" y="144" font-size="14" fill="#975915" font-weight="700" text-anchor="start" font-family="Consolas, monospace">PK/FK</text>
+<text x="981" y="145" font-size="16" fill="#162e46" font-weight="500" text-anchor="start" font-family="Consolas, monospace">project_id</text>
+<text x="1258" y="144" font-size="14" fill="#51677e" font-weight="400" text-anchor="end" font-family="Consolas, monospace">VARCHAR(128)</text>
+<text x="926" y="178" font-size="14" fill="#975915" font-weight="700" text-anchor="start" font-family="Consolas, monospace">PK</text>
+<text x="981" y="179" font-size="16" fill="#162e46" font-weight="500" text-anchor="start" font-family="Consolas, monospace">execution_id</text>
+<text x="1258" y="178" font-size="14" fill="#51677e" font-weight="400" text-anchor="end" font-family="Consolas, monospace">VARCHAR(128)</text>
+<rect x="915" y="190" width="354" height="34" rx="0" fill="#f7fafd" stroke="none"/>
+<text x="926" y="212" font-size="14" fill="#77579e" font-weight="700" text-anchor="start" font-family="Consolas, monospace">REF</text>
+<text x="981" y="213" font-size="16" fill="#162e46" font-weight="500" text-anchor="start" font-family="Consolas, monospace">batch_run_id</text>
+<text x="1258" y="212" font-size="14" fill="#51677e" font-weight="400" text-anchor="end" font-family="Consolas, monospace">VARCHAR(128) ?</text>
+<text x="926" y="246" font-size="14" fill="#77579e" font-weight="700" text-anchor="start" font-family="Consolas, monospace">REF</text>
+<text x="981" y="247" font-size="16" fill="#162e46" font-weight="500" text-anchor="start" font-family="Consolas, monospace">run_id</text>
+<text x="1258" y="246" font-size="14" fill="#51677e" font-weight="400" text-anchor="end" font-family="Consolas, monospace">VARCHAR(128) ?</text>
+</g>
+<g data-table="av_plan"><title>测试计划 · av_plan</title>
+<rect x="30" y="332" width="356" height="184" rx="10" fill="#fff" stroke="#c1cfde"/>
+<rect x="30" y="332" width="356" height="46" rx="10" fill="#086e68" stroke="none"/>
+<rect x="30" y="365" width="356" height="13" rx="0" fill="#086e68" stroke="none"/>
+<text x="44" y="362" font-size="19" fill="#fff" font-weight="700" text-anchor="start" >测试计划</text>
+<text x="372" y="361" font-size="17" fill="#fff" font-weight="600" text-anchor="end" font-family="Consolas, monospace">av_plan</text>
+<rect x="31" y="378" width="354" height="34" rx="0" fill="#f7fafd" stroke="none"/>
+<text x="42" y="400" font-size="14" fill="#975915" font-weight="700" text-anchor="start" font-family="Consolas, monospace">PK/FK</text>
+<text x="97" y="401" font-size="16" fill="#162e46" font-weight="500" text-anchor="start" font-family="Consolas, monospace">project_id</text>
+<text x="374" y="400" font-size="14" fill="#51677e" font-weight="400" text-anchor="end" font-family="Consolas, monospace">VARCHAR(128)</text>
+<text x="42" y="434" font-size="14" fill="#975915" font-weight="700" text-anchor="start" font-family="Consolas, monospace">PK</text>
+<text x="97" y="435" font-size="16" fill="#162e46" font-weight="500" text-anchor="start" font-family="Consolas, monospace">plan_id</text>
+<text x="374" y="434" font-size="14" fill="#51677e" font-weight="400" text-anchor="end" font-family="Consolas, monospace">VARCHAR(128)</text>
+<rect x="31" y="446" width="354" height="34" rx="0" fill="#f7fafd" stroke="none"/>
+<text x="42" y="468" font-size="14" fill="#77579e" font-weight="700" text-anchor="start" font-family="Consolas, monospace">REF</text>
+<text x="97" y="469" font-size="16" fill="#162e46" font-weight="500" text-anchor="start" font-family="Consolas, monospace">generation_id</text>
+<text x="374" y="468" font-size="14" fill="#51677e" font-weight="400" text-anchor="end" font-family="Consolas, monospace">VARCHAR(128) ?</text>
+<text x="42" y="502" font-size="14" fill="#77579e" font-weight="700" text-anchor="start" font-family="Consolas, monospace">REF</text>
+<text x="97" y="503" font-size="16" fill="#162e46" font-weight="500" text-anchor="start" font-family="Consolas, monospace">environment_id</text>
+<text x="374" y="502" font-size="14" fill="#51677e" font-weight="400" text-anchor="end" font-family="Consolas, monospace">VARCHAR(128)</text>
+</g>
+<g data-table="av_batch_item"><title>批次条目 · av_batch_item</title>
+<rect x="472" y="332" width="356" height="184" rx="10" fill="#fff" stroke="#c1cfde"/>
+<rect x="472" y="332" width="356" height="46" rx="10" fill="#654593" stroke="none"/>
+<rect x="472" y="365" width="356" height="13" rx="0" fill="#654593" stroke="none"/>
+<text x="486" y="362" font-size="19" fill="#fff" font-weight="700" text-anchor="start" >批次条目</text>
+<text x="814" y="361" font-size="17" fill="#fff" font-weight="600" text-anchor="end" font-family="Consolas, monospace">av_batch_item</text>
+<rect x="473" y="378" width="354" height="27.2" rx="0" fill="#f7fafd" stroke="none"/>
+<text x="484" y="396.6" font-size="14" fill="#975915" font-weight="700" text-anchor="start" font-family="Consolas, monospace">PK/FK</text>
+<text x="539" y="397.6" font-size="16" fill="#162e46" font-weight="500" text-anchor="start" font-family="Consolas, monospace">project_id</text>
+<text x="816" y="396.6" font-size="14" fill="#51677e" font-weight="400" text-anchor="end" font-family="Consolas, monospace">VARCHAR(128)</text>
+<text x="484" y="423.8" font-size="14" fill="#975915" font-weight="700" text-anchor="start" font-family="Consolas, monospace">PK/FK</text>
+<text x="539" y="424.8" font-size="16" fill="#162e46" font-weight="500" text-anchor="start" font-family="Consolas, monospace">batch_run_id</text>
+<text x="816" y="423.8" font-size="14" fill="#51677e" font-weight="400" text-anchor="end" font-family="Consolas, monospace">VARCHAR(128)</text>
+<rect x="473" y="432.4" width="354" height="27.2" rx="0" fill="#f7fafd" stroke="none"/>
+<text x="484" y="451" font-size="14" fill="#975915" font-weight="700" text-anchor="start" font-family="Consolas, monospace">PK</text>
+<text x="539" y="452" font-size="16" fill="#162e46" font-weight="500" text-anchor="start" font-family="Consolas, monospace">pos</text>
+<text x="816" y="451" font-size="14" fill="#51677e" font-weight="400" text-anchor="end" font-family="Consolas, monospace">INT</text>
+<text x="484" y="478.20000000000005" font-size="14" fill="#77579e" font-weight="700" text-anchor="start" font-family="Consolas, monospace">REF</text>
+<text x="539" y="479.20000000000005" font-size="16" fill="#162e46" font-weight="500" text-anchor="start" font-family="Consolas, monospace">plan_id</text>
+<text x="816" y="478.20000000000005" font-size="14" fill="#51677e" font-weight="400" text-anchor="end" font-family="Consolas, monospace">VARCHAR(128)</text>
+<rect x="473" y="486.8" width="354" height="27.2" rx="0" fill="#f7fafd" stroke="none"/>
+<text x="484" y="505.40000000000003" font-size="14" fill="#77579e" font-weight="700" text-anchor="start" font-family="Consolas, monospace">REF</text>
+<text x="539" y="506.40000000000003" font-size="16" fill="#162e46" font-weight="500" text-anchor="start" font-family="Consolas, monospace">run_id</text>
+<text x="816" y="505.40000000000003" font-size="14" fill="#51677e" font-weight="400" text-anchor="end" font-family="Consolas, monospace">VARCHAR(128) ?</text>
+</g>
+<g data-table="av_run"><title>计划报告 · av_run</title>
+<rect x="914" y="332" width="356" height="184" rx="10" fill="#fff" stroke="#c1cfde"/>
+<rect x="914" y="332" width="356" height="46" rx="10" fill="#654593" stroke="none"/>
+<rect x="914" y="365" width="356" height="13" rx="0" fill="#654593" stroke="none"/>
+<text x="928" y="362" font-size="19" fill="#fff" font-weight="700" text-anchor="start" >计划报告</text>
+<text x="1256" y="361" font-size="17" fill="#fff" font-weight="600" text-anchor="end" font-family="Consolas, monospace">av_run</text>
+<rect x="915" y="378" width="354" height="34" rx="0" fill="#f7fafd" stroke="none"/>
+<text x="926" y="400" font-size="14" fill="#975915" font-weight="700" text-anchor="start" font-family="Consolas, monospace">PK/FK</text>
+<text x="981" y="401" font-size="16" fill="#162e46" font-weight="500" text-anchor="start" font-family="Consolas, monospace">project_id</text>
+<text x="1258" y="400" font-size="14" fill="#51677e" font-weight="400" text-anchor="end" font-family="Consolas, monospace">VARCHAR(128)</text>
+<text x="926" y="434" font-size="14" fill="#975915" font-weight="700" text-anchor="start" font-family="Consolas, monospace">PK</text>
+<text x="981" y="435" font-size="16" fill="#162e46" font-weight="500" text-anchor="start" font-family="Consolas, monospace">run_id</text>
+<text x="1258" y="434" font-size="14" fill="#51677e" font-weight="400" text-anchor="end" font-family="Consolas, monospace">VARCHAR(128)</text>
+<rect x="915" y="446" width="354" height="34" rx="0" fill="#f7fafd" stroke="none"/>
+<text x="926" y="468" font-size="14" fill="#77579e" font-weight="700" text-anchor="start" font-family="Consolas, monospace">REF</text>
+<text x="981" y="469" font-size="16" fill="#162e46" font-weight="500" text-anchor="start" font-family="Consolas, monospace">plan_id</text>
+<text x="1258" y="468" font-size="14" fill="#51677e" font-weight="400" text-anchor="end" font-family="Consolas, monospace">VARCHAR(128)</text>
+<text x="926" y="502" font-size="14" fill="#654593" font-weight="700" text-anchor="start" font-family="Consolas, monospace">·</text>
+<text x="981" y="503" font-size="16" fill="#162e46" font-weight="500" text-anchor="start" font-family="Consolas, monospace">status</text>
+<text x="1258" y="502" font-size="14" fill="#51677e" font-weight="400" text-anchor="end" font-family="Consolas, monospace">VARCHAR(32)</text>
+</g>
+<g data-table="av_latest_result"><title>最近结果 · av_latest_result</title>
+<rect x="30" y="588" width="356" height="184" rx="10" fill="#fff" stroke="#c1cfde"/>
+<rect x="30" y="588" width="356" height="46" rx="10" fill="#654593" stroke="none"/>
+<rect x="30" y="621" width="356" height="13" rx="0" fill="#654593" stroke="none"/>
+<text x="44" y="618" font-size="19" fill="#fff" font-weight="700" text-anchor="start" >最近结果</text>
+<text x="372" y="617" font-size="17" fill="#fff" font-weight="600" text-anchor="end" font-family="Consolas, monospace">av_latest_result</text>
+<rect x="31" y="634" width="354" height="34" rx="0" fill="#f7fafd" stroke="none"/>
+<text x="42" y="656" font-size="14" fill="#975915" font-weight="700" text-anchor="start" font-family="Consolas, monospace">PK/FK</text>
+<text x="97" y="657" font-size="16" fill="#162e46" font-weight="500" text-anchor="start" font-family="Consolas, monospace">project_id</text>
+<text x="374" y="656" font-size="14" fill="#51677e" font-weight="400" text-anchor="end" font-family="Consolas, monospace">VARCHAR(128)</text>
+<text x="42" y="690" font-size="14" fill="#975915" font-weight="700" text-anchor="start" font-family="Consolas, monospace">PK/FK</text>
+<text x="97" y="691" font-size="16" fill="#162e46" font-weight="500" text-anchor="start" font-family="Consolas, monospace">plan_id</text>
+<text x="374" y="690" font-size="14" fill="#51677e" font-weight="400" text-anchor="end" font-family="Consolas, monospace">VARCHAR(128)</text>
+<rect x="31" y="702" width="354" height="34" rx="0" fill="#f7fafd" stroke="none"/>
+<text x="42" y="724" font-size="14" fill="#77579e" font-weight="700" text-anchor="start" font-family="Consolas, monospace">REF</text>
+<text x="97" y="725" font-size="16" fill="#162e46" font-weight="500" text-anchor="start" font-family="Consolas, monospace">run_id</text>
+<text x="374" y="724" font-size="14" fill="#51677e" font-weight="400" text-anchor="end" font-family="Consolas, monospace">VARCHAR(128) ?</text>
+<text x="42" y="758" font-size="14" fill="#654593" font-weight="700" text-anchor="start" font-family="Consolas, monospace">·</text>
+<text x="97" y="759" font-size="16" fill="#162e46" font-weight="500" text-anchor="start" font-family="Consolas, monospace">status</text>
+<text x="374" y="758" font-size="14" fill="#51677e" font-weight="400" text-anchor="end" font-family="Consolas, monospace">VARCHAR(32)</text>
+</g>
+<g data-table="av_step_result"><title>步骤结果 · av_step_result</title>
+<rect x="914" y="588" width="356" height="184" rx="10" fill="#fff" stroke="#c1cfde"/>
+<rect x="914" y="588" width="356" height="46" rx="10" fill="#654593" stroke="none"/>
+<rect x="914" y="621" width="356" height="13" rx="0" fill="#654593" stroke="none"/>
+<text x="928" y="618" font-size="19" fill="#fff" font-weight="700" text-anchor="start" >步骤结果</text>
+<text x="1256" y="617" font-size="17" fill="#fff" font-weight="600" text-anchor="end" font-family="Consolas, monospace">av_step_result</text>
+<rect x="915" y="634" width="354" height="34" rx="0" fill="#f7fafd" stroke="none"/>
+<text x="926" y="656" font-size="14" fill="#975915" font-weight="700" text-anchor="start" font-family="Consolas, monospace">PK/FK</text>
+<text x="981" y="657" font-size="16" fill="#162e46" font-weight="500" text-anchor="start" font-family="Consolas, monospace">project_id</text>
+<text x="1258" y="656" font-size="14" fill="#51677e" font-weight="400" text-anchor="end" font-family="Consolas, monospace">VARCHAR(128)</text>
+<text x="926" y="690" font-size="14" fill="#975915" font-weight="700" text-anchor="start" font-family="Consolas, monospace">PK/FK</text>
+<text x="981" y="691" font-size="16" fill="#162e46" font-weight="500" text-anchor="start" font-family="Consolas, monospace">run_id</text>
+<text x="1258" y="690" font-size="14" fill="#51677e" font-weight="400" text-anchor="end" font-family="Consolas, monospace">VARCHAR(128)</text>
+<rect x="915" y="702" width="354" height="34" rx="0" fill="#f7fafd" stroke="none"/>
+<text x="926" y="724" font-size="14" fill="#975915" font-weight="700" text-anchor="start" font-family="Consolas, monospace">PK</text>
+<text x="981" y="725" font-size="16" fill="#162e46" font-weight="500" text-anchor="start" font-family="Consolas, monospace">pos</text>
+<text x="1258" y="724" font-size="14" fill="#51677e" font-weight="400" text-anchor="end" font-family="Consolas, monospace">INT</text>
+<text x="926" y="758" font-size="14" fill="#654593" font-weight="700" text-anchor="start" font-family="Consolas, monospace">·</text>
+<text x="981" y="759" font-size="16" fill="#162e46" font-weight="500" text-anchor="start" font-family="Consolas, monospace">passed</text>
+<text x="1258" y="758" font-size="14" fill="#51677e" font-weight="400" text-anchor="end" font-family="Consolas, monospace">TINYINT(1)</text>
+</g>
+<text x="30" y="854" font-size="16" fill="#51677e" font-weight="400" text-anchor="start" >双竖线表示 1，圆圈表示可为 0，分叉表示多条。字段类型后的 ? 表示可空。</text>
+<text x="1270" y="854" font-size="16" fill="#51677e" font-weight="500" text-anchor="end" >TestPilot    /    MySQL 8.4    ·    待评审</text>
+</svg>

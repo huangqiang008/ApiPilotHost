@@ -1,7 +1,18 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>
-  <ItemGroup><FrameworkReference Include="Microsoft.AspNetCore.App" /><Compile Remove="DataDrivenChecks.cs;DraftPlanChecks.cs;SmokeScenarioChecks.cs" />
-    <Compile Include="../../Core/Legacy/ApiVerifyLegacyModels.cs;../../Core/Legacy/ApiVerifyBackups.cs;../../Core/Legacy/ApiVerifyLegacyPlanContext.cs" />
-    <Compile Include="../../Core/**/*.cs" Exclude="../../Core/Legacy/**/*.cs" Link="Core/%(RecursiveDir)%(Filename)%(Extension)" /></ItemGroup>
-  <ItemGroup><Using Include="Microsoft.Extensions.Configuration" /><Using Include="Microsoft.Extensions.Logging" /><Using Include="Microsoft.Extensions.DependencyInjection" /><Using Include="Microsoft.AspNetCore.Http" /></ItemGroup>
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../TestPilot.Api/TestPilot.Api.csproj" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Compile Include="../legacy/TestPilotBackups.cs;../legacy/TestPilotLegacyPlanContext.cs" />
+    <Compile Include="../../TestPilot.Api/GlobalUsings.cs" Link="GlobalUsings.cs" />
+    <Using Include="Microsoft.Extensions.Configuration" />
+    <Using Include="Microsoft.Extensions.Logging" />
+    <Using Include="Microsoft.Extensions.DependencyInjection" />
+    <Using Include="Microsoft.AspNetCore.Http" />
+  </ItemGroup>
 </Project>

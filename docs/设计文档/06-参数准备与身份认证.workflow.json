@@ -2,7 +2,7 @@
   "schema_version": 2,
   "diagram_type": "workflow",
   "meta": {
-    "title": "06  /  参数准备与身份认证 · ApiVerify",
+    "title": "06  /  参数准备与身份认证 · TestPilot",
     "locale": "zh-CN",
     "quality_profile": "showcase",
     "output": "docs/设计文档/06-参数准备与身份认证.html",
@@ -45,12 +45,12 @@
       "sublabel": "单条或集中准备",
       "sources": [
         {
-          "path": "Core/Web/ApiVerifyPreparation.cs",
+          "path": "TestPilot.Api/Services/Preparations/PreparationService.cs",
           "line": 96,
           "end_line": 110
         },
         {
-          "path": "Core/Web/ApiVerifyPreparation.cs",
+          "path": "TestPilot.Api/Services/Preparations/PreparationService.cs",
           "line": 150,
           "end_line": 162
         },
@@ -71,7 +71,7 @@
       "sublabel": "选择环境、参数和文件",
       "sources": [
         {
-          "path": "Core/Web/ApiVerifyPreparation.cs",
+          "path": "TestPilot.Api/Services/Preparations/PreparationService.cs",
           "line": 49,
           "end_line": 79
         },
@@ -92,17 +92,17 @@
       "sublabel": "版本、类型和文件内容",
       "sources": [
         {
-          "path": "Core/Web/ApiVerifyPreparation.cs",
+          "path": "TestPilot.Api/Services/Preparations/PreparationService.cs",
           "line": 49,
           "end_line": 83
         },
         {
-          "path": "Core/Web/ApiVerifyPreparation.cs",
+          "path": "TestPilot.Api/Services/Preparations/PreparationService.cs",
           "line": 114,
           "end_line": 145
         },
         {
-          "path": "Core/Web/ApiVerifyPreparation.cs",
+          "path": "TestPilot.Api/Services/Preparations/PreparationService.cs",
           "line": 182,
           "end_line": 200
         }
@@ -118,12 +118,12 @@
       "sublabel": "刷新或修正输入",
       "sources": [
         {
-          "path": "Core/Web/ApiVerifyPreparation.cs",
+          "path": "TestPilot.Api/Services/Preparations/PreparationService.cs",
           "line": 49,
           "end_line": 68
         },
         {
-          "path": "Core/Web/ApiVerifyPreparation.cs",
+          "path": "TestPilot.Api/Services/Preparations/PreparationService.cs",
           "line": 182,
           "end_line": 200
         }
@@ -139,12 +139,12 @@
       "sublabel": "参数与附件分开保存",
       "sources": [
         {
-          "path": "Core/Infrastructure/ApiVerifyStore.Json.cs",
+          "path": "TestPilot.Api/Repositories/Storage/TestPilotStore.Attachments.cs",
           "line": 123,
           "end_line": 151
         },
         {
-          "path": "Core/Web/ApiVerifyPreparation.cs",
+          "path": "TestPilot.Api/Services/Preparations/PreparationService.cs",
           "line": 72,
           "end_line": 83
         }
@@ -160,12 +160,12 @@
       "sublabel": "仅限符合条件的空参",
       "sources": [
         {
-          "path": "Core/Execution/ApiVerifyEnvironmentInputs.cs",
+          "path": "TestPilot.Api/Services/Executions/Engine/TestPilotEnvironmentInputs.cs",
           "line": 7,
           "end_line": 49
         },
         {
-          "path": "Core/Execution/ApiVerifyValidator.cs",
+          "path": "TestPilot.Api/Services/Executions/Engine/TestPilotValidator.cs",
           "line": 47,
           "end_line": 55
         }
@@ -181,17 +181,17 @@
       "sublabel": "输入、角色与冲突",
       "sources": [
         {
-          "path": "Core/Execution/ApiVerifyValidator.cs",
+          "path": "TestPilot.Api/Services/Executions/Engine/TestPilotValidator.cs",
           "line": 84,
           "end_line": 109
         },
         {
-          "path": "Core/Execution/ApiVerifyRoleCredentials.cs",
+          "path": "TestPilot.Api/Services/Executions/Engine/TestPilotRoleCredentials.cs",
           "line": 49,
           "end_line": 63
         },
         {
-          "path": "Core/Execution/ApiVerifyExecutions.cs",
+          "path": "TestPilot.Api/Services/Executions/TestPilotExecutions.cs",
           "line": 70,
           "end_line": 81
         }
@@ -207,12 +207,12 @@
       "sublabel": "按提示补齐条件",
       "sources": [
         {
-          "path": "Core/Execution/ApiVerifyRoleCredentials.cs",
+          "path": "TestPilot.Api/Services/Executions/Engine/TestPilotRoleCredentials.cs",
           "line": 49,
           "end_line": 63
         },
         {
-          "path": "Core/Execution/ApiVerifyValidator.cs",
+          "path": "TestPilot.Api/Services/Executions/Engine/TestPilotValidator.cs",
           "line": 84,
           "end_line": 100
         }
@@ -228,12 +228,12 @@
       "sublabel": "按 authRole 分支",
       "sources": [
         {
-          "path": "Core/Execution/ApiVerifyRequestBuilder.cs",
+          "path": "TestPilot.Api/Services/Executions/Engine/TestPilotRequestBuilder.cs",
           "line": 70,
           "end_line": 88
         },
         {
-          "path": "Core/Execution/ApiVerifyRoleCredentials.cs",
+          "path": "TestPilot.Api/Services/Executions/Engine/TestPilotRoleCredentials.cs",
           "line": 44,
           "end_line": 63
         }
@@ -249,12 +249,12 @@
       "sublabel": "取本环境同名凭据",
       "sources": [
         {
-          "path": "Core/Execution/ApiVerifyRequestBuilder.cs",
+          "path": "TestPilot.Api/Services/Executions/Engine/TestPilotRequestBuilder.cs",
           "line": 85,
           "end_line": 89
         },
         {
-          "path": "Core/Execution/ApiVerifyRoleCredentials.cs",
+          "path": "TestPilot.Api/Services/Executions/Engine/TestPilotRoleCredentials.cs",
           "line": 49,
           "end_line": 62
         }
@@ -270,12 +270,12 @@
       "sublabel": "排除环境认证头",
       "sources": [
         {
-          "path": "Core/Execution/ApiVerifyRequestBuilder.cs",
+          "path": "TestPilot.Api/Services/Executions/Engine/TestPilotRequestBuilder.cs",
           "line": 70,
           "end_line": 89
         },
         {
-          "path": "Core/Execution/ApiVerifyRoleCredentials.cs",
+          "path": "TestPilot.Api/Services/Executions/Engine/TestPilotRoleCredentials.cs",
           "line": 5,
           "end_line": 9
         }
@@ -291,12 +291,12 @@
       "sublabel": "显式输入覆盖同名头",
       "sources": [
         {
-          "path": "Core/Execution/ApiVerifyRequestBuilder.cs",
+          "path": "TestPilot.Api/Services/Executions/Engine/TestPilotRequestBuilder.cs",
           "line": 70,
           "end_line": 84
         },
         {
-          "path": "Core/Execution/ApiVerifyRequestBuilder.cs",
+          "path": "TestPilot.Api/Services/Executions/Engine/TestPilotRequestBuilder.cs",
           "line": 196,
           "end_line": 209
         }
@@ -312,12 +312,12 @@
       "sublabel": "替换变量并编码正文",
       "sources": [
         {
-          "path": "Core/Execution/ApiVerifyRequestBuilder.cs",
+          "path": "TestPilot.Api/Services/Executions/Engine/TestPilotRequestBuilder.cs",
           "line": 70,
           "end_line": 106
         },
         {
-          "path": "Core/Execution/ApiVerifyFileHandler.cs",
+          "path": "TestPilot.Api/Services/Executions/Engine/TestPilotFileHandler.cs",
           "line": 61,
           "end_line": 85
         }
@@ -333,12 +333,12 @@
       "sublabel": "返回图 05 判断结果",
       "sources": [
         {
-          "path": "Core/Execution/ApiVerifyRequestBuilder.cs",
+          "path": "TestPilot.Api/Services/Executions/Engine/TestPilotRequestBuilder.cs",
           "line": 107,
           "end_line": 115
         },
         {
-          "path": "Core/Execution/ApiVerifyRunner.cs",
+          "path": "TestPilot.Api/Services/Executions/Engine/TestPilotRunner.cs",
           "line": 159,
           "end_line": 173
         }

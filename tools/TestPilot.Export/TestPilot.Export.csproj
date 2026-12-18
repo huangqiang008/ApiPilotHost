@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../TestPilot.Api/Services/ApiCatalog/TestPilotDescriptionText.cs" Link="TestPilotDescriptionText.cs" />
+    <Compile Remove="artifacts/**" /><Content Remove="artifacts/**" /><None Remove="artifacts/**" />
+    <PackageReference Include="Swashbuckle.AspNetCore" Version="6.9.0" />
+    <Reference Include="Microsoft.CodeAnalysis" HintPath="$(RoslynCoreAssembliesPath)/Microsoft.CodeAnalysis.dll" />
+    <Reference Include="Microsoft.CodeAnalysis.CSharp" HintPath="$(RoslynCoreAssembliesPath)/Microsoft.CodeAnalysis.CSharp.dll" />
+  </ItemGroup>
+</Project>
