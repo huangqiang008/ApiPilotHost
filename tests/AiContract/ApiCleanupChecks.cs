@@ -1,6 +1,5 @@
 using System.Text.Json;
 using TestPilot.Api;
-using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Hosting;
 
 internal static class ApiCleanupChecks
@@ -9,10 +8,9 @@ internal static class ApiCleanupChecks
     {
         var previous = Environment.GetEnvironmentVariable("TESTPILOT_DATA_DIR");
         Environment.SetEnvironmentVariable("TESTPILOT_DATA_DIR", Path.Combine(Path.GetTempPath(), "testpilot-api-cleanup-" + Guid.NewGuid().ToString("N")));
-        var protection = new EphemeralDataProtectionProvider();
         try
         {
-            var store = new TestPilotStore(protection);
+            var store = new TestPilotStore();
             using var services = new ServiceCollection().BuildServiceProvider();
             var executions = new TestPilotExecutions(store, services.GetRequiredService<IServiceScopeFactory>(), new Lifetime());
             var workspace = new TestPilotWorkspace { ProjectId = "one", Environments = new() { new() { Id = "local", BaseUrl = "http://fixture.invalid" } } };
@@ -46,7 +44,7 @@ internal static class ApiCleanupChecks
             }
             await Reject(Request());
             await Reject(Request("GET:/first", "GET:/missing"));
-            await Reject(new() { ProjectId = "two", Kind = "apis", All = true });
+            await Reject(new() { ProjectId = "two", Kind = "apis", Ids = ["GET:/second"] });
             await Reject(new() { ProjectId = "one", Kind = "apis", Ids = new() { "GET:/first" }, All = true });
             await Reject(new() { ProjectId = "one", Kind = "apis", Ids = new() { "GET:/first" }, GenerationIds = new() { "generation" } });
             var result = JsonSerializer.SerializeToElement(await executions.CleanupAsync(Request("GET:/first", "GET:/first"), default), JsonSerializerOptions.Web);
@@ -61,7 +59,7 @@ internal static class ApiCleanupChecks
             Check(after.Apis.Count == 0 && after.Schemas.GetRawText() == "{}" && JsonSerializer.Serialize(new { plan.Steps, plan.SchemasSnapshot }) == snapshots, "清空目录改变了排队计划的快照");
             await executions.CleanupAsync(Request("GET:/second", "GET:/third"), default);
             await executions.CleanupAsync(new() { ProjectId = "one", Kind = "apis", All = true }, default);
-            var reopened = await new TestPilotStore(protection).ReadAsync(s => s);
+            var reopened = await new TestPilotStore().ReadAsync(s => s);
             Check(reopened.Workspace.ApiCatalogInitialized && reopened.Workspace.Apis.Count == 0 && reopened.Workspace.Schemas.GetRawText() == "{}", "清空后未持久化空目录标记");
             Check(reopened.Workspace.Runs.Single().Id == "report" && reopened.Workspace.Plans.Single().Id == "saved" && reopened.Projects[1].Workspace.Apis.Count == 1, "删除接口影响计划、报告或其他项目");
             var runner = new TestPilotRunner(new HttpClient(new NoRequests()), store);

@@ -2,7 +2,6 @@ using System.Net;
 using System.Security.Claims;
 using TestPilot.Api;
 using Microsoft.Extensions.Configuration;
-using Microsoft.AspNetCore.DataProtection;
 
 internal static class LanAccessChecks
 {
@@ -13,8 +12,7 @@ internal static class LanAccessChecks
             new Dictionary<string, string?> { ["ListenAddress"] = address, ["Port"] = "18080", ["TESTPILOT_ACCESS_PASSWORD"] = password }).Build());
         var access = Access();
         var settings = new TestPilotRuntimeSettings(new ConfigurationBuilder().Build());
-        var protection = new EphemeralDataProtectionProvider();
-        var token = new McpLanToken(settings, protection);
+        var token = new McpLanToken(settings);
         Check(access.LanEnabled && access.Port == 18080 && !Access("127.0.0.1", null).LanEnabled, "监听地址或默认本机行为错误");
         foreach (var invalid in new[] { "hostname", "8.8.8.8" })
         {
@@ -77,7 +75,8 @@ internal static class LanAccessChecks
         mcp.Request.Method = "POST";
         Check(await Allowed(mcp), "原本机MCP被破坏");
         var secret = token.GetOrCreate();
-        Check(new McpLanToken(settings, protection).GetOrCreate() == secret, "重启后密钥未保留");
+        Check(File.ReadAllText(Path.Combine(settings.ProjectDataRoot, "mcp-lan.key")) == secret, "MCP 密钥未按原文保存");
+        Check(new McpLanToken(settings).GetOrCreate() == secret, "重启后密钥未保留");
         foreach (var path in new[] { "/api/testpilot/mcp", "/api/apiverify/mcp", "/api/testpilot/mcp/" })
         {
             var sameMachine = Context(remote: "192.168.1.10", path: path);

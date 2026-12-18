@@ -58,11 +58,13 @@ with tempfile.TemporaryDirectory(prefix='testpilot-scan-test-') as data:
         replies = [json.loads(line) for line in recovery.stdout.splitlines()]
         assert len(replies) == 2 and 'error' in replies[0] and replies[1]['id'] == 100, replies
         complete_tool = next(t for t in json.loads(bridge.stdout)['result']['tools'] if t['name'] == 'testpilot_complete_descriptions')
-        assert complete_tool['inputSchema']['required'] == ['action'], complete_tool
+        assert complete_tool['inputSchema']['required'] == ['action', 'project_id'], complete_tool
         tools = json.loads(bridge.stdout)['result']['tools']
-        assert len(tools) == 8
+        assert len(tools) == 9
         assert set(next(t for t in tools if t['name'] == 'testpilot_execute_plan')['inputSchema']['required']) == {'plan_id', 'revision', 'project_id'}
         def call_tool(name, arguments):
+            if name != 'testpilot_scan_apis':
+                arguments = {'project_id': project_id, **arguments}
             return request('mcp', {'jsonrpc': '2.0', 'id': 4, 'method': 'tools/call',
                                    'params': {'name': name, 'arguments': arguments}})['result']
         def scan(arguments, preview_only=False):
@@ -141,7 +143,9 @@ public class TypedResult {{ public int Status {{ get; set; }} public Dto Data {{
         assert not result.get('isError'), result
         assert all(project['success'] for project in result['structuredContent']['projects']), result
         print(json.dumps(result['structuredContent'], ensure_ascii=False, indent=2))
-        workspace = request('workspace')
+        project_id = result['structuredContent']['projects'][-1]['projectId']
+        assert request('workspace')['projectId'] == 'local'
+        workspace = request('workspace?projectId=' + project_id)
         print('API count:', len(workspace['apis']))
         api_id = workspace['apis'][0]['id']
         context_result = call_tool('testpilot_complete_descriptions', {'action': 'context', 'api_id': api_id})
@@ -155,7 +159,7 @@ public class TypedResult {{ public int Status {{ get; set; }} public Dto Data {{
         assert not saved.get('isError') and saved['structuredContent']['added'] == 1, saved
         assert call_tool('testpilot_complete_descriptions', {'action': 'save', **save_args}).get('isError')
         completion = request('mcp', {'jsonrpc': '2.0', 'id': 2, 'method': 'tools/call',
-                                    'params': {'name': 'testpilot_complete_descriptions', 'arguments': {'action': 'context'}}})['result']
+                                    'params': {'name': 'testpilot_complete_descriptions', 'arguments': {'action': 'context', 'project_id': project_id}}})['result']
         assert not completion.get('isError'), completion
         task = completion['structuredContent']
         assert task['mode'] == 'client_ai' and task['total'] == len(workspace['apis']) and not task['completed'], task
@@ -177,13 +181,13 @@ public class TypedResult {{ public int Status {{ get; set; }} public Dto Data {{
         assert call_tool('testpilot_save_plans', {**save_plan, 'revision': 'invalid'}).get('isError')
         if fixtures:
             other_project = next(p['projectId'] for p in result['structuredContent']['projects'] if p['projectId'] != prepared['projectId'])
-            request('projects/' + other_project + '/activate', {}, method='PUT')
+            assert not call_tool('testpilot_get_plan_context', {'project_id': other_project}).get('isError')
         created = call_tool('testpilot_save_plans', save_plan)
         assert not created.get('isError'), created
         if fixtures:
-            assert not any(p['id'] == created['structuredContent']['plans'][0]['id'] for p in request('workspace')['plans'])
-            request('projects/' + prepared['projectId'] + '/activate', {}, method='PUT')
-        assert any(p['id'] == created['structuredContent']['plans'][0]['id'] for p in request('workspace')['plans'])
+            assert not any(p['id'] == created['structuredContent']['plans'][0]['id'] for p in request('workspace?projectId=' + other_project)['plans'])
+            assert request('workspace')['projectId'] == 'local'
+        assert any(p['id'] == created['structuredContent']['plans'][0]['id'] for p in request('workspace?projectId=' + project_id)['plans'])
         source_plan = call_tool('testpilot_get_plan_context', {'include_source': True, 'environment_id': 'local', 'api_ids': [get_api['id']]})
         assert not source_plan.get('isError') and source_plan['structuredContent']['context']['basis'] == 'sourceCode', source_plan
         if fixtures:
@@ -231,10 +235,10 @@ public class TypedResult {{ public int Status {{ get; set; }} public Dto Data {{
         assert all(p['added'] == 0 and p['updated'] > 0 for p in second), second
         if fixtures:
             assert not any(p['changes']['affectedPlans'] for p in second), second
-            assert not request('workspace')['plans'][0]['needsReview']
-            assert any(a['id'] == api_id and '测试说明' in json.dumps(a, ensure_ascii=False) for a in request('workspace')['apis'])
+            assert not request('workspace?projectId=' + project_id)['plans'][0]['needsReview']
+            assert any(a['id'] == api_id and '测试说明' in json.dumps(a, ensure_ascii=False) for a in request('workspace?projectId=' + project_id)['apis'])
         if fixtures:
-            refreshed = request('workspace')['schemas']['Dto']['properties']['name']['description']
+            refreshed = request('workspace?projectId=' + project_id)['schemas']['Dto']['properties']['name']['description']
             assert 'updated' in refreshed and 'sample' not in refreshed, refreshed
             assert len({p['projectId'] for p in second}) == 2
             project_count = len(request('projects'))
@@ -251,15 +255,15 @@ public class TypedResult {{ public int Status {{ get; set; }} public Dto Data {{
             assert not directory_scan.get('isError'), directory_scan
             assert directory_scan['structuredContent']['projects'][0]['projectId'] == prepared['projectId']
             # Prepare removed routes without modifying saved interfaces; MCP apply removes only after confirmation.
-            before_routes = {a['id'] for a in request('workspace')['apis']}
+            before_routes = {a['id'] for a in request('workspace?projectId=' + project_id)['apis']}
             controller.write_text(controller.read_text().replace('[HttpGet("unknown")]', '[HttpGet("renamed-unknown")]'))
             preview_data = scan({'source_path': project_file}, preview_only=True)['structuredContent']
             changes = preview_data['projects'][0]['changes']
             assert 'GET:/Second/unknown' in changes['removed'], changes
             assert 'GET:/Second/renamed-unknown' in changes['added'], changes
-            assert {a['id'] for a in request('workspace')['apis']} == before_routes
+            assert {a['id'] for a in request('workspace?projectId=' + project_id)['apis']} == before_routes
             assert not call_tool('testpilot_scan_apis', {'action': 'apply', 'preview_id': preview_data['previewId']}).get('isError')
-            assert not any(a['id'] == 'GET:/Second/unknown' for a in request('workspace')['apis'])
+            assert not any(a['id'] == 'GET:/Second/unknown' for a in request('workspace?projectId=' + project_id)['apis'])
             print('PASS: MCP preview/apply, 25 retired HTTP routes, change confirmation and route removal, csproj/directory/root reuse without duplicate projects.')
             fixtures.cleanup()
         request('mcp/config', {'enabled': False}, method='PUT')

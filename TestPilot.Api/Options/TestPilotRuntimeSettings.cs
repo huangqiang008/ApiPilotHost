@@ -30,7 +30,7 @@ public sealed class TestPilotRuntimeSettings
         Retention = RetentionOptions.Load(configuration);
         var dataRoot = Environment.GetEnvironmentVariable("TESTPILOT_DATA_DIR") ??
             Environment.GetEnvironmentVariable("APIVERIFY_DATA_DIR");
-        // 保留历史密钥目录和数据库文件名，改名不迁移用户数据。
+        // 数据根目录与 SQLite 数据库文件名保持稳定。
         DataRoot = string.IsNullOrWhiteSpace(dataRoot)
             ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ApiVerify")
             : Path.GetFullPath(dataRoot);

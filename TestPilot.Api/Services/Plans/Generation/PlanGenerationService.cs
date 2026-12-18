@@ -6,14 +6,14 @@ namespace TestPilot.Api.Services.Plans.Generation;
 internal sealed class PlanGenerationService(IProjectRepository store)
 {
     // 版本覆盖生成计划所用的定义、环境及已有设计。仅新增执行报告不会让编辑中的计划过期。
-    private static string WorkspaceRevision(TestPilotWorkspace workspace) => Convert.ToHexString(SHA256.HashData(
-        JsonSerializer.SerializeToUtf8Bytes(new { workspace.Apis, workspace.Schemas, workspace.Environments, workspace.Plans, workspace.Generations }, ContractJson.Options)));
+    private static string WorkspaceRevision(TestPilotWorkspace workspace, string? sourcePath) => Convert.ToHexString(SHA256.HashData(
+        JsonSerializer.SerializeToUtf8Bytes(new { workspace.ProjectId, sourcePath, workspace.Apis, workspace.Schemas, workspace.Environments, workspace.Plans, workspace.Generations }, ContractJson.Options)));
 
     /// <summary>组合当前项目、计划摘要、来源材料和版本，供调用方设计或维护计划。</summary>
     /// <remarks>源码检索和计划详情按需加载。仅需已有计划时可以保留已删除接口的快照，检索源码时必须选择现存接口。</remarks>
     internal async Task<object> ContextAsync(JsonElement args, CancellationToken ct)
     {
-        var project = await store.ReadProjectAsync(null, ct);
+        var project = await store.ReadProjectAsync(ToolArguments.RequiredString(args, "project_id"), ct);
         var w = project.Workspace;
         var id = args.TryGetProperty("plan_id", out var p) ? p.GetString() : null;
         var plan = id is null ? null : w.Plans.FirstOrDefault(x => x.Id == id) ?? throw new KeyNotFoundException("计划不存在。");
@@ -48,7 +48,7 @@ internal sealed class PlanGenerationService(IProjectRepository store)
             mode = "client_ai",
             completed = false,
             projectId = project.Id,
-            revision = WorkspaceRevision(w),
+            revision = WorkspaceRevision(w, project.SourcePath),
             environmentId = envId,
             generationMode = mode,
             referenceMaterial = references,
@@ -81,9 +81,10 @@ internal sealed class PlanGenerationService(IProjectRepository store)
         var adopt = args.TryGetProperty("adopt_latest_apis", out var a) && a.ValueKind == JsonValueKind.True;
         return await store.WriteAsync(state =>
         {
-            var workspace = state.Projects.FirstOrDefault(p => p.Id == projectId)?.Workspace ?? throw new KeyNotFoundException("项目不存在。");
+            var project = state.Projects.FirstOrDefault(p => p.Id == projectId) ?? throw new KeyNotFoundException("项目不存在。");
+            var workspace = project.Workspace;
             // 在写锁内核对版本，保证读取上下文后发生的变更会被检测到。冲突后需要重新取得上下文。
-            if (revision != WorkspaceRevision(workspace)) throw new InvalidOperationException("项目或计划已变化，请重新获取上下文再保存。");
+            if (revision != WorkspaceRevision(workspace, project.SourcePath)) throw new InvalidOperationException("项目或计划已变化，请重新获取上下文再保存。");
             var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var plan in plans)
             {
@@ -119,7 +120,7 @@ internal sealed class PlanGenerationService(IProjectRepository store)
             }
             workspace.Plans.InsertRange(0, additions);
             if (generation is not null) workspace.Generations.Insert(0, generation);
-            return new { projectId, saved = plans.Count, plans, generation, revision = WorkspaceRevision(workspace) };
+            return new { projectId, saved = plans.Count, plans, generation, revision = WorkspaceRevision(workspace, project.SourcePath) };
         }, ct, projectId: projectId);
     }
 }

@@ -8,7 +8,7 @@
   grid-template-rows: 66px 44px minmax(0, 1fr);
 }
 .workspace-layout.with-list {
-  --directory: 282px;
+  --directory: 292px;
 }
 .workspace-layout.collapsed {
   --rail: 68px;
@@ -262,7 +262,6 @@ nav .el-menu-item-group__title {
 }
 .workspace-layout aside {
   grid-area: 3/2/4/3;
-  padding: 20px 14px 14px;
 }
 .workspace-layout main {
   height: 100%;
@@ -273,8 +272,7 @@ nav .el-menu-item-group__title {
 #toggle-list {
   display: none;
 }
-.section-head,
-.tree-name {
+.section-head {
   flex-wrap: wrap;
 }
 .section-head h1,
@@ -292,29 +290,6 @@ td {
 }
 #execution-progress {
   box-shadow: 0 10px 45px #17315b22;
-}
-.plan-actions:has(> button:only-child) {
-  grid-template-columns: 1fr;
-}
-aside .el-button {
-  white-space: normal;
-}
-aside #sidebar {
-  padding-bottom: 15px;
-}
-aside .el-collapse-item__header,
-aside .list-item,
-aside .api-item {
-  font-size: 13px;
-}
-aside .el-collapse-item__header:hover,
-aside .list-item:hover,
-aside .api-item:hover {
-  background: #f1f5fe;
-  color: var(--accent);
-}
-aside .sidebar-footer {
-  font-size: 12px;
 }
 .metric-grid .el-button {
   height: auto;
@@ -476,7 +451,7 @@ main .metric-grid button[aria-pressed='true'] {
     --rail: 178px;
   }
   .workspace-layout.with-list {
-    --directory: 244px;
+    --directory: 270px;
   }
   .topbar {
     gap: 12px;
@@ -540,10 +515,7 @@ main .metric-grid button[aria-pressed='true'] {
     display: none;
   }
   .workspace-layout.with-list {
-    --directory: 206px;
-  }
-  .workspace-layout aside {
-    padding: 14px 10px;
+    --directory: 230px;
   }
   main .metric-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));

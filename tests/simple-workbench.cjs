@@ -1,11 +1,12 @@
 const { choose, selectedText, confirmClick } = require('./element-controls.cjs')
-// Current product contract: six menus, eight tools; all network calls target local fixtures.
+// Current product contract: six menus, nine tools; all network calls target local fixtures.
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),http=require('node:http'),net=require('node:net');
 const {spawn,spawnSync}=require('node:child_process');
 const root=path.resolve(__dirname,'..'),out=path.join(root,'test-output');
 // Keep screenshots and logs under test-output even when the fixture workspace is on a different volume.
 const state=fs.mkdtempSync(path.join(process.env.TESTPILOT_TEST_STATE_ROOT||out,'simple-state-'));
 const source=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'testpilot-simple-source-'));
+let selectedProject='local';
 let host,browser,base,log='',cookie='';let writes=0,uploads=0,reads=0,largeUploadBytes=0;const roleRequests=[];
 const fixture=http.createServer(async(req,res)=>{let body='';for await(const chunk of req)body+=chunk;res.setHeader('content-type','application/json');
  const url=new URL(req.url,'http://fixture');if(url.pathname==='/Test/create'){assert.equal(req.headers.token,'SECRET-TOKEN');writes++;const input=JSON.parse(body);assert.equal(typeof input.count,'number');assert.equal(typeof input.enabled,'boolean');res.end(JSON.stringify({id:42,count:input.count}));}
@@ -17,12 +18,14 @@ const fixture=http.createServer(async(req,res)=>{let body='';for await(const chu
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 async function freePort(){const s=net.createServer();await new Promise(r=>s.listen(0,'127.0.0.1',r));const p=s.address().port;await new Promise(r=>s.close(r));return p;}
 async function api(p,method='GET',body,status=200){
+ if((method==='GET'||p.endsWith('/validate')||p.endsWith('/stop')) && /^(workspace|results|overview|preparations|plans|runs|executions)([/?]|$)/.test(p)&&!p.includes('projectId='))p+=(p.includes('?')?'&':'?')+'projectId='+encodeURIComponent(selectedProject);
  if(method==='PUT'&&p.startsWith('environments/')&&!p.includes('?')){
   const w=await api('workspace');
   p+='?projectId='+encodeURIComponent(w.projectId)+'&revision='+encodeURIComponent(w.environmentRevision);
  }
  const r=await fetch(base+'/api/testpilot/'+p,{method,headers:{Cookie:cookie,...(body===undefined?{}:{'content-type':'application/json'})},body:body===undefined?undefined:JSON.stringify(body)});const text=await r.text();assert.equal(r.status,status,p+': '+text);return text?JSON.parse(text):null;}
 async function rpc(name,args={},error=false){
+ if(name!=='testpilot_list_projects'&&(name!=='testpilot_scan_apis'||(!args.source_path&&args.action==='preview')))args={project_id:selectedProject,...args};
  if(name==='testpilot_execute_plan'&&!args.revision){
   const check=(await rpc('testpilot_validate_plan',{plan_id:args.plan_id}));
   args={...args,project_id:check.projectId,revision:check.revision};
@@ -50,12 +53,12 @@ async function pageLayoutChecks(page){
  console.log('PASS: overview/MCP/settings use full content width; APIs/plans/runs retain sidebar at desktop/tablet/narrow sizes.');
 }
 async function groupControlsChecks(page,view,selector,query){
- await page.locator(`nav [data-view="${view}"]`).click();assert.ok(await page.locator(selector).count()>0);assert.equal(await page.locator(selector+':has(> .el-collapse-item.is-active)').count(),0);
+ await page.locator(`nav [data-view="${view}"]`).click();await page.locator(selector).first().waitFor();assert.equal(await page.locator(selector+':has(> .el-collapse-item.is-active)').count(),0);
  await page.locator('#expand-groups').click();assert.equal(await page.locator(selector+':has(> .el-collapse-item.is-active)').count(),await page.locator(selector).count());
  await page.locator('#collapse-groups').click();assert.equal(await page.locator(selector+':has(> .el-collapse-item.is-active)').count(),0);
- await page.locator('#search').fill(query);assert.ok(await page.locator(selector+':has(> .el-collapse-item.is-active)').count()>0);await page.locator('#search').fill('');assert.equal(await page.locator(selector+':has(> .el-collapse-item.is-active)').count(),0);
+ await page.locator('#search').fill(query);await page.locator(selector+':has(> .el-collapse-item.is-active)').first().waitFor();await page.locator('#search').fill('');await page.locator(selector).first().waitFor();assert.equal(await page.locator(selector+':has(> .el-collapse-item.is-active)').count(),0);
  await page.locator(selector+' > .el-collapse-item > .el-collapse-item__header').first().press('Enter');assert.equal(await page.locator(selector+':has(> .el-collapse-item.is-active)').count(),1);
- await page.locator('#search').fill(query);await page.locator('#search').fill('');assert.equal(await page.locator(selector+':has(> .el-collapse-item.is-active)').count(),1);
+ await page.locator('#search').fill(query);await page.locator('#search').fill('');await page.locator(selector).first().waitFor();assert.equal(await page.locator(selector+':has(> .el-collapse-item.is-active)').count(),1);
  await page.locator('#expand-groups').click();
  console.log('PASS: '+view+' defaults collapsed; expand/collapse all, search restoration and keyboard toggle.');
 }
@@ -63,20 +66,20 @@ async function runHistoryChecks(page){
  const before={writes,reads,uploads},history=(await api('workspace')).runs;
  assert.ok(history.every(r=>r.planCategory!=null&&r.environmentId==='local'&&r.environmentName==='隔离测试环境'));
  await groupControlsChecks(page,'runs','.run-category-group','核心业务');
- await choose(page.locator('#run-status-filter'),'失败');const failed=history.filter(r=>r.status==='failed');assert.equal(await page.locator('[data-run]').count(),failed.length);
- await choose(page.locator('#run-time-filter'),'今天');assert.equal(await page.locator('[data-run]').count(),failed.length);
+ await page.locator('#toggle-run-filters').click();await choose(page.locator('#run-status-filter'),'失败');const failed=history.filter(r=>r.status==='failed');await page.waitForFunction(n=>document.querySelectorAll('[data-run]').length===n,failed.length);
+ await choose(page.locator('#run-time-filter'),'今天');await page.locator('#toggle-run-filters').click();await page.waitForFunction(n=>document.querySelectorAll('[data-run]').length===n,failed.length);
  await page.locator('[data-run]').first().click();await page.locator('#run-context').getByText(/批量验证 <结果>/).waitFor();assert.ok((await page.locator('#run-context').innerText()).includes('隔离测试环境'));assert.equal(await page.locator('#run-context script').count(),0);
  await page.screenshot({path:path.join(out,'run-categories.png'),fullPage:true});
- await choose(page.locator('#run-status-filter'),'已取消');assert.equal(await page.locator('[data-run]').count(),history.filter(r=>r.status==='cancelled').length);assert.equal(await page.locator('[data-run] .fail').count(),0);assert.ok((await page.locator('#counts').innerText()).includes('0 次失败'));assert.equal(await page.locator('#main .section-head > span').innerText(),'已取消');
- await page.locator('#search').fill('不存在的执行记录');assert.equal(await page.locator('[data-run]').count(),0);assert.ok((await page.locator('#main').innerText()).includes('没有符合搜索或筛选条件'));assert.equal(await page.locator('.report-link').count(),0);
- await page.locator('#search').fill('');await choose(page.locator('#run-status-filter'),'全部结果');await choose(page.locator('#run-time-filter'),'全部时间');
+ await page.locator('#toggle-run-filters').click();await choose(page.locator('#run-status-filter'),'已取消');await page.locator('#toggle-run-filters').click();await page.waitForFunction(n=>document.querySelectorAll('[data-run]').length===n,history.filter(r=>r.status==='cancelled').length);await page.locator('[data-run]').first().click();assert.equal(await page.locator('[data-run] .fail').count(),0);assert.ok((await page.locator('#counts').innerText()).includes('0 次失败'));assert.equal(await page.locator('#main .section-head > span').innerText(),'已取消');
+ await page.locator('#search').fill('不存在的执行记录');await page.locator('#main').getByText(/没有符合搜索或筛选条件/).waitFor();assert.equal(await page.locator('[data-run]').count(),0);assert.ok((await page.locator('#main').innerText()).includes('没有符合搜索或筛选条件'));assert.equal(await page.locator('.report-link').count(),0);
+ await page.locator('#search').fill('');await page.locator('#toggle-run-filters').click();await choose(page.locator('#run-status-filter'),'全部结果');await choose(page.locator('#run-time-filter'),'全部时间');await page.locator('#toggle-run-filters').click();
  const savedFailure=failed[0],c=await context({plan_id:savedFailure.planId});c.plan.category='修改后的分类';await save([c.plan],c);
- await page.locator('#refresh').click();await page.locator('#run-context').waitFor();assert.equal((await api('workspace')).runs.find(r=>r.id===savedFailure.id).planCategory,savedFailure.planCategory);
- await page.locator('#search').fill(savedFailure.planCategory);assert.ok(await page.locator('[data-run]').count()>0);await page.locator(`[data-run="${savedFailure.id}"]`).click();assert.ok((await page.locator('#run-context').innerText()).includes(savedFailure.planCategory));
- const html=await (await fetch(base+'/api/testpilot/runs/'+savedFailure.id+'/report?format=html',{headers:{Cookie:cookie}})).text();assert.ok(html.includes('批量验证 &lt;结果&gt;'));assert.ok(html.includes('隔离测试环境'));assert.ok(!html.includes('修改后的分类'));
+ await page.locator('#refresh').click();await page.locator('#refresh:not([disabled])').waitFor();assert.equal((await api('workspace')).runs.find(r=>r.id===savedFailure.id).planCategory,savedFailure.planCategory);
+ await page.locator('#search').fill(savedFailure.planCategory);await page.locator('[data-run]').first().waitFor();await page.locator(`[data-run="${savedFailure.id}"]`).click();assert.ok((await page.locator('#run-context').innerText()).includes(savedFailure.planCategory));
+ const html=await (await fetch(base+'/api/testpilot/runs/'+savedFailure.id+'/report?format=html&projectId='+selectedProject,{headers:{Cookie:cookie}})).text();assert.ok(html.includes('批量验证 &lt;结果&gt;'));assert.ok(html.includes('隔离测试环境'));assert.ok(!html.includes('修改后的分类'));
  // Opening a known report from the overview resets incompatible history filters.
- await page.locator('#search').fill('');await choose(page.locator('#run-status-filter'),'已取消');await page.locator('nav [data-view="overview"]').click();await page.locator('[data-open-run]').first().click();await page.locator('.report-link').waitFor();assert.equal(await selectedText(page.locator('#run-status-filter')),'全部结果');
- await page.reload();await page.locator('nav [data-view="runs"]').click();assert.equal(await page.locator('.run-category-group:has(> .el-collapse-item.is-active)').count(),0);assert.equal(await selectedText(page.locator('#run-status-filter')),'全部结果');
+ await page.locator('#search').fill('');await page.locator('#toggle-run-filters').click();await choose(page.locator('#run-status-filter'),'已取消');await page.locator('#toggle-run-filters').click();await page.locator('nav [data-view="overview"]').click();await page.locator('[data-open-run]').first().click();await page.locator('.report-link').waitFor();await page.locator('#toggle-run-filters').click();assert.equal(await selectedText(page.locator('#run-status-filter')),'全部结果');
+ await page.reload();await page.locator('nav [data-view="runs"]').click();assert.equal(await page.locator('.run-category-group:has(> .el-collapse-item.is-active)').count(),0);await page.locator('#toggle-run-filters').click();assert.equal(await selectedText(page.locator('#run-status-filter')),'全部结果');
  assert.deepEqual({writes,reads,uploads},before);
  console.log('PASS: run category snapshots, grouped filters/counts, cancelled styling, empty state, escaped report metadata, plan rename, report navigation and reload.');
 }
@@ -158,24 +161,24 @@ async function generationChecks(page){
  const update=await context({plan_id:p.id});delete update.plan.design;delete update.plan.generationId;update.plan.description='保留生成依据的更新';await save([update.plan],update);
  assert.equal((await context({plan_id:p.id})).plan.generationId,gid);
  assert.deepEqual({writes,reads,uploads},callsBefore);
- await api('projects','POST',{name:'生成记录隔离验证'});
+ selectedProject=(await api('projects','POST',{name:'生成记录隔离验证'})).id;
  assert.equal((await context()).generations.length,0);await rpc('testpilot_get_plan_context',{generation_id:gid},true);
  const crossProject=structuredClone(saved.plans[0]);delete crossProject.id;await save([crossProject]).then(()=>assert.fail('cross-project generation reference saved'),()=>{});
- await api('projects/'+ctx.projectId+'/activate','PUT',undefined,204);
+ selectedProject=ctx.projectId;
  await page.reload();await page.locator('nav [data-view="plans"]').click();assert.equal(await page.locator('.plan-category-group:has(> .el-collapse-item.is-active)').count(),0);await page.locator('#expand-groups').click();await page.locator('#prepare-generation').click();
  await page.locator('#generation-goal').fill('读取开发自测');await page.locator('#build-generation-prompt').click();assert.ok((await page.locator('#generation-prompt').inputValue()).includes('generation_mode=selfTest'));
  await choose(page.locator('#generation-mode'),'根据已有测试用例生成');await page.locator('#build-generation-prompt').click();assert.ok((await page.locator('#generation-prompt').inputValue()).includes('generation_mode=testCases'));
  assert.ok((await page.locator('#generation-prompt').inputValue()).includes('不生成纯函数'));assert.ok((await page.locator('#generation-prompt').inputValue()).includes('单接口有明确集成价值也可纳入'));
  await page.screenshot({path:path.join(out,'generation-start.png'),fullPage:true});
- await page.locator(`[data-plan="${p.id}"]`).click();await page.locator('#plan-design').waitFor();assert.ok((await page.locator('#readiness').innerText()).includes('预期待确认'));await page.locator('#plan-design > .el-collapse-item > .el-collapse-item__header').click();await page.locator('#view-generation').click();assert.ok((await page.locator('#main').innerText()).includes('故障恢复'));assert.ok((await page.locator('#main').innerText()).includes('需求说明 R1'));
- await page.locator(`[data-generation="${gapSaved.generation.id}"]`).click();assert.ok((await page.locator('#main').innerText()).includes('需求存在但接口未实现'));
+ await page.locator(`[data-plan="${p.id}"]`).click();await page.locator('#toggle-design').click();await page.locator('#plan-design').waitFor();assert.ok((await page.locator('#readiness').innerText()).includes('预期待确认'));await page.locator('#view-generation').click();assert.ok((await page.locator('#main').innerText()).includes('故障恢复'));assert.ok((await page.locator('#main').innerText()).includes('需求说明 R1'));
+ await page.locator('#generation-history').click();await page.locator(`[data-generation="${gapSaved.generation.id}"]`).click();assert.ok((await page.locator('#main').innerText()).includes('需求存在但接口未实现'));
  await page.screenshot({path:path.join(out,'generation-gaps.png'),fullPage:true});
- await page.locator(`[data-plan="${caseSaved.plans[0].id}"]`).click();await page.locator('#plan-design').waitFor();assert.ok((await page.locator('#plan-design').innerText()).includes('已有用例自动化'));assert.ok((await page.locator('#readiness').innerText()).includes('已就绪'));
+ await page.locator(`[data-plan="${caseSaved.plans[0].id}"]`).click();await page.locator('#toggle-design').click();await page.locator('#plan-design').waitFor();assert.ok((await page.locator('#plan-design').innerText()).includes('已有用例自动化'));assert.ok((await page.locator('#readiness').innerText()).includes('已就绪'));
  await page.screenshot({path:path.join(out,'generation-plan.png'),fullPage:true});
 }
 async function main(){
  await new Promise(r=>fixture.listen(0,'127.0.0.1',r));const port=await freePort();base='http://127.0.0.1:'+port;
- host=spawn('dotnet',[process.env.TESTPILOT_HOST_DLL||path.join(out,'simple-build/TestPilot.Api.dll'),'--contentRoot',path.join(root,'TestPilot.Api'),'--Port',String(port)],{cwd:root,env:{...process.env,Database__Provider:'Sqlite',Database__ConnectionString:'Pooling=False',Database__AutoCreateTables:'true',TESTPILOT_DATA_DIR:state,TESTPILOT_ACCESS_PASSWORD:'test-workbench-only',ListenAddress:'127.0.0.1'},stdio:['ignore','pipe','pipe']});host.stdout.on('data',d=>log+=d);host.stderr.on('data',d=>log+=d);
+ host=spawn('dotnet',[process.env.TESTPILOT_HOST_DLL||path.join(out,'simple-build/TestPilot.Api.dll'),'--contentRoot',path.join(root,'TestPilot.Api'),'--Port',String(port),...(process.env.TESTPILOT_TEST_WEBROOT?['--webroot',process.env.TESTPILOT_TEST_WEBROOT]:[])],{cwd:root,windowsHide:true,env:{...process.env,Database__Provider:'Sqlite',Database__ConnectionString:'Pooling=False',Database__AutoCreateTables:'true',TESTPILOT_DATA_DIR:state,TESTPILOT_ACCESS_PASSWORD:'test-workbench-only',ListenAddress:'127.0.0.1'},stdio:['ignore','pipe','pipe']});host.stdout.on('data',d=>log+=d);host.stderr.on('data',d=>log+=d);
  for(let i=0;i<100;i++){try{if((await fetch(base)).ok)break;}catch{}await delay(100);}
  const session=await fetch(base+'/access/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:'admin',password:'test-workbench-only'})});
  assert.equal(session.status,200);cookie=session.headers.get('set-cookie').split(';')[0];
@@ -183,13 +186,13 @@ async function main(){
  assert.deepEqual(Object.keys(JSON.parse(connection.configuration.cursor).mcpServers),['testpilot']);
  assert.ok(connection.configuration.codex.includes('[mcp_servers.testpilot.env]'));
  assert.equal((await api('mcp','POST',{jsonrpc:'2.0',id:1,method:'initialize'})).result.serverInfo.name,'testpilot');
- const legacy=await fetch(base+'/api/apiverify/mcp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:2,method:'tools/call',params:{name:'apiverify_get_apis',arguments:{limit:1}}})});
+ const legacy=await fetch(base+'/api/apiverify/mcp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:2,method:'tools/call',params:{name:'apiverify_get_apis',arguments:{project_id:'local',limit:1}}})});
  assert.equal((await legacy.json()).result.isError,false);
  const bridgeConfig=JSON.parse(connection.configuration.claude).mcpServers['testpilot'];
  const bridge=spawnSync(bridgeConfig.command,bridgeConfig.args,{cwd:root,env:{...process.env,...bridgeConfig.env},input:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/list'})+'\n',encoding:'utf8',timeout:20000});
- assert.equal(bridge.status,0,bridge.stderr);assert.equal(JSON.parse(bridge.stdout).result.tools.length,8);
+ assert.equal(bridge.status,0,bridge.stderr);assert.equal(JSON.parse(bridge.stdout).result.tools.length,9);
  const tools=(await api('mcp','POST',{jsonrpc:'2.0',id:1,method:'tools/list'})).result.tools;
- assert.deepEqual(tools.map(t=>t.name),['testpilot_scan_apis','testpilot_get_apis','testpilot_complete_descriptions','testpilot_get_plan_context','testpilot_save_plans','testpilot_validate_plan','testpilot_execute_plan','testpilot_execution']);
+ assert.deepEqual(tools.map(t=>t.name),['testpilot_list_projects','testpilot_scan_apis','testpilot_get_apis','testpilot_complete_descriptions','testpilot_get_plan_context','testpilot_save_plans','testpilot_validate_plan','testpilot_execute_plan','testpilot_execution']);
  const schema=tools.find(t=>t.name==='testpilot_save_plans').inputSchema.properties.plans.items.properties;assert.ok(!schema.dataRows&&!schema.coverage&&!schema.steps.items.properties.scenario);assert.deepEqual(schema.steps.items.properties.kind.enum,['api','download']);
  for(const name of ['testpilot_generate_plan','testpilot_create_plan','testpilot_get_plan','testpilot_get_overview','testpilot_generate_data','testpilot_compare_runs','testpilot_start_execution'])await rpc(name,{},true);
  const foreign=await fetch(base+'/api/testpilot/workspace',{headers:{Origin:'https://external.invalid'}});assert.equal(foreign.status,403);
@@ -217,7 +220,7 @@ async function main(){
  const restored=spawnSync('dotnet',['restore',path.join(source,'Fixture.csproj'),'-v:quiet'],{cwd:root,encoding:'utf8'});assert.equal(restored.status,0,restored.stdout+restored.stderr);
  const projectCount=(await api('projects')).length;
  const preview=await rpc('testpilot_scan_apis',{action:'preview',source_path:source});assert.equal(preview.failures.length,0,JSON.stringify(preview));assert.equal((await api('projects')).length,projectCount);assert.equal(writes,0);
- await rpc('testpilot_scan_apis',{action:'apply',preview_id:preview.previewId});
+ selectedProject=(await rpc('testpilot_scan_apis',{action:'apply',preview_id:preview.previewId})).projects[0].projectId;
  const catalog=await rpc('testpilot_get_apis',{limit:2});assert.equal(catalog.total,6);assert.equal(catalog.apis.length,2);assert.equal((await rpc('testpilot_get_apis',{offset:2,limit:2})).apis.length,2);
  const controllerGroups=(await api('workspace')).apis;assert.ok(controllerGroups.filter(a=>a.path.startsWith('/Test/')).every(a=>a.group==='Test'));assert.equal(controllerGroups.find(a=>a.path==='/public/catalog').group,'Catalog');
  for(const media of Object.values(controllerGroups.find(a=>a.path==='/public/catalog').responses['200'].content)){
@@ -239,7 +242,7 @@ async function main(){
  let prep=await api('plans/'+id+'/preparation');await api('plans/'+id+'/preparation','PUT',{projectId:prep.projectId,revision:prep.revision,environmentId:'local',values:{count:3},steps:[]},400);
  await api('plans/'+id+'/preparation','PUT',{projectId:prep.projectId,revision:prep.revision,environmentId:'local',values:{count:3}});await api('plans/'+id+'/preparation','PUT',{projectId:prep.projectId,revision:prep.revision,environmentId:'local',values:{count:4}},409);
  const execution=await rpc('testpilot_execute_plan',{plan_id:id});const completed=await finished(execution.executionId);assert.equal(completed.status,'passed');assert.equal(writes,1);assert.equal(reads,1);assert.equal((await rpc('testpilot_execution',{action:'get',run_id:completed.run.id})).passed,true);
- const html=await fetch(base+'/api/testpilot/runs/'+completed.run.id+'/report?format=html',{headers:{Cookie:cookie}});assert.equal(html.status,200);assert.ok((await html.text()).includes('创建并查询'));await api('runs/'+completed.run.id+'/report?format=xlsx','GET',undefined,400);
+ const html=await fetch(base+'/api/testpilot/runs/'+completed.run.id+'/report?format=html&projectId='+selectedProject,{headers:{Cookie:cookie}});assert.equal(html.status,200);assert.ok((await html.text()).includes('创建并查询'));await api('runs/'+completed.run.id+'/report?format=xlsx','GET',undefined,400);
  // A scan changing a consumed contract requires explicit re-review, never a silent snapshot replacement.
  const controller=path.join(source,'TestController.cs');fs.writeFileSync(controller,fs.readFileSync(controller,'utf8').replace('Read(int id)','Read(long id)'));
  const changedScan=await rpc('testpilot_scan_apis',{action:'preview',source_path:source});await rpc('testpilot_scan_apis',{action:'apply',preview_id:changedScan.previewId});let reviewed=await context({plan_id:id});assert.equal(reviewed.plan.needsReview,true);await rpc('testpilot_execute_plan',{plan_id:id},true);
@@ -251,22 +254,24 @@ async function main(){
  await page.locator('#access-username').fill('admin');await page.locator('#access-password').fill('test-workbench-only');
  await page.locator('#access-login button[type="submit"]').click();
  await page.locator('.metric-grid').waitFor();assert.deepEqual(await page.locator('nav [data-view]').evaluateAll(els=>els.map(e=>e.dataset.view)),['overview','apis','plans','runs','mcp','settings']);
+ await choose(page.locator('#project-picker'),(await api('projects')).find(p=>p.id===selectedProject).name);
+ await page.locator('#refresh:not([disabled])').waitFor();
  await pageLayoutChecks(page);
  await require('./workspace-tabs.cjs')({page,out,path});
  await groupControlsChecks(page,'plans','.plan-category-group','核心业务');
  await groupControlsChecks(page,'apis','.api-controller-group','Catalog');
- await page.locator('nav [data-view="apis"]').click();await page.locator('h3').first().waitFor();assert.equal(await page.locator('#import-api,#try-api,#scan-api,#save-notes').count(),0);
+ await page.locator('nav [data-view="apis"]').click();await page.getByRole('heading',{name:/接口说明/}).waitFor();assert.equal(await page.locator('#import-api,#try-api,#scan-api,#save-notes').count(),0);
  assert.equal(await page.locator('.api-controller-group').count(),2);
- const testController=page.locator('.api-controller-group').filter({has:page.locator('.el-collapse-item__header').getByText('Test (5)',{exact:true})});assert.equal(await testController.locator('[data-api]').count(),5);
+ const testController=page.locator('.api-controller-group').filter({has:page.locator('.el-collapse-item__header').filter({hasText:/^\s*Test\s*\(5\)\s*$/})});await testController.locator('[data-api]').nth(4).waitFor();assert.equal(await testController.locator('[data-api]').count(),5);
  await testController.locator('.el-collapse-item__header').click();await testController.locator('[data-api]').first().waitFor({state:'hidden'});assert.equal(await testController.locator('[data-api]').first().isVisible(),false);
- await page.locator('#search').fill('Test');assert.equal(await page.locator('.api-controller-group').count(),1);assert.equal(await testController.locator('[data-api]').first().isVisible(),true);
+ await page.locator('#search').fill('Test');await testController.locator('[data-api]').first().waitFor();assert.equal(await page.locator('.api-controller-group').count(),1);assert.equal(await testController.locator('[data-api]').first().isVisible(),true);
  await page.locator('#search').fill('');await testController.locator('[data-api]').first().waitFor({state:'hidden'});assert.equal(await testController.locator('[data-api]').first().isVisible(),false);await testController.locator('.el-collapse-item__header').click();
  await page.locator('#search').fill('Catalog');await page.locator('[data-api="GET:/public/catalog"]').click();await page.locator('#main .route').getByText('/public/catalog',{exact:true}).waitFor();await page.locator('#search').fill('');
  await page.screenshot({path:path.join(out,'controller-groups.png'),fullPage:true});console.log('PASS: source-controller groups including custom routes/tags, API search, collapse restoration and detail selection.');
  await batchChecks(page,id,uploadId);
  await runHistoryChecks(page);await page.locator('nav [data-view="plans"]').click();await page.locator('#expand-groups').click();
  await page.locator('nav [data-view="plans"]').click();await page.locator(`[data-plan="${id}"]`).click();await page.locator('#execute-plan').waitFor();assert.equal(await page.locator('.step-scenario,.step-kind,.step-input,#generate-plan,#plan-data-rows,#plan-coverage,#new-plan').count(),0);assert.equal(await selectedText(page.locator('[data-param="1"]')),'否');assert.ok((await page.locator('.inherited-input').innerText()).includes('无需重复填写'));assert.ok(!(await page.locator('#readiness').innerText()).includes('待补参数 authToken'));
- const blockedRoute='**/plans/'+id+'/preparation',current=await api('plans/'+id+'/preparation');await page.route(blockedRoute,route=>route.fulfill({json:{...current,revision:'legacy',unsupported:['旧计划含人工步骤，需整理'],errors:['旧计划含人工步骤，需整理']}}));await page.locator(`[data-plan="${id}"]`).click();await page.getByRole('button',{name:'需整理后执行'}).waitFor();assert.equal(await page.locator('#execute-plan').isDisabled(),true);assert.equal(await page.locator('#plan-environment').isDisabled(),true);assert.ok((await page.locator('#readiness').innerText()).includes('人工步骤'));await page.unroute(blockedRoute);await page.locator(`[data-plan="${id}"]`).click();await page.getByRole('button',{name:'执行测试',exact:true}).waitFor();
+ const blockedRoute='**/plans/'+id+'/preparation?projectId=*',current=await api('plans/'+id+'/preparation');await page.route(blockedRoute,route=>route.fulfill({json:{...current,revision:'legacy',unsupported:['旧计划含人工步骤，需整理'],errors:['旧计划含人工步骤，需整理']}}));await page.locator(`[data-plan="${id}"]`).click();await page.getByRole('button',{name:'需整理后执行'}).waitFor();assert.equal(await page.locator('#execute-plan').isDisabled(),true);assert.equal(await page.locator('#plan-environment').isDisabled(),true);assert.ok((await page.locator('#readiness').innerText()).includes('人工步骤'));await page.unroute(blockedRoute);await page.locator(`[data-plan="${id}"]`).click();await page.getByRole('button',{name:'执行测试',exact:true}).waitFor();
  await page.locator('[data-param="0"]').fill('7');
  await page.locator('[data-view="apis"]').click();await page.locator('#search').fill('Catalog');
  await page.locator('[data-tab="plans"]').click();assert.equal(await page.locator('[data-param="0"]').inputValue(),'7');
@@ -277,7 +282,7 @@ async function main(){
  const largeFile=Buffer.alloc(7000000,65);largeFile.write('file-fixture');
  await page.locator('input[type="file"]').setInputFiles({name:'sample.txt',mimeType:'text/plain',buffer:largeFile});await page.locator('.parameter-field.is-error').waitFor({state:'hidden'});await confirmClick(page,'#execute-plan',true);await page.waitForFunction(()=>document.querySelector('#execution-progress')?.textContent.includes('通过'),null,{timeout:60000});assert.equal(uploads,1);assert.ok(largeUploadBytes>7000000);assert.ok(largeUploadBytes<7001000);
  await page.locator('nav [data-view="settings"]').click();await page.locator('#env-token').waitFor();assert.equal(await page.locator('#ai-model,#backup-file,#compare-runs').count(),0);await page.locator('#env-token').fill('CHANGED');await page.locator('#save-environment').click();await page.getByText('环境已保存',{exact:true}).waitFor();assert.equal((await api('workspace')).environments[0].headers.token,'CHANGED');
- await page.locator('nav [data-view="mcp"]').click();await page.locator('.el-table__row').first().waitFor();assert.equal(await page.locator('.el-table__row').count(),8);await page.locator('#enable-mcp').click();await page.locator('#mcp-config').waitFor();assert.ok((await page.locator('#mcp-config').inputValue()).includes('--mcp-stdio'));assert.deepEqual(errors,[]);
+ await page.locator('nav [data-view="mcp"]').click();await page.locator('.el-table__row').first().waitFor();assert.equal(await page.locator('.el-table__row').count(),9);await page.locator('#enable-mcp').click();await page.locator('#mcp-config').waitFor();assert.ok((await page.locator('#mcp-config').inputValue()).includes('--mcp-stdio'));assert.deepEqual(errors,[]);
  await generationChecks(page);
  await require('./preparation-workbench.cjs')({page,api,context,save,plan,step,status,out,path,counters:()=>({writes,reads,uploads})});
  await require('./result-overview.cjs')({page,api,rpc,context,save,plan,step,status,finished,out,path});
@@ -287,6 +292,6 @@ async function main(){
  await require('./role-credentials.cjs')({page,api,rpc,context,save,plan,step,finished,out,path,roleRequests});
  assert.deepEqual(errors,[]);
  fs.writeFileSync(controller,fs.readFileSync(controller,'utf8').replace('[HttpGet("read")]','[HttpGet("renamed-read")]'));const removal=await rpc('testpilot_scan_apis',{action:'preview',source_path:source});await rpc('testpilot_scan_apis',{action:'apply',preview_id:removal.previewId});assert.equal((await context({plan_id:id})).plan.needsReview,true);
- const result={passed:true,tools:8,menus:6,checks:['workspace tabs, drafts, independent searches, scrolling, closing and project isolation','source scan preview/apply and explicit plan review','stdio eight-tool schema and foreign-origin rejection','description context and evidence-backed save','atomic create/update and stale revision rejection','removed tools and HTTP entry rejection','single-plan variable transfer','typed execution preparation and concurrency','parameter-only HTTP cannot edit steps','read-only interface definitions and plan UI with local deletion','file selection/oversize guard and multipart upload','background execution/stop/report','HTML export','environment settings and MCP config','old plans readable after route removal','no-case self-test and case-first source context','atomic generation/source/gap persistence and revision conflicts','pending business expectation execution block','generation prompt and browser provenance/gaps','centralized preparation with explicit input reuse, atomic saves and no business requests','latest result per plan, grouped filters and selected retry handoff','API single/batch/search/all deletion, retained plan snapshots and rescan restoration'],businessRequests:0,liveAiTested:false};fs.writeFileSync(path.join(out,'simple-result.json'),JSON.stringify(result,null,2));console.log(JSON.stringify(result,null,2));
+ const result={passed:true,tools:9,menus:6,checks:['workspace tabs, drafts, independent searches, scrolling, closing and project isolation','source scan preview/apply and explicit plan review','stdio nine-tool schema and foreign-origin rejection','description context and evidence-backed save','atomic create/update and stale revision rejection','removed tools and HTTP entry rejection','single-plan variable transfer','typed execution preparation and concurrency','parameter-only HTTP cannot edit steps','read-only interface definitions and plan UI with local deletion','file selection/oversize guard and multipart upload','background execution/stop/report','HTML export','environment settings and MCP config','old plans readable after route removal','no-case self-test and case-first source context','atomic generation/source/gap persistence and revision conflicts','pending business expectation execution block','generation prompt and browser provenance/gaps','centralized preparation with explicit input reuse, atomic saves and no business requests','latest result per plan, grouped filters and selected retry handoff','API single/batch/search/all deletion, retained plan snapshots and rescan restoration'],businessRequests:0,liveAiTested:false};fs.writeFileSync(path.join(out,'simple-result.json'),JSON.stringify(result,null,2));console.log(JSON.stringify(result,null,2));
 }
 main().catch(e=>{console.error(e);process.exitCode=1;}).finally(async()=>{if(browser)await browser.close();if(host){host.kill();await new Promise(r=>host.once('exit',r));}fixture.closeAllConnections();fixture.close();fs.writeFileSync(path.join(out,'simple-host.log'),log);});

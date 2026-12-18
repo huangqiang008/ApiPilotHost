@@ -1,13 +1,11 @@
 using System.Security.Cryptography;
 using System.Text;
-using Microsoft.AspNetCore.DataProtection;
 
 namespace TestPilot.Api.Infrastructure.Mcp;
 
 /// <summary>局域网客户端共用独立的随机密钥。仅登录后生成配置时签发，关闭 MCP 时撤销。</summary>
-internal sealed class McpLanToken(TestPilotRuntimeSettings settings, IDataProtectionProvider provider)
+internal sealed class McpLanToken(TestPilotRuntimeSettings settings)
 {
-    private readonly IDataProtector protector = provider.CreateProtector("TestPilot.Mcp.Lan.v1");
     private readonly string path = Path.Combine(settings.ProjectDataRoot, "mcp-lan.key");
     private readonly object sync = new();
     private string? token;
@@ -22,7 +20,7 @@ internal sealed class McpLanToken(TestPilotRuntimeSettings settings, IDataProtec
             var temporary = path + "." + Guid.NewGuid().ToString("N");
             try
             {
-                File.WriteAllText(temporary, protector.Protect(value));
+                File.WriteAllText(temporary, value);
                 File.Move(temporary, path, overwrite: true);
                 return token = value;
             }
@@ -42,8 +40,8 @@ internal sealed class McpLanToken(TestPilotRuntimeSettings settings, IDataProtec
     private string? Read()
     {
         if (token is not null || !File.Exists(path)) return token;
-        try { return token = protector.Unprotect(File.ReadAllText(path)); }
-        catch (CryptographicException) { return null; }
+        var value = File.ReadAllText(path).Trim();
+        return token = value.Length == 64 && value.All(char.IsAsciiHexDigit) ? value : null;
     }
 
     public bool Allows(HttpContext context, TestPilotAccess access)

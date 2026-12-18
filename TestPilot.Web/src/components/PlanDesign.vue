@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import Disclosure from './Disclosure.vue'
 import { computed } from 'vue'
 import { ElButton, ElTag, ElAlert } from 'element-plus'
 import { useWorkbench } from '../stores/workbench'
@@ -18,12 +17,11 @@ const basis: Record<string, string> = {
 }
 </script>
 <template>
-  <Disclosure v-if="design" id="plan-design" class="card plan-design">
-    <template #title>
+  <section v-if="design" id="plan-design" class="card plan-design">
+    <h2 class="card-heading">
       测试场景与依据
       <el-tag>{{ modeText(generation?.mode) }}</el-tag>
-      <span class="muted collapse-hint">（点击展开）</span>
-    </template>
+    </h2>
     <template
       v-for="(text, title) in {
         场景: design.scenario,
@@ -52,5 +50,5 @@ const basis: Record<string, string> = {
       查看生成来源及未覆盖项
     </el-button>
     <p class="muted">需调整场景或预期时，将修改要求交给智能体维护此计划。</p>
-  </Disclosure>
+  </section>
 </template>

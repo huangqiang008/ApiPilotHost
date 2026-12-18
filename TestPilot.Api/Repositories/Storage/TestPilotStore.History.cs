@@ -1,5 +1,4 @@
 using TestPilot.Database;
-using System.Security.Cryptography;
 
 namespace TestPilot.Api.Repositories.Storage;
 
@@ -7,9 +6,9 @@ public sealed partial class TestPilotStore
 {
     private sealed partial class Session
     {
-        public TestPilotExecution? FindExecution(string executionId)
+        public TestPilotExecution? FindExecution(string executionId, string projectId)
         {
-            var project = projects.Values.FirstOrDefault(p => p.ProjectId == config?.DefaultProjectId);
+            var project = FindProject(projectId);
             if (project == null) return null;
             var w = new TestPilotWorkspace { ProjectId = project.ProjectUid };
             ReadHistory(w, project.ProjectId, Files(project.ProjectId), false);
@@ -18,13 +17,13 @@ public sealed partial class TestPilotStore
             return task;
         }
 
-        public TestPilotRun? FindRun(string runId, string? projectId)
+        public TestPilotRun? FindRun(string runId, string projectId)
         {
-            var project = projects.Values.FirstOrDefault(p => p.ProjectId == config?.DefaultProjectId);
-            if (project == null || projectId != null && projectId != project.ProjectUid) return null;
+            var project = projects.GetValueOrDefault(projectId);
+            if (project == null) return null;
             var id = project.ProjectId;
             var row = db.Queryable<RunRow>().Where(r => r.ProjectId == id && r.RunId == runId).First();
-            return row == null ? null : Report(row, Files(id), true);
+            return row == null ? null : Report(row, Files(id, onDemand: true), true);
         }
 
         private static TestPilotRun Report(RunRow row, Attachments files, bool details)
@@ -34,7 +33,7 @@ public sealed partial class TestPilotStore
             if (details && row.DetailFile != null && state is "ready" or "partial")
             {
                 try { return files.Get<TestPilotRun>(row.DetailFile, "report"); }
-                catch (Exception ex) when (ex is IOException or InvalidDataException or CryptographicException or KeyNotFoundException)
+                catch (Exception ex) when (ex is IOException or InvalidDataException or KeyNotFoundException)
                 { state = "missing"; }
             }
             return new()
@@ -116,7 +115,7 @@ public sealed partial class TestPilotStore
                     if (i.RunId != null) sources[i.RunId] = (source, version);
                     items.Put(new() { ProjectId = id, BatchId = batch.Id, Seq = seq, PlanId = i.PlanId, PlanVersion = version,
                         PinnedFile = file, Status = i.Status, Name = i.Name, RunId = i.RunId,
-                        ErrorsFile = i.Errors.Count == 0 ? null : files.Put("errors",Bytes(i.Errors),old?.ErrorsFile) });
+                        ErrorsFile = i.Errors.Count == 0 ? null : files.PutJson("errors", i.Errors, old?.ErrorsFile) });
                 }
             }
             items.RemoveUnused();
@@ -171,7 +170,7 @@ public sealed partial class TestPilotStore
                 ExpiresAt = DateTime.UtcNow.AddDays(r.Passed ? store.Settings.PassedDetailDays : store.Settings.FailedDetailDays) };
             try
             {
-                row.DetailFile = files.Put("report", Bytes(r));
+                row.DetailFile = files.PutJson("report", r);
                 row.DetailState = "ready";
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

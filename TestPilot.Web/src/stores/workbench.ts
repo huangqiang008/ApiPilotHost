@@ -1,6 +1,6 @@
 import { deleteItems } from '../api/cleanup'
 import { getMcpConfig } from '../api/mcp'
-import { getWorkspace, listProjects, activateProject } from '../api/projects'
+import { getWorkspace, listProjects } from '../api/projects'
 import { getRun } from '../api/results'
 import { defineStore } from 'pinia'
 import { computed, ref, shallowRef } from 'vue'
@@ -8,7 +8,8 @@ import { RequestError } from '../api/http'
 import { toast, clearMessage, confirmAction } from '../composables/useNotifications'
 import type { Workspace, Project, McpConfig, Panel, Kind, View, Run } from '../types'
 import { router } from '../router'
-import { apiGroup, category, runStatus } from '../utils/display'
+import { runStatus } from '../utils/display'
+import { runWindow, type DirectoryKind, type DirectoryFilter } from '../api/directory'
 
 export const useWorkbench = defineStore('workbench', () => {
   // 工作区快照只整体替换，页面编辑时单独复制草稿，避免进度刷新覆盖输入。
@@ -16,10 +17,8 @@ export const useWorkbench = defineStore('workbench', () => {
     projectId: '',
     environmentRevision: '',
     apis: [],
-    plans: [],
     environments: [],
     generations: [],
-    runs: [],
     schemas: {},
     executions: [],
   })
@@ -96,10 +95,22 @@ export const useWorkbench = defineStore('workbench', () => {
     tabs.value = tabs.value.filter((tab) => tab.view !== name)
     resetSelection(name)
   }
-  async function load() {
+  // 只在当前浏览器标签页记住选择。首次进入才使用服务器提供的默认项目。
+  const selectionKey = 'testpilot.projectId'
+  async function load(target = workspace.value.projectId, allowFallback = false) {
+    if (loading.value && !allowFallback) return false
     const id = ++loadId
-    const [ws, list, config] = await Promise.all([getWorkspace(), listProjects(), getMcpConfig()])
+    const [list, config] = await Promise.all([listProjects(), getMcpConfig()])
     if (id !== loadId) return false
+    const requested = target || sessionStorage.getItem(selectionKey)
+    const found = list.find((p) => p.id === requested)
+    if (requested && !found && (!allowFallback || (target && target !== workspace.value.projectId)))
+      throw Error('项目已不存在，请刷新工作台。')
+    const selected = found ?? list.find((p) => p.active) ?? list[0]
+    if (!selected) throw Error('未找到可用项目。')
+    const ws = await getWorkspace(selected.id)
+    if (id !== loadId) return false
+    if (ws.projectId !== selected.id) throw Error('工作区项目与选择不一致，请刷新工作台。')
     if (ws.projectId !== workspace.value.projectId) {
       monitorId.value = ''
       resetTabs(true)
@@ -107,34 +118,32 @@ export const useWorkbench = defineStore('workbench', () => {
     workspace.value = ws
     projects.value = list
     mcp.value = config
+    sessionStorage.setItem(selectionKey, ws.projectId)
+    if (requested && !found) toast('原项目已不存在，已打开“' + selected.name + '”。')
     return true
   }
-  async function refresh() {
-    loading.value = true
-    try {
-      const projectId = workspace.value.projectId
-      if ((await load()) && projectId === workspace.value.projectId) resetTabs(false)
-    } finally {
-      loading.value = false
-    }
-  }
-  async function activate(id: string) {
+  async function reload(target: string) {
     if (loading.value) return
     loading.value = true
     try {
-      await activateProject(id)
-      await refresh()
+      const previous = workspace.value.projectId
+      if ((await load(target, true)) && previous === workspace.value.projectId) resetTabs(false)
     } finally {
       loading.value = false
     }
+  }
+  function refresh() {
+    return reload(workspace.value.projectId)
+  }
+  function activate(id: string) {
+    return reload(id)
   }
   function selectApi(id: string) {
     apiId.value = id
     show()
   }
   function selectRun(id: string) {
-    runId.value = id
-    show()
+    return openRun(id, true)
   }
   function selectGeneration(id: string) {
     generationId.value = id
@@ -161,23 +170,10 @@ export const useWorkbench = defineStore('workbench', () => {
   const apiQuery = computed(() => query('apis'))
   const planQuery = computed(() => query('plans'))
   const runQuery = computed(() => query('runs').trim())
-  const apis = computed(() =>
-    workspace.value.apis.filter((a) =>
-      (a.name + a.path + a.description + apiGroup(a)).toLowerCase().includes(apiQuery.value),
-    ),
-  )
-  const plans = computed(() =>
-    workspace.value.plans.filter((p) =>
-      (p.name + category(p) + p.description).toLowerCase().includes(planQuery.value),
-    ),
-  )
   const generations = computed(() =>
     workspace.value.generations.filter((g) => (g.goal + g.summary).toLowerCase().includes(planQuery.value)),
   )
-  const api = computed(
-    () => workspace.value.apis.find((a) => a.id === apiId.value) ?? workspace.value.apis[0],
-  )
-  const currentPlan = computed(() => planId.value || workspace.value.plans[0]?.id)
+  const currentPlan = planId
   const overviewFilters = ref(new Map<string, { status: string; category: string; keyword: string }>())
   const overviewFilter = computed(() => {
     const id = workspace.value.projectId
@@ -191,38 +187,38 @@ export const useWorkbench = defineStore('workbench', () => {
     if (!filters.value.has(id)) filters.value.set(id, { status: 'all', time: 'all' })
     return filters.value.get(id)!
   })
-  const categoryMap = computed(() => new Map(workspace.value.plans.map((p) => [p.id, category(p)])))
-  // 空分类是执行时保存的值，只有缺失快照的历史报告才回退到当前计划。
-  function runCategory(r: Run) {
-    return r.planCategory == null
-      ? (categoryMap.value.get(r.planId) ?? '历史未分类')
-      : r.planCategory.trim() || '未分类'
-  }
-  const records = computed(() => {
-    const r = detail.value
-    return r && r.id === runId.value
-      ? [r, ...workspace.value.runs.filter((item) => item.id !== r.id)]
-      : workspace.value.runs
-  })
-  const runs = computed(() => {
+  function directoryFilter(kind: DirectoryKind): DirectoryFilter {
+    const projectId = workspace.value.projectId
+    if (kind === 'apis') return { projectId, kind, search: apiQuery.value.trim() }
+    if (kind === 'plans') return { projectId, kind, search: planQuery.value.trim() }
     const { status, time } = runFilter.value
-    const start = new Date(),
-      end = new Date()
-    start.setHours(0, 0, 0, 0)
-    end.setHours(24, 0, 0, 0)
-    if (time !== 'all') start.setDate(start.getDate() - Number(time) + 1)
-    return records.value
-      .filter(
-        (r) =>
-          (r.planName + ' ' + runCategory(r)).toLowerCase().includes(runQuery.value) &&
-          (status === 'all' || runStatus(r) === status) &&
-          (time === 'all' || (Date.parse(r.startedAt) >= +start && Date.parse(r.startedAt) < +end)),
-      )
-      .sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt))
+    return {
+      projectId,
+      kind,
+      search: runQuery.value,
+      status: status === 'all' ? undefined : status,
+      ...runWindow(time),
+    }
+  }
+  const runMatches = ref<number>()
+  const run = computed(() => {
+    const selected = detail.value
+    if (!selected) return
+    const { search, status, from, until } = directoryFilter('runs')
+    if (status && runStatus(selected) !== status) return
+    if (
+      from &&
+      until &&
+      (Date.parse(selected.startedAt) < Date.parse(from) ||
+        Date.parse(selected.startedAt) >= Date.parse(until))
+    )
+      return
+    const group = selected.planCategory?.trim() || '未分类'
+    if (search && ![selected.planName, group].some((text) => text.toLowerCase().includes(search))) return
+    return selected
   })
-  const run = computed(() => runs.value.find((r) => r.id === runId.value) ?? runs.value[0])
-  async function openRun(id: string) {
-    // 工作区只带最近的报告。详情按 ID 单独读取，过期请求不能切走当前页面。
+  async function openRun(id: string, fromDirectory = false) {
+    // 侧栏和总览都按 ID 读取详情，过期请求不能切走当前页面。
     const key = ++reportId,
       projectId = workspace.value.projectId
     let value: Run
@@ -236,9 +232,12 @@ export const useWorkbench = defineStore('workbench', () => {
     if (key !== reportId || workspace.value.projectId !== projectId) return false
     if (value.id !== id) throw Error('报告编号不匹配，请刷新后重试')
     detail.value = value
-    filters.value.delete(projectId)
     runId.value = id
-    await navigate('runs', 'detail')
+    if (fromDirectory) show()
+    else {
+      filters.value.delete(projectId)
+      await navigate('runs', 'detail')
+    }
     return true
   }
   const deleting = ref(false)
@@ -332,16 +331,12 @@ export const useWorkbench = defineStore('workbench', () => {
     selectPlan,
     openPlan,
     batch,
-    apis,
-    plans,
+    directoryFilter,
     generations,
-    api,
     currentPlan,
     runFilter,
-    records,
-    runs,
     run,
-    runCategory,
+    runMatches,
     openRun,
     remove,
     deleting,

@@ -43,8 +43,8 @@ public sealed class PlanRow
     [SugarColumn(ColumnName = "needs_review", ColumnDescription = "是否待复查")]
     public bool NeedsReview { get; set; }
 
-    [SugarColumn(ColumnName = "plan_file", ColumnDescription = "当前版本计划附件")]
-    public byte[] PlanFile { get; set; } = [];
+    [SugarColumn(ColumnName = "plan_file", Length = 384, ColumnDescription = "当前版本计划附件相对路径")]
+    public string PlanFile { get; set; } = "";
 
     [SugarColumn(ColumnName = "created_at", ColumnDescription = "创建时间")]
     public DateTime CreatedAt { get; set; }

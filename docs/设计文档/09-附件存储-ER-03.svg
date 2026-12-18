@@ -88,22 +88,22 @@
 <text x="334" y="157" font-size="13" font-weight="400" text-anchor="end" fill="#54708c">VARCHAR(32)</text>
 <path d="M15 167h320" stroke="#e3ebf3"/><text x="15" y="191" font-size="13" font-weight="600" text-anchor="start" fill="#157668">FK</text>
 <text x="82" y="191" font-size="16" font-weight="500" text-anchor="start" fill="#1b3c57">detail_file</text>
-<text x="334" y="191" font-size="13" font-weight="400" text-anchor="end" fill="#54708c">BINARY(16)</text>
+<text x="334" y="191" font-size="13" font-weight="400" text-anchor="end" fill="#54708c">VARCHAR(384)</text>
 </g>
 <g data-table="av_attachment" transform="translate(925,402)"><rect width="350" height="210" rx="12" fill="#fff" stroke="#bdcddd" stroke-width="1.5"/><path d="M12 0H338Q350 0 350 12V62H0V12Q0 0 12 0" fill="#75532d"/><text x="16" y="26" font-size="19" font-weight="700" text-anchor="start" fill="#fff">附件目录</text>
 <text x="16" y="49" font-size="15" font-weight="400" text-anchor="start" fill="#f3faff">av_attachment</text>
-<text x="332" y="37" font-size="14" font-weight="400" text-anchor="end" fill="#fff">15 列</text>
+<text x="332" y="37" font-size="14" font-weight="400" text-anchor="end" fill="#fff">11 列</text>
 <text x="15" y="89" font-size="13" font-weight="600" text-anchor="start" fill="#157668">PK</text>
 <text x="82" y="89" font-size="16" font-weight="500" text-anchor="start" fill="#1b3c57">attachment_id</text>
-<text x="334" y="89" font-size="13" font-weight="400" text-anchor="end" fill="#54708c">BINARY(16)</text>
+<text x="334" y="89" font-size="13" font-weight="400" text-anchor="end" fill="#54708c">BIGINT</text>
 <path d="M15 99h320" stroke="#e3ebf3"/><text x="15" y="123" font-size="13" font-weight="600" text-anchor="start" fill="#157668"></text>
 <text x="82" y="123" font-size="16" font-weight="500" text-anchor="start" fill="#1b3c57">kind</text>
 <text x="334" y="123" font-size="13" font-weight="400" text-anchor="end" fill="#54708c">VARCHAR(24)</text>
 <path d="M15 133h320" stroke="#e3ebf3"/><text x="15" y="157" font-size="13" font-weight="600" text-anchor="start" fill="#157668"></text>
-<text x="82" y="157" font-size="16" font-weight="500" text-anchor="start" fill="#1b3c57">stored_bytes</text>
+<text x="82" y="157" font-size="16" font-weight="500" text-anchor="start" fill="#1b3c57">raw_bytes</text>
 <text x="334" y="157" font-size="13" font-weight="400" text-anchor="end" fill="#54708c">BIGINT</text>
 <path d="M15 167h320" stroke="#e3ebf3"/><text x="15" y="191" font-size="13" font-weight="600" text-anchor="start" fill="#157668"></text>
-<text x="82" y="191" font-size="16" font-weight="500" text-anchor="start" fill="#1b3c57">gc_after</text>
-<text x="334" y="191" font-size="13" font-weight="400" text-anchor="end" fill="#54708c">DATETIME(6)</text>
+<text x="82" y="191" font-size="16" font-weight="500" text-anchor="start" fill="#1b3c57">storage_key</text>
+<text x="334" y="191" font-size="13" font-weight="400" text-anchor="end" fill="#54708c">VARCHAR(384)</text>
 </g>
 </svg>

@@ -4,7 +4,7 @@
 
 使用 [TestPilot.slnx](TestPilot.slnx) 打开解决方案。默认工作台由 TestPilot.Api 提供。Vue 前端的开发和预览方式见 [TestPilot.Web](TestPilot.Web/README.md)。
 
-MCP 服务名为 `testpilot`。本机和局域网用户登录工作台后，都可以在 MCP 页面启用服务并生成客户端配置。部署 IP 或端口变化后，请重新生成配置、重新加载客户端并检查 8 个 `testpilot_` 工具。
+MCP 服务名为 `testpilot`。本机和局域网用户登录工作台后，都可以在 MCP 页面启用服务并生成客户端配置。部署 IP 或端口变化后，请重新生成配置、重新加载客户端并检查 9 个 `testpilot_` 工具。
 
 ### 局域网服务器部署
 
@@ -13,9 +13,9 @@ MCP 服务名为 `testpilot`。本机和局域网用户登录工作台后，都�
 3. 复制对应配置，替换客户端中原有的 `testpilot` 配置。Codex 和 Cursor 可直接通过 HTTP 连接。Claude Desktop 使用客户端本地的新版桥接程序，需修改 `command` 路径。详见[连接说明](docs/TestPilot-MCP详细使用文档.md)。
 4. 项目源码、文件路径、执行环境中的 `localhost` 均以服务器为准。请确保运行服务的账号能读取源码，服务器能访问被测服务。
 
-局域网配置包含共享密钥，具备全部 MCP 工具权限。服务端通过数据保护组件加密保存到 `data/mcp-lan.key`。重启后继续使用原密钥，关闭 MCP 会撤销密钥。密钥泄露时关闭并重新启用，再给所有客户端替换配置。更改网页登录密码不会轮换 MCP 密钥。
+局域网配置包含共享密钥，具备全部 MCP 工具权限。服务端以明文保存到 `data/mcp-lan.key`。重启后继续使用原密钥，关闭 MCP 会撤销密钥。密钥泄露时关闭并重新启用，再给所有客户端替换配置。更改网页登录密码不会轮换 MCP 密钥。
 
-为兼容已有客户端，服务继续接受 `/api/apiverify` 路径和 `apiverify_` 工具名。新配置使用 `TESTPILOT_DATA_DIR`、`TESTPILOT_ACCESS_PASSWORD`、`TESTPILOT_MCP_URL`，未设置时兼容原有的 `APIVERIFY_DATA_DIR`、`APIVERIFY_ACCESS_PASSWORD`、`API_VERIFY_MCP_URL`。源码运行时仍使用仓库根目录的 `data/`，保留数据库文件名和凭据保护标识。
+为兼容已有客户端，服务继续接受 `/api/apiverify` 路径和 `apiverify_` 工具名。新配置使用 `TESTPILOT_DATA_DIR`、`TESTPILOT_ACCESS_PASSWORD`、`TESTPILOT_MCP_URL`，未设置时兼容原有的 `APIVERIFY_DATA_DIR`、`APIVERIFY_ACCESS_PASSWORD`、`API_VERIFY_MCP_URL`。源码运行时仍使用仓库根目录的 `data/`，保留数据库文件名。
 
 ## 项目结构
 
@@ -38,7 +38,7 @@ TestPilot/
 ├── tools/TestPilot.Export/        OpenAPI 导出工具
 ├── scripts/                       构建、启动、预览和发布
 ├── tests/                         契约、浏览器和集成测试
-├── docs/                          设计文档、使用说明和默认 OpenAPI
+├── docs/                          设计文档、使用说明和 OpenAPI 示例
 ├── data/                          本地工作区数据
 └── publish/                       发布产物
 ```
@@ -50,7 +50,7 @@ TestPilot/
 | 修改工作台页面 | [导航与页面切换](TestPilot.Web/src/layouts/WorkspaceLayout.vue) · [各页面脚本](TestPilot.Web/src/views/) · [后端接口](TestPilot.Api/Controllers/) |
 | 排查计划执行问题 | [任务调度](TestPilot.Api/Services/Executions/TestPilotExecutions.cs) · [预检](TestPilot.Api/Services/Executions/Engine/TestPilotValidator.cs) · [执行流程](TestPilot.Api/Services/Executions/Engine/TestPilotRunner.cs) |
 
-模块职责、8 个 MCP 工具的调用路径、页面与后端路由对应表及回归命令见[项目结构与维护指南](docs/项目结构.md)。
+模块职责、9 个 MCP 工具的调用路径、页面与后端路由对应表及回归命令见[项目结构与维护指南](docs/项目结构.md)。
 
 ## 测试范围边界
 
@@ -80,7 +80,7 @@ TestPilot/
 
 源码运行时 API 从同级 `TestPilot.Web/dist` 提供页面。单独运行 `dotnet build TestPilot.slnx` 只编译 .NET 项目。前端热更新和隔离预览见 [Web 开发说明](TestPilot.Web/README.md)。
 
-**部署前请检查监听地址。** 默认监听 `0.0.0.0`。本机和局域网访问工作台均需登录。仅供本机使用时设为 `127.0.0.1`。从发布目录运行 `dotnet TestPilot.Api.dll`，更新版本时保留数据及密钥。源码扫描需安装 .NET SDK 并先还原目标项目依赖。
+**部署前请检查监听地址。** 默认监听 `0.0.0.0`。本机和局域网访问工作台均需登录。仅供本机使用时设为 `127.0.0.1`。从发布目录运行 `dotnet TestPilot.Api.dll`，更新版本时保留数据目录。源码扫描需安装 .NET SDK 并先还原目标项目依赖。
 
 打开 http://127.0.0.1:17881 。页面顶部可切换项目和刷新智能体保存的内容。
 
@@ -117,17 +117,17 @@ Web 项目的 Debug 输出在 `TestPilot.Api/bin/Web/Debug/net10.0`。若要新�
 
 | 配置项 | 默认值 | 含义与有效范围 |
 |---|---|---|
-| `OpenApiPath` | `docs/api/openapi.json` | 初始化默认项目使用的OpenAPI文件；支持绝对路径，相对路径在源码运行时以仓库根目录为准，发布后以部署目录为准。启动脚本的扫描输出也使用此路径；已有接口目录不会被重启覆盖。 |
+| `OpenApiPath` | 未设置 | 新库默认不导入接口。显式指定 OpenAPI 文件可在默认项目首次初始化时导入一次。相对路径在源码运行时以仓库根目录为准，发布后以部署目录为准。 |
 | `DefaultEnvironmentBaseUrl` | `http://localhost:8001` | 初始化及新建项目时“本机开发”环境的地址，含源码扫描新建的项目；须为HTTP/HTTPS地址，不含凭据、查询参数或片段。已有环境保持其页面设置。 |
 | `Execution:RequestTimeoutSeconds` | `60` | 每次业务HTTP请求的超时秒数（响应头和正文读取），1–3600；不改变计划中整体轮询的超时设置。 |
 | `Execution:MaxConcurrentTasks` | `4` | 全工作台同时运行的后台任务上限，1–64；批量执行的一批算一个任务，批内仍顺序执行。 |
-| `Execution:HistoryRetentionCount` | `100` | 每个项目分别保留的计划完整报告、批次报告、后台任务记录数量，1–10000；在新记录写入时清理。运行中的任务暂不清理，完成后再收敛；每条计划的最近结果摘要独立保留。工作区响应仍最多返回最近50条完整计划报告。 |
+| `Execution:HistoryRetentionCount` | `100` | 每个项目分别保留的计划完整报告、批次报告、后台任务记录数量，1–10000；在新记录写入时清理。运行中的任务暂不清理，完成后再收敛；每条计划的最近结果摘要独立保留。执行记录可分页浏览保留期内尚未清理的全部摘要。 |
 | `Access:SessionHours` | `8` | 新登录会话有效小时数，1–168；调整后已有会话沿用原期限，可更换启动密码使其失效。 |
 | `Access:LoginAttemptsPerMinute` | `5` | 每个客户端IP每分钟允许的登录尝试次数，1–1000；成功和失败均计数。 |
 
-这些配置同样支持环境变量和直接运行DLL时的命令行覆盖。嵌套键在环境变量中使用双下划线，例如`Execution__RequestTimeoutSeconds=120`；命令行使用`--Execution:RequestTimeoutSeconds 120`。启动脚本另外支持`-OpenApiPath 'specs/custom.json'`临时覆盖文件路径。未配置`OpenApiPath`且直接运行 DLL 时，回退到程序目录的 `docs/api/openapi.json`。
+这些配置同样支持环境变量和直接运行DLL时的命令行覆盖。嵌套键在环境变量中使用双下划线，例如`Execution__RequestTimeoutSeconds=120`；命令行使用`--Execution:RequestTimeoutSeconds 120`。启动脚本另外支持`-OpenApiPath 'specs/custom.json'`临时覆盖文件路径。普通启动不读取内置示例文件。需要添加接口时，可在工作台扫描源码。
 
-工作台默认使用 SQLite 和加密附件。设置 `TESTPILOT_DATA_DIR` 后，数据库和附件目录位于指定目录下的 `data` 子目录。
+数据库提供程序由 `Database:Provider` 指定，未配置时使用 SQLite。`TESTPILOT_DATA_DIR` 下的 `data` 子目录用于保存附件和本地 SQLite 数据库。使用 MySQL 或 PostgreSQL 时需单独指定空库连接。
 
 ## 六个菜单
 
@@ -139,20 +139,22 @@ Web 项目的 Debug 输出在 `TestPilot.Api/bin/Web/Debug/net10.0`。若要新�
 | APIs | 搜索和查看接口、请求参数及响应结构，支持单条、批量删除和清空接口目录 |
 | AI计划 | 查看目的与步骤，填写必要参数、选择文件、选择环境、保存输入、执行测试 |
 | 执行记录 | 查看逐步结果、响应和失败原因，导出HTML报告 |
-| MCP | 管理本机和局域网连接，生成 Codex、Claude、Cursor 配置，查看 8 个工具 |
+| MCP | 管理本机和局域网连接，生成 Codex、Claude、Cursor 配置，查看 9 个工具 |
 | 设置 | 项目名称和源码绑定、执行环境、服务地址、公共token/请求头与环境变量 |
 
 总览、MCP、设置自动隐藏中间列表侧栏，让主内容占用可用宽度；APIs、AI计划、执行记录保留侧栏，切换菜单时自动恢复。桌面左侧菜单可折叠，顶部可切换项目、刷新、查看 MCP 状态和退出。手机上点击顶部列表图标打开目录。
+
+AI 计划和执行记录默认只显示分类与数量。展开分类后每页显示 20 条摘要，点“加载更多”继续。“全部展开”会在各分类进入可视区域时加载首页，折叠后再次展开保留已加载的条目。点选条目才读取计划或报告详情。搜索和筛选覆盖当前项目全部保留记录，计划可按名称、分类和说明搜索。批量执行、集中准备输入仍按项目读取，不受侧栏加载进度影响。
 
 执行记录按测试计划的业务分类分组，默认折叠，可全部展开或折叠。分类按最近执行时间排序，分类内按时间倒序；数量为当前搜索与筛选条件下的执行次数和失败次数。支持按计划名/分类名搜索、全部/失败/通过/已取消结果筛选，以及全部时间/今天/最近7天/最近30天筛选（按浏览器本地日历，含今天）。筛选无匹配记录时详情也显示空状态。新记录保存执行当时的分类、环境ID和名称，修改计划或环境不会改变历史详情及导出报告；未保存此信息的旧记录按当前关联计划分类，详情明确标注，计划已删除且无分类快照时归入“历史未分类”，环境显示“历史环境未记录”。本版未增加按批次查看。
 
 AI计划侧栏点击“批量执行”，可按分类勾选或“全选已就绪”，统一确认后在后台顺序运行（每批1–100条）。使用各计划已保存的输入和环境；未就绪计划列出原因并禁止勾选，点击名称可补齐后重新检查。启动前整批预检，并核对项目、计划及环境版本；任一所选计划不满足条件时不发送业务请求。一条执行失败后继续其他独立计划，停止会取消当前请求且不再启动后续计划。进度面板汇总逐条结果并提供报告，收起或刷新后可在设置的“最近执行任务”中重新打开。批量执行不创建永久测试集，MCP仍只通过原工具执行单条计划。
 
-接口目录按控制器名称分组并显示接口数，支持折叠及按控制器名搜索。APIs 和 AI计划默认全部折叠，搜索框下可点击“全部展开 / 全部折叠”；两页各自保留当前页面会话中的状态，刷新后恢复默认折叠。搜索时展开匹配分组，清空搜索后恢复原状态。扫描使用编译后的控制器元数据，不再以源码目录覆盖控制器名称。旧目录被归到“Controllers”或“根目录”时，网页按标准 `/api/控制器/…` 路由恢复分组；旧自定义路由需重新扫描获取真实归属。
+接口目录按控制器名称分组并显示接口数。展开分组后按需读取，每页 20 条，点击“加载更多”继续。搜索覆盖所有页的名称、路径、说明和分组。进入接口页默认显示第一条，选中其他接口时单独查询详情。清理页的“全选筛选结果”包含尚未加载的匹配接口。APIs 和 AI计划默认全部折叠，搜索框下可点击“全部展开 / 全部折叠”；两页各自保留当前页面会话中的状态，刷新后恢复默认折叠。搜索时展开匹配分组，清空搜索后恢复原状态。扫描使用编译后的控制器元数据，不再以源码目录覆盖控制器名称。旧目录被归到“Controllers”或“根目录”时，入库时按标准 `/api/控制器/…` 路由恢复分组；旧自定义路由需重新扫描获取真实归属。
 
 网页可准备生成任务描述、查看场景摘要、来源和待补项；语义生成和计划编排由已连接 MCP 的智能体完成。网页不提供扫描录入、接口说明编辑、内置AI服务、数据驱动表格、人工流程、测试集菜单、备份迁移和报告对比。
 
-“AI计划”和“执行记录”支持单条删除、勾选批量删除及清空当前项目，确认后操作。清理页沿用侧栏搜索；执行记录同时支持结果和时间筛选。删除计划保留历史报告，可单独删除无关联计划的生成记录，或在生成详情页删除本轮来源及关联计划。删除报告同步清理缓存和结果摘要，总览显示剩余历史的最近结果；清空执行记录后显示未执行。运行或排队中的计划受到保护，须先停止或等待任务完成。删除只作用于工作台本地资料。
+“AI计划”和“执行记录”支持单条删除、勾选批量删除及清空当前项目，确认后操作。清理页沿用侧栏搜索，执行记录同时支持结果和时间筛选。可跨页勾选，“全选筛选结果”包括尚未加载的匹配项（单次最多 5000 条），更改筛选条件会清除勾选。删除计划保留历史报告，可单独删除无关联计划的生成记录，或在生成详情页删除本轮来源及关联计划。删除报告同步清理缓存和结果摘要，总览显示剩余历史的最近结果；清空执行记录后显示未执行。运行或排队中的计划受到保护，须先停止或等待任务完成。删除只作用于工作台本地资料。
 
 “APIs”详情页可删除单个接口，侧栏“清理接口”可按搜索结果勾选批量删除或清空当前项目的全部接口。删除前确认，已保存计划保留接口及模型快照，执行报告保留；清空目录后重启不会自动恢复。重新扫描会导入源码中仍存在的接口。
 
@@ -190,7 +192,7 @@ AI计划侧栏点击“准备生成计划”，选择方式、填写简短目标
 
 示例：“订单取消功能刚开发完成，没有正式用例。根据需求和本次变更生成开发自测计划，覆盖主流程、状态限制、权限和重复操作，先保存不要执行。”
 
-MCP仍为8个工具。`get_plan_context`新增`generation_mode=auto/selfTest/testCases`、`reference_material`、`changes`及`generation_id`；auto在提供测例时选择已有用例模式，否则选择开发自测。`save_plans`新增`generation`（模式、目标、范围、来源、缺口），计划新增`design`摘要与`generationId`关联。仅有缺口时允许`plans=[]`。新一轮生成同时提交记录和计划，更新旧计划保持兼容；原子保存、项目隔离及版本检查继续生效。客户端需重新连接以刷新工具schema。
+`get_plan_context`新增`generation_mode=auto/selfTest/testCases`、`reference_material`、`changes`及`generation_id`；auto在提供测例时选择已有用例模式，否则选择开发自测。`save_plans`新增`generation`（模式、目标、范围、来源、缺口），计划新增`design`摘要与`generationId`关联。仅有缺口时允许`plans=[]`。新一轮生成同时提交记录和计划，更新旧计划保持兼容；原子保存、项目隔离及版本检查继续生效。客户端需重新连接以刷新工具schema。
 
 ## 智能体工作流
 
@@ -202,11 +204,22 @@ MCP仍为8个工具。`get_plan_context`新增`generation_mode=auto/selfTest/tes
 
 例：“扫描D:\Project，根据需求及设计文档生成上传→创建→查询→清理的冒烟计划，真实账号和文件留待补充，先保存不要执行。”
 
-## 八个MCP工具
+## 多人使用和项目选择
+
+每个浏览器标签页用 `sessionStorage` 保存所选的项目 ID。首次打开工作台时使用默认项目。新建、切换项目和应用扫描结果不会改变其他页面的选择。原项目被删除时，读写请求会失败。刷新工作台后会明确提示并打开可用项目。
+
+网页客户端通过 `GET projects` 获取项目列表，用 `GET workspace?compact=true&projectId=...` 打开工作区。项目相关读写均需带 `projectId`，原 `PUT projects/{id}/activate` 已移除。后台任务的查询、停止和报告下载也要带启动时的项目 ID。编辑名称和源码绑定时提交项目列表中的 `revision`。计划和环境版本与项目绑定，发生冲突时重新读取并核对修改。
+
+工作台仍使用共享账号和 MCP 密钥。持有访问权限的成员可选择任何项目，同一项目的修改对所有人可见。请仅向可信团队开放。
+
+## 九个 MCP 工具
+
+先调用 `testpilot_list_projects`，根据名称和源码路径确认目标，将返回的 `projectId` 作为后续调用的 `project_id`。按源码路径发现项目时可以直接扫描，应用后从结果中选择具体项目 ID。网页切换项目不会改变 MCP 的操作目标。
 
 | 工具 | 作用及操作 |
 |---|---|
-| `testpilot_scan_apis` | `action=preview`扫描并返回预览；`action=apply`提交preview_id应用。支持source_path，省略用项目绑定 |
+| `testpilot_list_projects` | 查询项目 ID、名称、源码路径和接口、计划数量 |
+| `testpilot_scan_apis` | 预览时传 `project_id` 使用项目绑定，或传 `source_path` 发现项目。应用时传 `preview_id` 复用已核对的目标 |
 | `testpilot_get_apis` | 按keyword/group搜索，offset/limit分页；有api_id返回详情 |
 | `testpilot_complete_descriptions` | `action=context`先从源码更新响应结构、展开data，再取全项目清单或指定api_id的缺失字段；`action=save`提交project_id/api_id/revision/items |
 | `testpilot_get_plan_context` | 列计划和环境；plan_id读计划；goal或include_source=true读取设计源码。返回projectId/revision |
@@ -215,7 +228,7 @@ MCP仍为8个工具。`get_plan_context`新增`generation_mode=auto/selfTest/tes
 | `testpilot_execute_plan` | 确认目标后传入 plan_id、project_id 和校验返回的 revision，启动后台执行并返回 executionId |
 | `testpilot_execution` | `action=get`按execution_id查进度及报告，或run_id查历史；`action=stop`停止任务 |
 
-工具列表与调用统一为这8个；旧工具名会拒绝，不是仅隐藏。客户端更新后需重新连接以刷新工具定义。保存和预览不会执行；执行须明确触发。
+升级后请重新连接 MCP 客户端以刷新工具定义。保存和预览不会执行测试，执行须明确触发。
 
 说明补充流程为context清单→逐接口context→智能体分析→save→汇总added；返回清单不等于完成。源码片段证据验证不保证语义正确，需核验。
 
@@ -228,20 +241,21 @@ MCP仍为8个工具。`get_plan_context`新增`generation_mode=auto/selfTest/tes
 - 执行前调用 `testpilot_validate_plan`，核对项目、计划、环境和地址。把返回的 `projectId` 作为 `project_id`，连同 `plan_id` 和本次 `revision` 提交给 `testpilot_execute_plan`。计划编辑版本不能代替执行版本。项目或配置变化后须重新校验并确认。
 - 请求体标为必填时，普通步骤必须提供非 null 的 `input.body`。缺失字段与 JSON `null` 分开判断。同一步先用入步变量完成断言，再发布提取值。轮询只发布达到目标状态的最后一次响应值，必需提取缺失会使步骤失败。
 - `persistencePending` 表示报告尚未写入完成。临时文件占用时服务会重试保存，期间保持任务可查询，避免重复发送请求。等待标志清除再打开报告。运行、排队或等待保存期间不能删除对应项目。
-- `workspace` 提供最近 50 条摘要，完整报告按 `runs/{id}` 加载。保存环境时调用 `PUT environments/{id}?projectId=…&revision=…`，两项来自 `workspace.projectId` 和 `workspace.environmentRevision`。冲突返回 HTTP 409。
+- 网页用 `workspace?compact=true` 读取工作区，接口、计划和报告列表留空，保留公共模型。兼容接口 `workspace` 仍提供完整接口目录、计划和最近 50 条报告摘要。
+- `directory?projectId=…&kind=plans&mode=groups` 返回分类统计。`kind=apis` 查询接口，`kind=runs` 查询执行记录。接口详情使用 `kind=apis&mode=detail&apiId=…`，省略 `apiId` 时读取首条。`mode=page` 可传 `category` 和从 0 起的 `offset` 查询 20 条摘要，`mode=ids` 返回匹配的 ID 供全选。完整计划和报告按 `plans/{id}/preparation`、`runs/{id}` 加载。保存环境时调用 `PUT environments/{id}?projectId=…&revision=…`，两项来自 `workspace.projectId` 和 `workspace.environmentRevision`。冲突返回 HTTP 409。
 
 
 - 一条计划一个场景。同计划前序提取变量供后续步骤使用，不同计划隔离；名称和中文说明不控制变量范围。
 - 用parameters声明真实输入，null待补；input和断言expected支持{{变量}}。数字/布尔/对象保留JSON类型。创建接口能提供的ID仍由extract获取，不手填替代流程。
 - 旧计划中仅用于认证请求头的null参数可自动继承环境同名公共头，网页显示“无需重复填写”，继承值不写回参数。单独填写的token优先；明确空字符串/失效值及业务输入不替换。环境未配置或参数还用于正文/断言时仍须补值。
-- 多角色计划在“设置→执行环境→角色token”按角色名称录入一次凭据，本环境所有计划共用。默认使用`token`请求头，也可配置`Authorization`及`Bearer `前缀或自定义认证头。角色 token 加密保存到数据库，生成上下文仅提供角色元数据。
+- 多角色计划在“设置→执行环境→角色token”按角色名称录入一次凭据，本环境所有计划共用。默认使用`token`请求头，也可配置`Authorization`及`Bearer `前缀或自定义认证头。角色 token 明文保存到数据库，生成上下文仅提供角色元数据。
 - AI选错角色时，可在“AI计划→执行步骤”展开对应步骤，在“执行角色”下拉框中更正，再点击“保存输入”。可选择当前环境中的角色、未登录或默认认证；保存只更新所选角色并重新检查，不发送业务请求。修改已持久保存，后续执行使用新的角色token。环境或计划在编辑期间变化时拒绝覆盖，刷新后重新选择。显式认证输入与角色绑定冲突时会提示由智能体整理原认证输入。
 - 智能体根据需求、测例和鉴权源码，为每步填写`authRole`（如`管理员`、`普通用户A`）；执行时自动取所选环境的对应token，准备/业务/验证/清理可分别使用不同角色，越权测试保留预期被拒绝的身份。缺角色或token可保存计划，整条计划在发送请求前阻止执行并提示到设置补充。角色语义不明时须确认，不能按接口权限自动升级身份。切换环境或更新token后自动重新绑定，不需要逐计划填写token。
 - `authRole="anonymous"`明确不发送环境认证；选择角色时会排除其他公共认证头，并禁止同时手填认证头/auth/cookies。登录提取凭据、故意失效token等场景仍可使用显式输入，留空`authRole`。旧计划继续沿用原认证方式，需让智能体按原ID维护步骤后才能使用角色绑定，不根据名称自动猜测迁移。客户端需重新连接以刷新MCP步骤schema。
 - 每步用apiId指定已导入接口；结构化input、extract、assertions由智能体维护，网页只读。网页可单独修改步骤执行角色，保存输入有版本校验，不会改变接口、业务输入结构或断言。
 - 失败跳过后续依赖步骤，alwaysRun清理仍尝试；取消后不再发送后续或清理请求，已发生副作用不回滚。
 - GET支持有界轮询；必要时GET下载检查size/sha256/contentType/fileName，最多读取2MB，不代表文件业务或CAD几何正确。
-- 单文件最多50MB，页面选择的附件按内容摘要单独保存到项目的 `attachments` 目录，运行时还原字节通过multipart发送，不读取任意磁盘路径。文件变化后须重新选择。
+- 单文件最多50MB，页面选择的附件按原始字节保存到 `data/objects/<项目内部ID>/upload` 目录，运行时还原字节通过multipart发送，不读取任意磁盘路径。文件变化后须重新选择。
 - 含数据行、人工步骤或多个步骤场景的旧计划完整保留但禁止执行，并提示智能体整理。不要省略人工验证再声称流程完整；无法自动完成的测试在智能体汇总为待补项。
 - 接口更新影响计划时标记复查；智能体核对后用save_plans及adopt_latest_apis更新。保存时项目或计划版本变化则拒绝覆盖。
 
@@ -259,7 +273,11 @@ MCP仍为8个工具。`get_plan_context`新增`generation_mode=auto/selfTest/tes
 
 仅初始化表结构可运行 `dotnet run --project TestPilot.Api/TestPilot.Api.csproj --no-launch-profile -- --init-database`。配置为 false 时仅检查所需表。MySQL 如需设计稿中的物理外键、检查约束和排序规则，可在空库先执行 [MySQL 脚本](docs/设计文档/09-附件存储表结构.sql) 并关闭自动建表。通用建表模式的引用完整性由应用维护。
 
-当前部署按单 Web 实例运行。附件存放在 `data/objects/<项目内部ID>`，按项目共享快照和上传内容，详情采用 gzip 和 ASP.NET Core Data Protection。报告到期后读取仅返回摘要，写入时回收过期或超额文件。备份时停写并一起保存数据库、附件和密钥。密钥位于 `TESTPILOT_DATA_DIR/keys` 或默认用户目录 `%LOCALAPPDATA%/ApiVerify/keys`，Windows 下使用 DPAPI，恢复前核对运行账户。
+表结构 v5 用于空库初始化，不自动迁移旧版本。接口目录使用自增主键 `av_api.id`，`api_id` 保留完整接口标识。计划通过同一项目下的 `av_plan_api.api_row_id` 关联接口。接口定义和说明见 `av_api.spec_json`，公共模型和最近扫描差异见 `av_project.schemas_json` 和 `scan_json`。
+
+业务表的 `*_file` 字段直接保存相对于 `data/` 的路径。例如查询 `SELECT project_id, name, plan_file FROM av_plan` 后，将 `plan_file` 拼到服务端 `data/` 目录即可打开计划。计划、快照、模型、生成记录、预检错误和报告详情保存为 UTF-8 JSON。上传文件以原始字节保存，使用原扩展名的小写形式，无有效扩展名时用 `.bin`。同项目内按内容和扩展名去重。附件表使用自增数字主键 `attachment_id`，`storage_key` 直接记录相对路径。校验摘要 `content_hash` 和去重摘要 `dedup_hash` 使用 64 位十六进制文本，独占文件的去重摘要为空。读取时校验 SHA-256，请通过工作台修改数据。
+
+环境请求头和变量分别保存在 `av_environment.headers_json` 和 `variables_json`，角色令牌保存在 `av_role_credential.token`。**数据库、附件和 MCP 密钥均为明文**，请限制数据目录、数据库和备份的访问权限。备份时停写并同时保存数据库和 `data/`。工作台密码仍保存单向哈希。登录会话仅保存在单个服务实例的内存里，浏览器只保存随机会话号，服务重启后需重新登录。报告到期后仅返回摘要，写入时回收过期或超额文件。
 
 本机和局域网均需登录后使用工作台页面和业务管理 API。启用 MCP 后，本机进程可直接调用，其他局域网设备须提供 MCP 密钥。业务服务仍自行验证身份与权限。源码扫描执行目标项目 `dotnet build --no-restore`，可能运行其自定义构建步骤。静态扫描可能遗漏 Minimal API、动态注册、外部控制器等。
 
@@ -277,6 +295,10 @@ python tests/scan-regression.py
 python tests/description-schema-mcp.py
 # PLAYWRIGHT_PATH可指定已有Playwright模块
 node tests/simple-workbench.cjs
+# 90 条计划及 90 条记录的隔离分页回归
+node tests/directory-workbench.cjs
+# 双标签页、项目隔离、MCP 并发保存与版本冲突
+node tests/api-directory.cjs
 powershell -NoProfile -File tests/startup-regression.ps1
 # 运行配置验证：使用独立配置/数据目录和本机HTTP夹具
 # 可通过TESTPILOT_HOST_DLL指定上面构建的DLL

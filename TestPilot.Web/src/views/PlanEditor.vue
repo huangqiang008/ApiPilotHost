@@ -1,10 +1,13 @@
 <script setup lang="ts">
+import { Document, Box, Setting, List, VideoPlay, CircleCheck } from '@element-plus/icons-vue'
+import DetailHeader from '../components/DetailHeader.vue'
 import Disclosure from '../components/Disclosure.vue'
 import { startExecution } from '../api/executions'
 import { getPreparation, savePreparation } from '../api/preparations'
 import { computed, ref, shallowRef, onMounted, nextTick } from 'vue'
 import {
   ElButton,
+  ElIcon,
   ElSelect,
   ElTag,
   ElOption,
@@ -36,13 +39,28 @@ const baseline = shallowRef<Preparation>(),
   version = ref(0)
 const form = ref<FormInstance>(),
   readiness = ref<HTMLElement>()
+const info = ref<'description' | 'design'>()
+function toggleInfo(panel: 'description' | 'design') {
+  info.value = info.value === panel ? undefined : panel
+  form.value?.$el.closest('main')?.scrollTo(0, 0)
+}
+const ready = computed(
+  () => !notice.value && !baseline.value?.errors.length && !baseline.value?.unsupported.length,
+)
 const locked = computed(() => !!baseline.value?.unsupported.length || busy.value)
 const env = computed(() => baseline.value?.environments.find((e) => e.id === plan.value?.environmentId))
 const steps = computed(() =>
   plan.value?.steps.map((step) => ({
     step,
-    api: step.apiSnapshot ?? wb.workspace.apis.find((a) => a.id === step.apiId),
+    api: step.apiSnapshot ?? baseline.value?.referencedApis?.find((a) => a.id === step.apiId),
     rows: inputRows(step.input),
+  })),
+)
+const parameterSources = computed(() =>
+  steps.value?.map(({ step, api }) => ({
+    apiId: step.apiId,
+    body: step.input?.body,
+    requestSchema: api?.requestSchema,
   })),
 )
 function roles(value?: string) {
@@ -68,13 +86,12 @@ function accept(result: Preparation) {
     throw Error('项目或计划已切换，请刷新后重试')
   baseline.value = result
   plan.value = clone(result.plan)
-  wb.workspace = { ...wb.workspace, plans: wb.workspace.plans.map((p) => (p.id === id ? result.plan : p)) }
   notice.value = ''
   version.value++
   return true
 }
 onMounted(async () => {
-  accept(await getPreparation(id))
+  accept(await getPreparation(id, wb.workspace.projectId))
 })
 async function save(execute = false) {
   const before = baseline.value,
@@ -145,6 +162,7 @@ function updateRole(step: Step, value: string) {
 </script>
 <template>
   <el-form
+    class="plan-editor"
     label-position="top"
     :validate-on-rule-change="false"
     scroll-to-error
@@ -154,33 +172,59 @@ function updateRole(step: Step, value: string) {
     :model="plan"
     @submit.prevent
   >
-    <div class="section-head">
-      <h1>{{ plan.name }}</h1>
-      <el-tag disable-transitions>{{ plan.steps.length }} 步</el-tag>
-      <el-button
-        type="danger"
-        plain
-        id="delete-plan"
-        :disabled="wb.deleting || busy"
-        @click="wb.remove('plans', [id])"
-      >
-        删除计划
-      </el-button>
-    </div>
-    <Disclosure class="plan-description">
-      <template #title>
-        计划说明
-        <span class="muted collapse-hint">（点击展开）</span>
+    <DetailHeader
+      :title="plan.name"
+      delete-id="delete-plan"
+      delete-label="删除当前计划"
+      :disabled="wb.deleting || busy"
+      @remove="wb.remove('plans', [id])"
+    >
+      <template #actions>
+        <el-button id="save-inputs" :disabled="locked" @click="save()">保存输入</el-button>
+        <el-button id="execute-plan" :icon="VideoPlay" type="primary" :disabled="locked" @click="save(true)">
+          {{ baseline.unsupported.length ? '需整理后执行' : '执行测试' }}
+        </el-button>
       </template>
+      <div class="detail-meta">
+        <el-tag disable-transitions v-if="ready" id="readiness" type="success" size="small">
+          <el-icon><CircleCheck /></el-icon>
+          执行条件已就绪
+        </el-tag>
+        <el-tag disable-transitions v-else type="warning" size="small">
+          {{ notice ? '待重新检查' : '执行前需处理' }}
+        </el-tag>
+        <span>{{ plan.steps.length }} 个步骤</span>
+        <el-button
+          link
+          :icon="Document"
+          :aria-expanded="info === 'description'"
+          @click="toggleInfo('description')"
+        >
+          计划说明
+        </el-button>
+        <el-button
+          v-if="plan.design"
+          id="toggle-design"
+          link
+          :icon="Box"
+          :aria-expanded="info === 'design'"
+          @click="toggleInfo('design')"
+        >
+          测试场景与依据
+        </el-button>
+      </div>
+    </DetailHeader>
+    <section v-if="info === 'description'" class="card plan-description">
+      <h2>计划说明</h2>
       <p class="desc">{{ plan.description || '此计划由智能体生成。' }}</p>
-    </Disclosure>
-    <PlanDesign :plan="plan" />
-    <div ref="readiness" id="readiness">
+    </section>
+    <PlanDesign v-if="info === 'design'" :plan="plan" />
+    <div v-if="!ready" ref="readiness" id="readiness">
       <el-alert
         :closable="false"
-        :type="notice || baseline.errors.length ? 'warning' : 'success'"
+        type="warning"
         show-icon
-        :title="notice || (baseline.errors.length ? '执行前需处理' : '执行条件已就绪')"
+        :title="notice || '执行前需处理'"
         :description="notice ? '' : baseline.errors.join('\n')"
       />
       <el-alert
@@ -191,104 +235,112 @@ function updateRole(step: Step, value: string) {
       />
     </div>
     <el-card shadow="never" class="card">
-      <h2>执行准备</h2>
-      <el-form-item label="执行环境">
-        <el-select
-          id="plan-environment"
-          v-model="plan.environmentId"
-          :disabled="locked"
-          @change="notice = '环境已切换，保存输入或执行时会按新环境重新检查。'"
-        >
-          <EnvironmentOptions :items="baseline.environments" />
-        </el-select>
-      </el-form-item>
-      <div id="parameter-fields">
-        <ParameterField
-          v-for="(p, i) in plan.parameters"
-          :key="p.name"
-          :index="i"
-          :field-path="`parameters.${i}.value`"
-          :parameter="p"
-          :plan="plan"
-          :limits="baseline"
-          :inherited="baseline.inheritedHeaders[p.name]"
-          :disabled="locked"
-          :environment-changed="plan.environmentId !== baseline.plan.environmentId"
-          @change="updateParameter(p, $event)"
-        />
-        <p v-if="!plan.parameters.length" class="muted">没有需要填写的参数。</p>
-      </div>
-      <div class="actions">
-        <el-button id="save-inputs" :disabled="locked" @click="save()">保存输入</el-button>
-        <el-button id="execute-plan" type="primary" :disabled="locked" @click="save(true)">
-          {{ baseline.unsupported.length ? '需整理后执行' : '执行测试' }}
-        </el-button>
+      <h2 class="card-heading">
+        <el-icon><Setting /></el-icon>
+        执行准备
+      </h2>
+      <div class="preparation-grid">
+        <el-form-item label="执行环境">
+          <el-select
+            id="plan-environment"
+            v-model="plan.environmentId"
+            :disabled="locked"
+            @change="notice = '环境已切换，保存输入或执行时会按新环境重新检查。'"
+          >
+            <EnvironmentOptions :items="baseline.environments" />
+          </el-select>
+        </el-form-item>
+        <div id="parameter-fields">
+          <ParameterField
+            v-for="(p, i) in plan.parameters"
+            :key="p.name"
+            :index="i"
+            :field-path="`parameters.${i}.value`"
+            :parameter="p"
+            :sources="parameterSources"
+            :limits="baseline"
+            :inherited="baseline.inheritedHeaders[p.name]"
+            :disabled="locked"
+            :environment-changed="plan.environmentId !== baseline.plan.environmentId"
+            @change="updateParameter(p, $event)"
+          />
+          <p v-if="!plan.parameters.length" class="muted">没有需要填写的参数。</p>
+        </div>
       </div>
       <p class="muted">可填写输入、修改每步执行角色。执行前自动检查角色 token 及其他条件。</p>
     </el-card>
-    <h3>执行步骤</h3>
-    <Disclosure v-for="({ step, api, rows }, i) in steps" :key="step.id" class="card plan-step">
-      <template #title>
-        <b>{{ i + 1 }}. {{ step.name }}</b>
-        <el-tag disable-transitions>{{ api?.method }} {{ api?.path || step.apiId }}</el-tag>
-        <span :data-step-role-badge="i"><RoleBadge :role="step.authRole" /></span>
-        <el-tag disable-transitions v-if="step.alwaysRun">失败后清理</el-tag>
-        <el-tag disable-transitions v-if="step.poll">等待完成</el-tag>
-        <el-tag disable-transitions v-if="step.kind === 'download'">下载校验</el-tag>
-      </template>
-      <el-alert v-if="step.kind === 'manual'" type="warning" :closable="false" :title="step.instructions" />
-      <el-form-item v-else class="step-role-field" label="执行角色">
-        <el-select
-          :data-step-role="i"
-          :aria-label="'第' + (i + 1) + '步执行角色'"
-          :disabled="locked"
-          :model-value="step.authRole || ''"
-          :empty-values="[null, undefined]"
-          @change="updateRole(step, $event)"
-        >
-          <el-option
-            v-for="option in roles(step.authRole)"
-            :key="option.value"
-            :value="option.value"
-            :label="option.name"
-          />
-        </el-select>
-        <small class="muted">可手动更正 AI 选择的角色，保存后按所选环境的角色 token 执行。</small>
-      </el-form-item>
-      <h4>请求参数</h4>
-      <el-table v-if="rows.length" :data="rows" size="small">
-        <el-table-column label="参数路径" prop="path" min-width="120" />
-        <el-table-column label="参数值" min-width="160">
-          <template #default="{ row }">
-            <code>{{ row.display }}</code>
-          </template>
-        </el-table-column>
-      </el-table>
-      <p v-else class="muted">无额外参数，使用执行环境的公共配置。</p>
-      <template v-if="step.extract.length">
-        <h4>传递给后续步骤</h4>
+    <section class="card step-list">
+      <h2 class="card-heading">
+        <el-icon><List /></el-icon>
+        执行步骤
+        <span class="directory-count">{{ plan.steps.length }}</span>
+      </h2>
+      <Disclosure v-for="({ step, api, rows }, i) in steps" :key="step.id" class="plan-step">
+        <template #title>
+          <span class="step-number">{{ i + 1 }}</span>
+          <b>{{ step.name }}</b>
+          <el-tag disable-transitions>{{ api?.method }} {{ api?.path || step.apiId }}</el-tag>
+          <span :data-step-role-badge="i"><RoleBadge :role="step.authRole" /></span>
+          <el-tag disable-transitions v-if="step.alwaysRun">失败后清理</el-tag>
+          <el-tag disable-transitions v-if="step.poll">等待完成</el-tag>
+          <el-tag disable-transitions v-if="step.kind === 'download'">下载校验</el-tag>
+        </template>
+        <el-alert v-if="step.kind === 'manual'" type="warning" :closable="false" :title="step.instructions" />
+        <el-form-item v-else class="step-role-field" label="执行角色">
+          <el-select
+            :data-step-role="i"
+            :aria-label="'第' + (i + 1) + '步执行角色'"
+            :disabled="locked"
+            :model-value="step.authRole || ''"
+            :empty-values="[null, undefined]"
+            @change="updateRole(step, $event)"
+          >
+            <el-option
+              v-for="option in roles(step.authRole)"
+              :key="option.value"
+              :value="option.value"
+              :label="option.name"
+            />
+          </el-select>
+          <small class="muted">可手动更正 AI 选择的角色，保存后按所选环境的角色 token 执行。</small>
+        </el-form-item>
+        <h4>请求参数</h4>
+        <el-table v-if="rows.length" :data="rows" size="small">
+          <el-table-column label="参数路径" prop="path" min-width="120" />
+          <el-table-column label="参数值" min-width="160">
+            <template #default="{ row }">
+              <code>{{ row.display }}</code>
+            </template>
+          </el-table-column>
+        </el-table>
+        <p v-else class="muted">无额外参数，使用执行环境的公共配置。</p>
+        <template v-if="step.extract.length">
+          <h4>传递给后续步骤</h4>
+          <ul>
+            <li v-for="x in step.extract" :key="x.name">
+              从
+              <code>{{ x.jsonPath }}</code>
+              提取
+              <b>{{ x.name }}</b>
+            </li>
+          </ul>
+        </template>
+        <h4>检查项</h4>
         <ul>
-          <li v-for="x in step.extract" :key="x.name">
-            从
-            <code>{{ x.jsonPath }}</code>
-            提取
-            <b>{{ x.name }}</b>
+          <li v-for="(a, j) in step.assertions" :key="j">
+            {{
+              a.message ||
+              [
+                a.kind === 'httpStatus' ? 'HTTP状态' : a.path || '响应内容',
+                a.operator,
+                json(a.expected),
+              ].join(' ')
+            }}
           </li>
+          <li v-if="!step.assertions.length">无检查项，请让智能体补充</li>
         </ul>
-      </template>
-      <h4>检查项</h4>
-      <ul>
-        <li v-for="(a, j) in step.assertions" :key="j">
-          {{
-            a.message ||
-            [a.kind === 'httpStatus' ? 'HTTP状态' : a.path || '响应内容', a.operator, json(a.expected)].join(
-              ' ',
-            )
-          }}
-        </li>
-        <li v-if="!step.assertions.length">无检查项，请让智能体补充</li>
-      </ul>
-    </Disclosure>
+      </Disclosure>
+    </section>
   </el-form>
   <p v-else class="muted">正在读取计划…</p>
 </template>

@@ -14,12 +14,14 @@ import {
 import { useWorkbench } from '../stores/workbench'
 import { fileInfo, parameterType, parseValue } from '../utils/parameters'
 import { json } from '../utils/display'
-import type { Limits, Parameter, Plan } from '../types'
+import type { Limits, Parameter, ParameterSource } from '../types'
 const props = defineProps<{
   parameter: Parameter
-  plan?: Plan
+  sources?: ParameterSource[]
   index: number
   fieldPath: string
+  fieldLabel?: string
+  placeholder?: string
   limits: Limits
   inherited?: string
   environmentChanged?: boolean
@@ -27,14 +29,14 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ change: [value: unknown] }>()
 const p = props.parameter,
-  type = parameterType(p, props.plan, useWorkbench().workspace)
+  type = parameterType(p, props.sources, useWorkbench().workspace)
 const structured = type === 'array' || type === 'object'
 const numeric = type === 'integer' || type === 'number'
 const inputType = structured
   ? 'textarea'
   : numeric
     ? 'text'
-    : /token|password|secret/i.test(p.name)
+    : /token|password|secret|authorization|cookie|api[-_]?key/i.test(p.name)
       ? 'password'
       : 'text'
 const choiceIndex = p.choices?.findIndex((c) => json(c) === json(p.value)) ?? -1
@@ -119,7 +121,7 @@ function choose(selected: UploadFile) {
       <el-form-item
         class="parameter-field"
         :prop="fieldPath"
-        :label="p.name"
+        :label="fieldLabel ?? p.name"
         :error="error"
         :rules="{ validator: validate }"
       >
@@ -168,7 +170,7 @@ function choose(selected: UploadFile) {
           :model-value="raw"
           :data-param="index"
           :rows="3"
-          :placeholder="structured ? (type === 'array' ? '[]' : '{}') : ''"
+          :placeholder="placeholder || (structured ? (type === 'array' ? '[]' : '{}') : '')"
           :inputmode="numeric ? 'decimal' : undefined"
           :disabled="disabled"
           autocomplete="off"

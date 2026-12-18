@@ -134,6 +134,13 @@ internal sealed class TestPilotAccess : IAccessService
         options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
         options.ExpireTimeSpan = TimeSpan.FromHours(settings.SessionHours);
         options.SlidingExpiration = false;
+        var sessions = new LoginSessions();
+        options.TicketDataFormat = sessions;
+        options.Events.OnSigningOut = context =>
+        {
+            sessions.Remove(context.Request.Cookies[options.Cookie.Name!]);
+            return Task.CompletedTask;
+        };
         options.Events.OnValidatePrincipal = context =>
         {
             if (account is not { } current || context.Principal?.FindFirstValue(VersionClaim) != current.Version ||

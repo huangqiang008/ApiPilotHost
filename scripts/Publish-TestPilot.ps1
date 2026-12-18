@@ -12,7 +12,7 @@ if ((Test-Path -LiteralPath $OutputPath) -and (Get-ChildItem -LiteralPath $Outpu
 & dotnet publish (Join-Path $root 'TestPilot.Api/TestPilot.Api.csproj') -c Release -o $OutputPath
 if ($LASTEXITCODE) { throw 'TestPilot publish failed.' }
 foreach ($relative in @('TestPilot.Api.dll', 'appsettings.json', 'wwwroot/index.html', 'wwwroot/login.html',
-    'wwwroot/.vite/manifest.json', 'docs/api/openapi.json', 'tools/TestPilot.Export/TestPilot.Export.dll')) {
+    'wwwroot/.vite/manifest.json', 'tools/TestPilot.Export/TestPilot.Export.dll')) {
     if (-not (Test-Path -LiteralPath (Join-Path $OutputPath $relative) -PathType Leaf)) {
         throw "Missing published file $relative"
     }

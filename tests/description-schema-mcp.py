@@ -56,6 +56,8 @@ public class FixtureController : ControllerBase {
             return json.loads(payload) if payload else None
 
     def call(name, args, error=False):
+        if name != 'testpilot_scan_apis':
+            args = {'project_id': project_id, **args}
         result = request('mcp', {'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call',
                                  'params': {'name': name, 'arguments': args}})['result']
         assert bool(result.get('isError')) == error, result
@@ -64,7 +66,7 @@ public class FixtureController : ControllerBase {
     def data(route):
         api = call('testpilot_get_apis', {'api_id': 'GET:/fixture/' + route})
         schema = api['responses']['200']['content']['application/json']['schema']
-        workspace = request('workspace')
+        workspace = request('workspace?projectId=' + project_id)
         while '$ref' in schema:
             schema = workspace['schemas'][schema['$ref'].split('/')[-1]]
         return schema['properties']['data']
@@ -84,7 +86,7 @@ public class FixtureController : ControllerBase {
             request('mcp/config', {'enabled': True, 'baseUrl': f'http://127.0.0.1:{port}'}, method='PUT')
             preview = call('testpilot_scan_apis', {'action': 'preview', 'source_path': str(project)})
             assert not preview['failures'], preview
-            call('testpilot_scan_apis', {'action': 'apply', 'preview_id': preview['previewId']})
+            project_id = call('testpilot_scan_apis', {'action': 'apply', 'preview_id': preview['previewId']})['projects'][0]['projectId']
             assert not data('direct').get('properties')
             code.write_text(code.read_text().replace('Result.Success(null); // direct payload',
                                                      'Result.Success(new Service().Load()); // direct payload').replace(
@@ -99,9 +101,9 @@ public class FixtureController : ControllerBase {
                     'revision': context['revision'], 'items': [{'id': target['id'], 'description': '查询结果总数', 'evidence': 'total = 3'}]}
             saved = call('testpilot_complete_descriptions', args)
             assert saved['added'] == 1, saved
-            before_repeat = request('workspace')
+            before_repeat = request('workspace?projectId=' + project_id)
             again = call('testpilot_complete_descriptions', {'action': 'context'})
-            after_repeat = request('workspace')
+            after_repeat = request('workspace?projectId=' + project_id)
             difference = '\n'.join(difflib.unified_diff(
                 json.dumps({'apis': before_repeat['apis'], 'schemas': before_repeat['schemas']}, indent=2, sort_keys=True).splitlines(),
                 json.dumps({'apis': after_repeat['apis'], 'schemas': after_repeat['schemas']}, indent=2, sort_keys=True).splitlines()))

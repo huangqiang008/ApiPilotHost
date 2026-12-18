@@ -7,7 +7,6 @@ internal static class ControllerFixture
     {
         var builder = Host.CreateEmptyApplicationBuilder(null);
         builder.Services.AddLogging();
-        builder.Services.AddDataProtection();
         var access = new TestPilotAccess(new ConfigurationBuilder().Build(), store.Settings);
         builder.Services.AddSingleton(access);
         builder.Services.AddSingleton<IAccessService>(access);
@@ -17,6 +16,7 @@ internal static class ControllerFixture
         builder.Services.AddSingleton<TestPilotScans>();
         builder.Services.AddSingleton<TestPilotDescriptionSchemas>();
         builder.Services.AddTransient<TestPilotDescriptionService>();
+        builder.Services.AddHttpClient<TestPilotRunner>();
         builder.Services.AddApplicationServices();
         return builder.Build();
     }

@@ -15,6 +15,7 @@ module.exports = async function workspaceTabs({ page, out, path }) {
   await menu('apis').click()
   assert.equal(await search.inputValue(), '')
   await search.fill('Catalog')
+  await page.locator('#directory-actions').click()
   await page.locator('#cleanup-apis').click()
   await page.locator('[data-cleanup-id]').first().click()
   await tab('settings').click()

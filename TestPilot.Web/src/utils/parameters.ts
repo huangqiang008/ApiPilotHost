@@ -1,5 +1,5 @@
 import type { FormInstance } from 'element-plus'
-import type { Limits, Parameter, Plan, Schema, Workspace } from '../types'
+import type { Limits, Parameter, ParameterSource, Schema, Workspace } from '../types'
 import { resolveSchema } from './schema'
 import { json } from './display'
 export function fileInfo(v: unknown) {
@@ -7,7 +7,7 @@ export function fileInfo(v: unknown) {
     return v as { fileName: string; base64?: string }
 }
 // 完整占位符保留原类型。拼接在其他文字中的变量始终按文本处理。
-export function parameterType(p: Parameter, plan: Plan | undefined, ws: Workspace) {
+export function parameterType(p: Parameter, sources: ParameterSource[] | undefined, ws: Workspace) {
   if (p.type && p.type !== 'auto') return p.type
   if (fileInfo(p.value)) return 'file'
   if (p.value != null) return Array.isArray(p.value) ? 'array' : typeof p.value
@@ -20,9 +20,8 @@ export function parameterType(p: Parameter, plan: Plan | undefined, ws: Workspac
         if (type) return type
       }
   }
-  for (const step of plan?.steps ?? []) {
-    const api = step.apiSnapshot ?? ws.apis.find((a) => a.id === step.apiId)
-    const type = find(step.input?.body, api?.requestSchema)
+  for (const source of sources ?? []) {
+    const type = find(source.body, source.requestSchema)
     if (type) return type
   }
   return 'string'

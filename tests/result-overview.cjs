@@ -19,7 +19,7 @@ module.exports=async function resultOverviewChecks({page,api,rpc,context,save,pl
  // Simulate a recent-history window that excludes the retained report. Detail still goes to the host.
  const recent=await api('workspace');
  recent.runs=recent.runs.filter(r=>r.id!==passed.run.id);
- await page.route('**/api/testpilot/workspace',route=>route.fulfill({json:recent}));
+ await page.route('**/api/testpilot/workspace?compact=true&projectId=*',route=>route.fulfill({json:recent}));
  await page.reload();await choose(page.locator('#result-category'),'结果总览测试');
  assert.equal(await page.locator('[data-result-plan]').count(),3);
  const fixedRow=page.locator(`tr:has([data-result-plan="${fixedId}"])`);
@@ -39,9 +39,10 @@ module.exports=async function resultOverviewChecks({page,api,rpc,context,save,pl
  assert.equal(await page.locator('.report-link').count(),0);
  const detail=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/testpilot/runs/'+passed.run.id);
  await fixedRow.locator('[data-open-run]').click();assert.equal((await detail).status(),200);
- await page.unroute('**/api/testpilot/workspace');
+ await page.unroute('**/api/testpilot/workspace?compact=true&projectId=*');
  await page.locator('.report-link').waitFor();
- assert.equal(await page.locator(`[data-run="${passed.run.id}"].selected`).count(),1);
+ await page.locator('#expand-groups').click();
+ await page.locator(`[data-run="${passed.run.id}"].selected`).waitFor();
  assert.ok((await page.locator('.report-link').getAttribute('href')).includes(passed.run.id));
  const count=recent.runs.length+1;
  assert.ok((await page.locator('#counts').innerText()).startsWith(`${count} / ${count} 次执行`));
@@ -56,10 +57,13 @@ module.exports=async function resultOverviewChecks({page,api,rpc,context,save,pl
  // 切回缓存的总览时先显示已有数据，等后台刷新完成后检查最新取消记录。
  await page.locator(`[data-result-plan="${slowId}"]`).waitFor();assert.equal(await page.locator('[data-result-plan]').count(),1);
  await page.locator('[data-view="settings"]').click();await page.locator('#project-name').fill('原项目未保存的名称');
- const projectId=overview.projectId;await api('projects','POST',{name:'总览项目隔离'});const other=await api('results/overview');assert.equal(other.total,0);assert.equal(other.items.length,0);
+ const projectId=overview.projectId;const created=await api('projects','POST',{name:'总览项目隔离'});const other=await api('results/overview?projectId='+created.id);assert.equal(other.total,0);assert.equal(other.items.length,0);
  await page.locator('#refresh').click();await page.locator('#refresh:not([disabled])').waitFor();
+ const original=(await api('projects')).find(p=>p.id===projectId).name;
+ assert.equal(await page.locator('#project-name').inputValue(),original);
+ await choose(page.locator('#project-picker'),'总览项目隔离');await page.locator('#refresh:not([disabled])').waitFor();
  assert.equal(await page.locator('#project-name').inputValue(),'总览项目隔离');
  assert.deepEqual(await page.locator('[data-tab]').evaluateAll(els=>els.map(el=>el.dataset.tab)),['overview','settings']);
- await api('projects/'+projectId+'/activate','PUT',undefined,204);await page.reload();await page.locator('#result-status').waitFor();
+ await choose(page.locator('#project-picker'),original);await page.locator('#refresh:not([disabled])').waitFor();await page.reload();await page.locator('#result-status').waitFor();
  console.log('PASS: latest-result overview API/UI, failure-to-pass, latest failure/cancellation/running, plan edits, category/status/search, selected retry handoff and report navigation, project isolation.');
 };

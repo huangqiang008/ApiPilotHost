@@ -40,6 +40,7 @@ export interface Plan extends Named {
   }
 }
 export interface Generation {
+  planCount: number
   id: string
   goal: string
   summary: string

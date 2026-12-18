@@ -1,7 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using TestPilot.Api;
-using Microsoft.AspNetCore.DataProtection;
 
 internal static class ExecutionIntegrityChecks
 {
@@ -10,8 +9,7 @@ internal static class ExecutionIntegrityChecks
         var previous = Environment.GetEnvironmentVariable("TESTPILOT_DATA_DIR");
         Environment.SetEnvironmentVariable("TESTPILOT_DATA_DIR", Path.Combine(Path.GetTempPath(), "testpilot-integrity-" + Guid.NewGuid().ToString("N")));
         var root = Environment.GetEnvironmentVariable("TESTPILOT_DATA_DIR");
-        var provider = new EphemeralDataProtectionProvider();
-        var store = new TestPilotStore(provider);
+        var store = new TestPilotStore();
         Environment.SetEnvironmentVariable("TESTPILOT_DATA_DIR", previous);
         var fixture = new Fixture();
         using var http = new HttpClient(fixture);
@@ -111,7 +109,7 @@ internal static class ExecutionIntegrityChecks
         await store.WriteAsync(s => { s.Workspace = workspace; return true; });
         Check((await runner.ValidateAsync(plan)).Count == 0, "读取后请求头大小写匹配失败");
         Environment.SetEnvironmentVariable("TESTPILOT_DATA_DIR", root);
-        var reopened = new TestPilotStore(provider);
+        var reopened = new TestPilotStore();
         Environment.SetEnvironmentVariable("TESTPILOT_DATA_DIR", previous);
         Check(await reopened.ReadAsync(s => s.Workspace.Environments[0].Headers.ContainsKey("x-context")), "重启后请求头匹配失败");
         // 同步内存响应固定为 8 KiB。仅比较发布进度额外分配，跳过磁盘和真实网络波动。

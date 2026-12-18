@@ -68,8 +68,8 @@ public sealed class RunRow
     [SugarColumn(ColumnName = "error_brief", Length = 512, IsNullable = true, ColumnDescription = "首个错误摘要，已脱敏")]
     public string? ErrorBrief { get; set; }
 
-    [SugarColumn(ColumnName = "detail_file", IsNullable = true, ColumnDescription = "本报告独占的压缩详情")]
-    public byte[]? DetailFile { get; set; }
+    [SugarColumn(ColumnName = "detail_file", Length = 384, IsNullable = true, ColumnDescription = "本报告独占的详情相对路径")]
+    public string? DetailFile { get; set; }
 
     [SugarColumn(ColumnName = "detail_state", Length = 16, ColumnDescription = "ready、partial、expired、failed或missing")]
     public string DetailState { get; set; } = "";

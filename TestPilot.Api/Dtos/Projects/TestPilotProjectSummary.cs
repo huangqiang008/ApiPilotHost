@@ -19,6 +19,8 @@ public sealed class TestPilotProjectSummary
     public int EnvironmentCount { get; set; }
     /// <summary>执行记录数量。</summary>
     public int RunCount { get; set; }
-    /// <summary>是否为当前项目。</summary>
+    /// <summary>项目名称及源码绑定的编辑版本。</summary>
+    public string Revision => RevisionHash.Project(Id, Name, SourcePath);
+    /// <summary>是否为新标签页首次打开的默认项目。</summary>
     public bool Active { get; set; }
 }

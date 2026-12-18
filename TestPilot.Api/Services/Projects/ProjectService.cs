@@ -2,21 +2,38 @@ namespace TestPilot.Api.Services.Projects;
 
 internal sealed class ProjectService(IProjectRepository store, TestPilotRuntimeSettings settings) : IProjectService
 {
-    public async Task<WorkspaceDto> GetWorkspaceAsync(CancellationToken ct) =>
-        WorkspaceDto.From(await store.ReadDashboardAsync(ct));
+    public async Task<WorkspaceDto> GetWorkspaceAsync(CancellationToken ct, bool compact = false, string? projectId = null) =>
+        WorkspaceDto.From(await store.ReadDashboardAsync(ct, compact, projectId));
+
+    public Task<DirectoryDto> GetDirectoryAsync(DirectoryRequest request, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(request.ProjectId) || request.Kind is not ("apis" or "plans" or "runs") ||
+            request.Mode is not ("groups" or "page" or "ids" or "detail") || request.Offset < 0 ||
+            request.Mode == "detail" && request.Kind != "apis" ||
+            request.ApiId != null && request.Mode != "detail" ||
+            request.Status is not (null or "passed" or "failed" or "cancelled") ||
+            request.From >= request.Until || request.Kind != "plans" && request.GenerationId != null)
+            throw new BusinessException(FailureKind.Invalid, "目录查询参数无效。");
+        return store.ReadDirectoryAsync(request, ct);
+    }
 
     public Task<List<TestPilotProjectSummary>> GetProjectsAsync(CancellationToken ct) =>
         store.ProjectSummariesAsync(ct);
 
-    /// <summary>新建独立 API 项目并切换到该项目。</summary>
+    /// <summary>新建独立 API 项目，返回给发起请求的页面选择。</summary>
     public async Task<ProjectCreatedDto> CreateProjectAsync(TestPilotCreateProjectRequest request, CancellationToken cancellationToken)
     {
         var (name, sourcePath) = Validate(request);
         var project = await store.WriteAsync(state =>
         {
-            // 已绑定的同一来源直接切换到原项目，避免用目录和项目文件两种写法重复创建工作区。
+            // 已绑定的同一来源直接返回原项目，避免用目录和项目文件两种写法重复创建工作区。
             var existing = sourcePath is null ? null : TestPilotScans.FindTarget(state.Projects, sourcePath);
-            if (existing is not null) { state.ActiveProjectId = existing.Id; return existing; }
+            if (existing is not null)
+            {
+                // 离开数据库会话前完成加载，避免在返回结果时访问已关闭的连接。
+                _ = existing.Workspace;
+                return existing;
+            }
             var id = "project_" + Guid.NewGuid().ToString("N");
             var created = new TestPilotProject
             {
@@ -34,7 +51,6 @@ internal sealed class ProjectService(IProjectRepository store, TestPilotRuntimeS
                 }
             };
             state.Projects.Add(created);
-            state.ActiveProjectId = id;
             return created;
         }, cancellationToken);
         return new(project.Id, project.Name, WorkspaceDto.From(project.Workspace.DashboardView()));
@@ -48,6 +64,8 @@ internal sealed class ProjectService(IProjectRepository store, TestPilotRuntimeS
         {
             var project = state.Projects.FirstOrDefault(p => p.Id == id);
             if (project is null) throw new BusinessException(FailureKind.Missing, "项目不存在。");
+            if (request.Revision != RevisionHash.Project(project.Id, project.Name, project.SourcePath))
+                throw new BusinessException(FailureKind.Conflict, "项目名称或源码绑定已变化，请刷新后核对。");
             if (sourcePath is not null && state.Projects.Any(p => p.Id != id && TestPilotScans.SameSource(p.SourcePath, sourcePath)))
                 throw new BusinessException(FailureKind.Conflict, "已有项目绑定此源码，请复用已有项目或先解除绑定。");
             project.Name = name;
@@ -69,17 +87,6 @@ internal sealed class ProjectService(IProjectRepository store, TestPilotRuntimeS
             if (state.Projects.Count == 1) throw new BusinessException(FailureKind.Conflict, "至少需要保留一个项目，无法删除最后一个项目。");
             state.Projects.Remove(project);
             if (state.ActiveProjectId == id) state.ActiveProjectId = state.Projects[0].Id;
-            return true;
-        }, cancellationToken);
-    }
-
-    /// <summary>切换工作台共享的当前项目。使用显式项目 ID 或已冻结快照的后台任务仍指向原项目。</summary>
-    public async Task ActivateProjectAsync(string id, CancellationToken cancellationToken)
-    {
-        await store.WriteAsync(state =>
-        {
-            if (!state.Projects.Any(project => project.Id == id)) throw new BusinessException(FailureKind.Missing, "项目不存在。");
-            state.ActiveProjectId = id;
             return true;
         }, cancellationToken);
     }

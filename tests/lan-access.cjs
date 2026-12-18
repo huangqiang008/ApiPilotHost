@@ -99,11 +99,11 @@ async function main(){
  const bridge=JSON.parse(configuration.cursor).mcpServers.testpilot;
  const rpc=spawnSync(bridge.command,bridge.args,{env:{...process.env,...bridge.env},encoding:'utf8',timeout:15000,
   input:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/list'})+'\n'});
- assert.equal(rpc.status,0,rpc.stderr);assert.equal(JSON.parse(rpc.stdout).result.tools.length,8);
- const tools=await (await request(local,'/api/testpilot/mcp',200,json({jsonrpc:'2.0',id:1,method:'tools/list'}))).json();assert.equal(tools.result.tools.length,8);
+ assert.equal(rpc.status,0,rpc.stderr);assert.equal(JSON.parse(rpc.stdout).result.tools.length,9);
+ const tools=await (await request(local,'/api/testpilot/mcp',200,json({jsonrpc:'2.0',id:1,method:'tools/list'}))).json();assert.equal(tools.result.tools.length,9);
  // This process calls the server's own IP. Distinct peers are covered in LanAccessChecks.
  const ownTools=await (await request(endpoint.origin,endpoint.pathname,200,json({jsonrpc:'2.0',id:1,method:'tools/list'}))).json();
- assert.equal(ownTools.result.tools.length,8);
+ assert.equal(ownTools.result.tools.length,9);
  const configPath='/api/testpilot/mcp/config',mcpPath='/api/testpilot/mcp';
  const manage=async(enabled,cookie)=> (await request(remote,configPath,200,{...json({enabled}),method:'PUT',headers:{Cookie:cookie,'Content-Type':'application/json'}})).json();
  await request(remote,configPath,401,{...json({enabled:true}),method:'PUT'});
@@ -118,7 +118,7 @@ async function main(){
  const remoteBridge=JSON.parse(lanClients.claude).mcpServers.testpilot;
  const rpcInput=JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/list'})+'\n';
  const viaBridge=env=>JSON.parse(spawnSync(bridge.command,bridge.args,{env:{...process.env,...env},encoding:'utf8',timeout:15000,input:rpcInput}).stdout);
- assert.equal(viaBridge(remoteBridge.env).result.tools.length,8);
+ assert.equal(viaBridge(remoteBridge.env).result.tools.length,9);
  assert.ok(viaBridge({...remoteBridge.env,TESTPILOT_MCP_TOKEN:'wrong'}).error.message.includes('401'));
  const call=async(method,params,expected=200,authorization=bearer)=>{
   const options=json({jsonrpc:'2.0',...(method.startsWith('notifications/')?{}:{id:1}),method,params});
@@ -132,8 +132,8 @@ async function main(){
  await call('ping',{},401,'Bearer wrong');
  assert.equal((await call('initialize',{protocolVersion:'2025-06-18'})).protocolVersion,'2025-06-18');
  await call('notifications/initialized',{},202);
- assert.equal((await call('tools/list',{})).tools.length,8);
- assert.equal((await call('tools/call',{name:'testpilot_get_apis',arguments:{limit:1}})).isError,false);
+ assert.equal((await call('tools/list',{})).tools.length,9);
+ assert.equal((await call('tools/call',{name:'testpilot_get_apis',arguments:{project_id:'local',limit:1}})).isError,false);
  const page=await browser.newPage({viewport:{width:1280,height:900}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto(remote);await page.locator('#access-username').fill('admin');await page.locator('#access-password').fill('wrong');await page.locator('button[type="submit"]').click();
  await page.getByText('账号或密码错误。',{exact:true}).waitFor();

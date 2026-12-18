@@ -1,7 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using TestPilot.Api;
-using Microsoft.AspNetCore.DataProtection;
 
 internal static class DescriptionSchemaChecks
 {
@@ -25,8 +24,7 @@ internal static class DescriptionSchemaChecks
         Environment.SetEnvironmentVariable("TESTPILOT_DATA_DIR", Path.Combine(root, "state"));
         try
         {
-            var protection = new EphemeralDataProtectionProvider();
-            var store = new TestPilotStore(protection);
+            var store = new TestPilotStore();
             using var oldDocument = JsonDocument.Parse("""
                 {"openapi":"3.0.1","paths":{
                   "/Direct":{"get":{"responses":{"200":{"description":"保存的响应说明","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Result"}},"text/json":{"schema":{"$ref":"#/components/schemas/Result"}}}}}}},
@@ -68,22 +66,22 @@ internal static class DescriptionSchemaChecks
                     ["components"] = JsonNode.Parse("""{"schemas":{"Dto":{"type":"object","properties":{"name":{"type":"string"},"description":{"type":"string"}}}}}""") }.ToJsonString()));
             } };
             var service = new TestPilotDescriptionService(store, schemas);
-            try { await service.GetContextAsync("GET:/Missing", default); throw new Exception("不存在的接口取得了上下文"); }
+            try { await service.GetContextAsync("GET:/Missing", default, "local"); throw new Exception("不存在的接口取得了上下文"); }
             catch (KeyNotFoundException) { }
             Check(scans == 0, "无效接口触发了源码扫描");
-            var manifest = Element(await service.PrepareAsync(null, default));
+            var manifest = Element(await service.PrepareAsync(null, default, "local"));
             Check(manifest.GetProperty("sourceSchema").GetProperty("expandedApis").GetInt32() == 2 && scans == 1, "全项目 context 未自动展开 data");
             Check(manifest.GetProperty("sourceSchema").GetProperty("status").GetString() == "partial" &&
                 manifest.GetProperty("sourceSchema").GetProperty("unresolvedApis").EnumerateArray().Single().GetString() == "GET:/Unknown", "未报告无法推断的 data");
             var refreshedAt = await store.ReadAsync(s => s.Workspace.UpdatedAt);
-            var context = Element(await service.GetContextAsync(direct.Id, default));
+            var context = Element(await service.GetContextAsync(direct.Id, default, "local"));
             Check(await store.ReadAsync(s => s.Workspace.UpdatedAt) == refreshedAt, "重复读取未变更的模型重新写入了工作区");
             Check(scans == 1, "逐接口补说明重复构建未变更的源码");
             var target = context.GetProperty("input").GetProperty("targets").EnumerateArray().First(t => t.GetProperty("name").GetString()!.EndsWith(".total"));
             var items = new JsonArray(new JsonObject { ["id"] = target.GetProperty("id").GetString(), ["description"] = "返回记录总数", ["evidence"] = "public object Direct()" });
             var result = Element(await service.SaveAsync(context.GetProperty("projectId").GetString()!, direct.Id, context.GetProperty("revision").GetString()!, items, default));
             Check(result.GetProperty("added").GetInt32() == 1, "未保存新展开的返回字段说明");
-            await service.GetContextAsync(direct.Id, default);
+            await service.GetContextAsync(direct.Id, default, "local");
             var saved = await store.ReadAsync(s => s.Workspace);
             JsonElement Data(TestPilotWorkspace w, string route) => w.Apis.First(a => a.Path == route).Responses.GetProperty("200").GetProperty("content").GetProperty("application/json").GetProperty("schema").GetProperty("properties").GetProperty("data");
             Check(Data(saved, "/Direct").GetProperty("properties").GetProperty("total").GetProperty("description").GetString() == "[AI 推断] 返回记录总数", "重新读取上下文丢失已保存说明");
@@ -98,7 +96,7 @@ internal static class DescriptionSchemaChecks
             Check(saved.Apis.Count == 3 && !saved.Apis.Any(a => a.Path == "/NewEndpoint"), "补说明增删了接口目录");
             var plan = saved.Plans.Single();
             Check(plan.NeedsReview && plan.ReviewReasons.Contains("已有审核原因") && plan.ReviewReasons.Contains(direct.Id) && plan.Steps[0].ApiSnapshot!.Responses.GetProperty("200").GetProperty("content").GetProperty("application/json").GetProperty("schema").TryGetProperty("$ref", out _), "响应结构变化未保留计划快照及审核原因");
-            var stale = Element(await service.GetContextAsync(direct.Id, default));
+            var stale = Element(await service.GetContextAsync(direct.Id, default, "local"));
             Check(stale.GetProperty("sourceSchema").GetProperty("updatedApis").GetInt32() == 0, "连续读取上下文反复更新同一目录");
             var timestamp = File.GetLastWriteTimeUtc(sharedSource);
             await File.AppendAllTextAsync(sharedSource, "\n// changed shared source");
@@ -106,18 +104,18 @@ internal static class DescriptionSchemaChecks
             field = "updatedTotal";
             try { await service.SaveAsync(stale.GetProperty("projectId").GetString()!, direct.Id, stale.GetProperty("revision").GetString()!, new JsonArray(), default); throw new Exception("接受了源码变化后的旧上下文"); }
             catch (InvalidOperationException e) when (e.Message.Contains("已变更")) { }
-            var updated = Element(await service.GetContextAsync(direct.Id, default));
+            var updated = Element(await service.GetContextAsync(direct.Id, default, "local"));
             Check(scans == 2 && updated.GetProperty("input").GetProperty("targets").EnumerateArray().Any(t => t.GetProperty("name").GetString()!.EndsWith(".updatedTotal")), "引用项目源码变化后未重新推断");
             var afterChange = await store.ReadAsync(s => s.Workspace);
             Check(!Data(afterChange, "/Direct").GetProperty("properties").TryGetProperty("total", out _), "结构刷新保留了过期返回字段");
             await File.AppendAllTextAsync(sharedSource, "\n// scan fails next"); fail = true;
             var beforeFailure = Element(afterChange.Apis).GetRawText();
-            var failed = Element(await service.GetContextAsync(direct.Id, default));
+            var failed = Element(await service.GetContextAsync(direct.Id, default, "local"));
             Check(failed.GetProperty("sourceSchema").GetProperty("status").GetString() == "failed" && failed.GetProperty("sourceSchema").GetProperty("error").GetString() == "fixture scan failed", "扫描失败未报告具体原因");
             Check(Element(await store.ReadAsync(s => s.Workspace.Apis)).GetRawText() == beforeFailure, "扫描失败覆盖了接口目录");
             fail = false;
             Check((await schemas.RefreshAsync("local", default)).Status == "partial" && scans == 4, "失败结果被缓存，不能重试");
-            var reopened = await new TestPilotStore(protection).ReadAsync(s => s.Workspace);
+            var reopened = await new TestPilotStore().ReadAsync(s => s.Workspace);
             Check(Data(reopened, "/Direct").GetProperty("properties").TryGetProperty("updatedTotal", out _), "展开结构未持久保存");
             using var cancelled = new CancellationTokenSource(); cancelled.Cancel();
             try { await schemas.RefreshAsync("local", cancelled.Token); throw new Exception("吞掉了取消信号"); } catch (OperationCanceledException) { }

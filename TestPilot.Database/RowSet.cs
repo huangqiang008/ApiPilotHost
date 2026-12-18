@@ -24,11 +24,8 @@ public sealed class RowSet<T, TKey>(SqlSugarClient db, IEnumerable<T> rows, Func
 
     private static readonly System.Reflection.PropertyInfo[] Columns = typeof(T).GetProperties();
 
-    private static bool Equal(T first, T second) => Columns.All(c =>
-        c.GetValue(first) is byte[] x && c.GetValue(second) is byte[] y
-            ? x.AsSpan().SequenceEqual(y) : Equals(c.GetValue(first), c.GetValue(second)));
-
-    public bool IsRetained(T row) => retained.Contains(key(row));
+    private static bool Equal(T first, T second) =>
+        Columns.All(c => Equals(c.GetValue(first), c.GetValue(second)));
 
     public bool RemoveUnused()
     {

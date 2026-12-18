@@ -1,6 +1,5 @@
 using System.Text.Json;
 using TestPilot.Api;
-using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Hosting;
 
 internal static class CleanupChecks
@@ -9,10 +8,9 @@ internal static class CleanupChecks
     {
         var previous = Environment.GetEnvironmentVariable("TESTPILOT_DATA_DIR");
         Environment.SetEnvironmentVariable("TESTPILOT_DATA_DIR", Path.Combine(Path.GetTempPath(), "testpilot-cleanup-" + Guid.NewGuid().ToString("N")));
-        var protection = new EphemeralDataProtectionProvider();
         try
         {
-            var store = new TestPilotStore(protection);
+            var store = new TestPilotStore();
             using var services = new ServiceCollection().BuildServiceProvider();
             var execution = new TestPilotExecutions(store, services.GetRequiredService<IServiceScopeFactory>(), new Lifetime());
             var older = new TestPilotRun { Id = "old", PlanId = "a", PlanCategory = "历史分类", Status = "failed", StartedAt = DateTimeOffset.UtcNow.AddMinutes(-2) };
@@ -38,7 +36,7 @@ internal static class CleanupChecks
             }
             await Reject(Request("runs"));
             await Reject(Request("runs", "new", "missing"));
-            await Reject(new() { ProjectId = "two", Kind = "plans", All = true });
+            await Reject(new() { ProjectId = "two", Kind = "plans", Ids = ["b"] });
             await Reject(new() { ProjectId = "one", Kind = "plans", GenerationIds = new() { "generation" } });
             await execution.CleanupAsync(Request("runs", "new"), default);
             var after = await store.ReadAsync(s => s.Workspace);
@@ -53,7 +51,7 @@ internal static class CleanupChecks
             Check(after.Plans.Single().Id == "b" && after.Runs.Single().PlanCategory == "历史分类" && after.Generations.Single().Id == "orphan", "删除计划破坏报告、生成来源");
             await execution.CleanupAsync(new() { ProjectId = "one", Kind = "runs", All = true }, default);
             await execution.CleanupAsync(new() { ProjectId = "one", Kind = "plans", All = true }, default);
-            Check(await new TestPilotStore(protection).ReadAsync(s => s.Workspace.Plans.Count == 0 && s.Workspace.Runs.Count == 0 && s.Workspace.Executions.Count == 0 && s.Workspace.SuiteRuns.Count == 0 && s.Workspace.LatestResults.Count == 0 && s.Workspace.Generations.Count == 0 && s.Projects[1].Workspace.Plans.Count == 1), "清空未持久化或影响其他项目");
+            Check(await new TestPilotStore().ReadAsync(s => s.Workspace.Plans.Count == 0 && s.Workspace.Runs.Count == 0 && s.Workspace.Executions.Count == 0 && s.Workspace.SuiteRuns.Count == 0 && s.Workspace.LatestResults.Count == 0 && s.Workspace.Generations.Count == 0 && s.Projects[1].Workspace.Plans.Count == 1), "清空未持久化或影响其他项目");
             Console.WriteLine("PASS: atomic cleanup, stale/project isolation, cached report removal and result fallback, queued task protection, retained historical categories, generation links and database reopen.");
         }
         finally { Environment.SetEnvironmentVariable("TESTPILOT_DATA_DIR", previous); }

@@ -7,13 +7,11 @@ public sealed class TestPilotOpenApiFileSource : ITestPilotOpenApiSource
 {
     private readonly string path;
     /// <summary>创建文件来源，允许配置自定义文档路径。</summary>
-    public TestPilotOpenApiFileSource(IConfiguration configuration, string? workspaceRoot = null)
+    public TestPilotOpenApiFileSource(string configured, string workspaceRoot)
     {
-        var configured = configuration["OpenApiPath"];
-        if (configured is not null && string.IsNullOrWhiteSpace(configured))
+        if (string.IsNullOrWhiteSpace(configured))
             throw new ArgumentException("OpenApiPath不能为空。");
-        path = configured is null ? Path.Combine(AppContext.BaseDirectory, "docs", "api", "openapi.json") :
-            Path.GetFullPath(configured, workspaceRoot ?? Directory.GetCurrentDirectory());
+        path = Path.GetFullPath(configured, workspaceRoot);
     }
     /// <inheritdoc />
     public async Task<JsonDocument> LoadAsync(CancellationToken cancellationToken)

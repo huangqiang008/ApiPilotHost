@@ -27,7 +27,7 @@ function toggle(group: (typeof groups.value)[number], checked: boolean) {
     else selected.value.delete(i.planId)
 }
 onMounted(async () => {
-  const data = await getBatch()
+  const data = await getBatch(wb.workspace.projectId)
   if (version !== wb.planTab?.epoch) return
   if (data.projectId !== wb.workspace.projectId) throw Error('当前项目已切换，请刷新后重试')
   batch.value = data

@@ -1,7 +1,6 @@
 using System.Net;
 using System.Text.Json;
 using TestPilot.Api;
-using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Hosting;
 
 internal static class BatchExecutionChecks
@@ -12,7 +11,7 @@ internal static class BatchExecutionChecks
         var old = Environment.GetEnvironmentVariable("TESTPILOT_DATA_DIR");
         var root = Path.Combine(Path.GetTempPath(), "testpilot-batch-" + Guid.NewGuid().ToString("N"));
         Environment.SetEnvironmentVariable("TESTPILOT_DATA_DIR", root);
-        var store = new TestPilotStore(new EphemeralDataProtectionProvider());
+        var store = new TestPilotStore();
         Environment.SetEnvironmentVariable("TESTPILOT_DATA_DIR", old);
         TestPilotPlan Plan(string id, string route) => new() { Id = id, Name = id, EnvironmentId = "local", Steps = new() {
             new() { Id = "step", ApiId = "GET:" + route, Assertions = new() { new() { Kind = "httpStatus", Expected = JsonSerializer.SerializeToElement(200) } } }
@@ -37,7 +36,7 @@ internal static class BatchExecutionChecks
         {
             for (var i = 0; i < 300; i++)
             {
-                var result = await executions.GetAsync(id, default);
+                var result = await executions.GetAsync(id, default, "batch");
                 if (result?.Status != "running" && result is not null && await store.ReadAsync(s => s.Workspace.Executions.Any(e => e.Id == id && e.Status != "running"))) return result;
                 await Task.Delay(10);
             }
@@ -61,8 +60,11 @@ internal static class BatchExecutionChecks
         await store.WriteAsync(s => { var other = s.Projects.Last().Workspace;
             other.Plans.Add(Plan("second", "/pass")); other.Apis = s.Workspace.Apis.ToList(); other.Environments = s.Workspace.Environments.ToList();
             s.ActiveProjectId = "other"; return true; });
-        await Reject(before);
-        await CheckEnvironment();
+        var wrongProject = await Single();
+        wrongProject.Revision = before.Revision;
+        await Reject(wrongProject);
+        Check(await ControllerFixture.Status(environments.UpsertEnvironment("local", new() { BaseUrl = "http://wrong.invalid" },
+            new() { ProjectId = "other", Revision = envVersion }, default)) == 409, "接受了另一个项目的环境版本");
         await store.WriteAsync(s => { s.ActiveProjectId = "batch"; s.Workspace.Plans[1].Name += " updated"; return true; });
         await Reject(before);
         before = await Single();
@@ -86,20 +88,20 @@ internal static class BatchExecutionChecks
         Check(await store.ReadAsync(s => s.Workspace.Suites.Count == 0 && s.Workspace.Runs.Count == 2), "批次创建了永久测试集或未保存报告");
         Check(execution.SuiteRun!.Items.All(i => i.Status == "queued"), "启动响应与运行进度共用了可变条目");
         done.SuiteRun.Items.Clear();
-        Check((await executions.GetAsync(execution.Id, default))!.SuiteRun!.Items.Count == 2, "修改查询结果污染了任务进度");
+        Check((await executions.GetAsync(execution.Id, default, "batch"))!.SuiteRun!.Items.Count == 2, "修改查询结果污染了任务进度");
         var stopping = await executions.StartAsync(await Request("slow", "second"), default);
         await handler.Started.Task.WaitAsync(TimeSpan.FromSeconds(3));
         await CheckDeletion();
-        Check(!await executions.StopAsync(execution.Id, default), "已结束的任务仍能停止");
+        Check(!await executions.StopAsync(execution.Id, default, "batch"), "已结束的任务仍能停止");
         // 此时没有写入竞争。对照复制整份状态的分配量，同时检查运行中和已结束两条查询路径。
         await store.WriteAsync(s => { s.Projects.First(p => p.Id == "other").Workspace.Plans.Add(new() { Description = new string('x', 512_000) }); return true; });
-        await executions.GetAsync(stopping.Id, default);
-        await executions.GetAsync(execution.Id, default);
+        await executions.GetAsync(stopping.Id, default, "batch");
+        await executions.GetAsync(execution.Id, default, "batch");
         var start = GC.GetAllocatedBytesForCurrentThread();
-        var live = await executions.GetAsync(stopping.Id, default);
+        var live = await executions.GetAsync(stopping.Id, default, "batch");
         var liveBytes = GC.GetAllocatedBytesForCurrentThread() - start;
         start = GC.GetAllocatedBytesForCurrentThread();
-        var saved = await executions.GetAsync(execution.Id, default);
+        var saved = await executions.GetAsync(execution.Id, default, "batch");
         var lookupBytes = GC.GetAllocatedBytesForCurrentThread() - start;
         start = GC.GetAllocatedBytesForCurrentThread();
         var summaries = await store.ProjectSummariesAsync(default);
@@ -113,9 +115,10 @@ internal static class BatchExecutionChecks
         Check(liveBytes < fullBytes / 2 && lookupBytes < fullBytes / 2, "任务查询仍在复制无关工作区数据");
         Console.WriteLine($"PASS: execution lookup allocated {liveBytes} bytes running, {lookupBytes} bytes finished vs {fullBytes} bytes with full workspace copy.");
         await store.WriteAsync(s => { s.ActiveProjectId = "other"; return true; });
-        Check(await executions.GetAsync(stopping.Id, default) is null && !await executions.StopAsync(stopping.Id, default), "其他项目可以读取或停止批次");
+        Check(await executions.GetAsync(stopping.Id, default, "batch") is { Status: "running" }, "默认项目变化导致任务丢失");
+        Check(await executions.GetAsync(stopping.Id, default, "other") is null && !await executions.StopAsync(stopping.Id, default, "other"), "其他项目可以读取或停止批次");
+        Check(await executions.StopAsync(stopping.Id, default, "batch"), "无法停止原项目任务");
         await store.WriteAsync(s => { s.ActiveProjectId = "batch"; return true; });
-        await executions.StopAsync(stopping.Id, default);
         done = await Finish(stopping.Id);
         Check(done.Status == "cancelled" && done.SuiteRun!.Items.All(i => i.Status == "cancelled"), "停止没有取消当前和等待计划");
         Check(done.Run?.EnvironmentId == "local" && done.Run.PlanCategory == "", "取消记录丢失分类环境快照");
@@ -130,8 +133,8 @@ internal static class BatchExecutionChecks
             {
                 handler.Resume.SetResult();
                 await Task.Delay(1100);
-                Check(await executions.GetAsync(task.Id, default) is { Status: "passed", PersistencePending: true }, "持续占用未显示待保存状态");
-                Check(!await executions.StopAsync(task.Id, default), "保存重试中仍能停止已完成的请求");
+                Check(await executions.GetAsync(task.Id, default, "batch") is { Status: "passed", PersistencePending: true }, "持续占用未显示待保存状态");
+                Check(!await executions.StopAsync(task.Id, default, "batch"), "保存重试中仍能停止已完成的请求");
             }
             var restored = await Finish(task.Id);
             Check(restored.Status == "passed" && handler.Calls.Count == 4 &&

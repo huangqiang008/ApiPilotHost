@@ -25,8 +25,8 @@ public sealed class BatchItemRow
     [SugarColumn(ColumnName = "plan_version", ColumnDescription = "启动时版本")]
     public long PlanVersion { get; set; }
 
-    [SugarColumn(ColumnName = "pinned_file", IsNullable = true, ColumnDescription = "排队及执行期间固定的计划文件")]
-    public byte[]? PinnedFile { get; set; }
+    [SugarColumn(ColumnName = "pinned_file", Length = 384, IsNullable = true, ColumnDescription = "排队及执行期间固定的计划文件相对路径")]
+    public string? PinnedFile { get; set; }
 
     [SugarColumn(ColumnName = "name", Length = 255, ColumnDescription = "当时计划名称")]
     public string Name { get; set; } = "";
@@ -37,6 +37,6 @@ public sealed class BatchItemRow
     [SugarColumn(ColumnName = "run_id", Length = 128, IsNullable = true, ColumnDescription = "报告逻辑引用")]
     public string? RunId { get; set; }
 
-    [SugarColumn(ColumnName = "errors_file", IsNullable = true, ColumnDescription = "预检错误列表")]
-    public byte[]? ErrorsFile { get; set; }
+    [SugarColumn(ColumnName = "errors_file", Length = 384, IsNullable = true, ColumnDescription = "预检错误列表相对路径")]
+    public string? ErrorsFile { get; set; }
 }

@@ -12,7 +12,7 @@
 2. [启动工作台与配置环境](#2-启动工作台与配置环境)
 3. [连接 AI 客户端](#3-连接-ai-客户端)
 4. [推荐使用流程](#4-推荐使用流程)
-5. [八个 MCP 工具总览](#5-八个-mcp-工具总览)
+5. [九个 MCP 工具总览](#5-九个-mcp-工具总览)
 6. [扫描与更新接口](#6-扫描与更新接口)
 7. [查询接口与补充说明](#7-查询接口与补充说明)
 8. [获取计划设计上下文](#8-获取计划设计上下文)
@@ -84,9 +84,11 @@ dotnet run --project TestPilot.Api/TestPilot.Api.csproj -- --Port 17883
 
 在网页顶部选择目标项目，在“设置”中核对项目名称和源码位置。源码可以绑定项目目录或 `.csproj` 文件。
 
-扫描根目录可能发现多个 Web 项目，应用后会分别创建或更新项目。扫描完成后重新核对网页当前项目，以及 `get_plan_context` 返回的 `projectId`，防止后续操作落到其他项目。
+扫描根目录可能发现多个 Web 项目，应用后会分别创建或更新项目。根据应用结果中的项目名称和源码路径选取对应的 `projectId`。
 
-八个 MCP 工具没有独立的项目切换工具；需要切换时使用网页顶部入口。
+调用 `testpilot_list_projects`（参数为 `{}`）获取项目列表。核对名称和源码路径后，将返回的 `projectId` 作为后续工具的 `project_id`。扫描新来源可以直接传 `source_path`，提交时使用预览 ID。网页只在当前标签页保存选择。MCP 不跟随网页切换，多个客户端可以同时操作不同项目。
+
+服务端升级后，请重新加载工具列表并重新获取版本。共享账号和密钥允许访问全部项目，项目 ID 用于定位数据。
 
 ### 2.3 配置执行环境
 
@@ -112,7 +114,7 @@ dotnet run --project TestPilot.Api/TestPilot.Api.csproj -- --Port 17883
 2. 登录并点击“启用并生成配置”。服务已经启用时点击“生成配置”。
 3. 通过服务器内网 IP 登录时，直接复制局域网配置。通过回环地址登录时，按客户端位置选择本机或局域网配置。
 4. 将配置加入客户端的 MCP 设置，重新连接或重启客户端。
-5. 检查工具列表是否包含本文列出的 8 个 `testpilot_` 工具。
+5. 检查工具列表是否包含本文列出的 9 个 `testpilot_` 工具。
 
 Codex 和 Cursor 可直接连接服务器，无需在客户端安装 TestPilot。局域网 Claude Desktop 配置使用 stdio，需要把新版桥接程序及依赖放到客户端，并将 `command` 改为客户端的程序路径。下文 3.3 和 3.4 展示本机桥接示例。
 
@@ -192,10 +194,11 @@ TESTPILOT_MCP_URL = "http://127.0.0.1:17881/api/testpilot/mcp"
 
 用户无需逐个编写接口步骤。接口选择、调用顺序、变量关联和断言由智能体根据资料推导。
 
-## 5. 八个 MCP 工具总览
+## 5. 九个 MCP 工具总览
 
 | 工具 | 功能 | 对工作台的影响 | 是否发业务请求 |
 |---|---|---|---|
+| `testpilot_list_projects` | 查询项目 ID、名称、源码路径和数量 | 只读 | 否 |
 | `testpilot_scan_apis` | 源码扫描预览及应用 | preview 暂存预览；apply 更新接口库及相关标记 | 否，但扫描会构建目标项目 |
 | `testpilot_get_apis` | 搜索接口、读取详情 | 只读 | 否 |
 | `testpilot_complete_descriptions` | 从源码展开响应结构、获取补说明上下文及保存说明 | context 可更新响应目录及计划待复核标记；save 写入说明 | 否 |
@@ -216,7 +219,8 @@ TESTPILOT_MCP_URL = "http://127.0.0.1:17881/api/testpilot/mcp"
 | 参数 | 类型 | 必填条件 | 说明 |
 |---|---|---|---|
 | `action` | string | 必填 | `preview` 或 `apply` |
-| `source_path` | string | preview 时按需 | 源码目录或 Web `.csproj`；省略使用当前项目绑定 |
+| `project_id` | string | 预览已有绑定时提供 | 绑定必须唯一指向一个 Web 项目。应用时如提供，需与预览目标一致 |
+| `source_path` | string | 未提供项目 ID 时预览必填 | 源码目录或 Web `.csproj`。同时指定项目 ID 时必须匹配已有绑定 |
 | `preview_id` | string | apply 必填 | 先前预览返回的 `previewId` |
 
 ### 6.1 获取扫描预览
@@ -254,7 +258,7 @@ TESTPILOT_MCP_URL = "http://127.0.0.1:17881/api/testpilot/mcp"
 
 应用成功后，核对 `projects[].projectId`、`operations`、变更清单及 `failures`。已应用预览会被移除；过期、服务重启或预览期间项目数据变化后，需要重新预览。
 
-应用会移除目录中本次已消失的接口，并将受影响的计划标记为需要复查；已有计划的接口快照会保留。多项目应用时当前项目会随处理改变，结束后务必重新核对目标项目。
+应用会移除目录中本次已消失的接口，并将受影响的计划标记为需要复查；已有计划的接口快照会保留。应用不会切换任何页面的项目。
 
 扫描会调用目标项目的 `dotnet build --no-restore`，可能运行其自定义构建步骤；它不执行测试计划。构建失败时先检查 SDK、还原结果、项目引用和构建错误。静态扫描不保证覆盖所有 Minimal API、动态注册或外部控制器。
 
@@ -266,6 +270,7 @@ TESTPILOT_MCP_URL = "http://127.0.0.1:17881/api/testpilot/mcp"
 
 | 参数 | 类型 | 说明 |
 |---|---|---|
+| `project_id` | string | 必填，使用项目列表返回的 ID |
 | `api_id` | string | 指定后读取单个接口详情，优先于搜索参数 |
 | `keyword` | string | 按名称、路径、说明和备注搜索 |
 | `group` | string | 按分组名称包含匹配 |
@@ -274,6 +279,7 @@ TESTPILOT_MCP_URL = "http://127.0.0.1:17881/api/testpilot/mcp"
 
 ```json
 {
+  "project_id": "替换为项目ID",
   "keyword": "订单",
   "offset": 0,
   "limit": 100
@@ -286,6 +292,7 @@ TESTPILOT_MCP_URL = "http://127.0.0.1:17881/api/testpilot/mcp"
 
 ```json
 {
+  "project_id": "替换为项目ID",
   "api_id": "GET:/api/orders/{id}"
 }
 ```
@@ -303,7 +310,7 @@ API ID 从实际接口列表复制。示例中的路由不代表当前项目一�
 | 参数 | 类型 | 必填条件 | 说明 |
 |---|---|---|---|
 | `action` | string | 必填 | `context` 或 `save` |
-| `project_id` | string | save 必填 | 来源于说明上下文的 `projectId`；逐接口 context 也可指定 |
+| `project_id` | string | 必填 | context 和 save 使用同一个项目 ID |
 | `api_id` | string | 单接口 context、save 必填 | 目标接口 ID |
 | `revision` | string | save 必填 | 本接口刚读取到的说明上下文版本 |
 | `items` | array | save 必填 | 最多 200 项，每项含 `id`、`description`、`evidence` |
@@ -312,6 +319,7 @@ API ID 从实际接口列表复制。示例中的路由不代表当前项目一�
 
 ```json
 {
+  "project_id": "替换为项目ID",
   "action": "context"
 }
 ```
@@ -358,6 +366,7 @@ API ID 从实际接口列表复制。示例中的路由不代表当前项目一�
 
 | 参数 | 类型 | 用途 |
 |---|---|---|
+| `project_id` | string | 必填，使用项目列表返回的 ID |
 | `plan_id` | string | 读取已有计划详情，继承其默认环境及生成记录关联 |
 | `generation_id` | string | 读取指定生成记录、来源和缺口 |
 | `generation_mode` | string | `auto`、`selfTest`、`testCases` |
@@ -371,10 +380,10 @@ API ID 从实际接口列表复制。示例中的路由不代表当前项目一�
 | `test_cases` | string | 已有测试用例文本 |
 | `test_case_files` | string[] | 工作台可读取的本机文本测例文件路径 |
 
-无参数查询可以先列出当前项目的计划、环境和生成记录摘要：
+只提供项目 ID 即可列出该项目的计划、环境和生成记录摘要。
 
 ```json
-{}
+{ "project_id": "替换为项目ID" }
 ```
 
 此调用不要求立即提供目标或读取源码，适合先确认环境 ID 和项目身份。
@@ -385,6 +394,7 @@ API ID 从实际接口列表复制。示例中的路由不代表当前项目一�
 
 ```json
 {
+  "project_id": "替换为项目ID",
   "generation_mode": "selfTest",
   "environment_id": "替换为有效环境ID",
   "goal": "对订单取消功能做集成自测，覆盖主流程、状态限制和权限",
@@ -400,6 +410,7 @@ API ID 从实际接口列表复制。示例中的路由不代表当前项目一�
 
 ```json
 {
+  "project_id": "替换为项目ID",
   "generation_mode": "testCases",
   "environment_id": "替换为有效环境ID",
   "goal": "将订单取消用例转换为接口集成计划，先保存不要执行",
@@ -413,6 +424,7 @@ API ID 从实际接口列表复制。示例中的路由不代表当前项目一�
 
 ```json
 {
+  "project_id": "替换为项目ID",
   "generation_mode": "testCases",
   "environment_id": "替换为有效环境ID",
   "test_case_files": [
@@ -752,6 +764,7 @@ Word、PDF、Excel 和外部平台内容由智能体通过自身能力读取，�
 
 ```json
 {
+  "project_id": "替换为项目ID",
   "plan_id": "替换为已保存计划ID"
 }
 ```
@@ -798,6 +811,7 @@ Word、PDF、Excel 和外部平台内容由智能体通过自身能力读取，�
 
 ```json
 {
+  "project_id": "替换为项目ID",
   "action": "get",
   "execution_id": "替换为executionId"
 }
@@ -813,6 +827,7 @@ Word、PDF、Excel 和外部平台内容由智能体通过自身能力读取，�
 
 ```json
 {
+  "project_id": "替换为项目ID",
   "action": "get",
   "run_id": "替换为run.id"
 }
@@ -820,12 +835,13 @@ Word、PDF、Excel 和外部平台内容由智能体通过自身能力读取，�
 
 `executionId` 是后台任务 ID，`run.id` 是一次运行报告 ID，不可混用。传入 `execution_id` 时优先按任务读取；历史记录也受当前项目和保留范围限制。
 
-网页“执行记录”可以查看详情并导出 HTML 报告；“总览”展示每条计划最近一次结果。网页支持批量执行入口，当前 8 个 MCP 工具仍通过 `execute_plan` 执行单条计划。
+网页“执行记录”可以查看详情并导出 HTML 报告；“总览”展示每条计划最近一次结果。网页支持批量执行入口，当前 9 个 MCP 工具仍通过 `execute_plan` 执行单条计划。
 
 ### 12.4 停止任务
 
 ```json
 {
+  "project_id": "替换为项目ID",
   "action": "stop",
   "execution_id": "替换为executionId"
 }
@@ -1045,7 +1061,7 @@ $toolListResponse.result.tools | Select-Object name, description
   "method": "tools/call",
   "params": {
     "name": "testpilot_get_apis",
-    "arguments": { "offset": 0, "limit": 20 }
+    "arguments": { "project_id": "替换为项目ID", "offset": 0, "limit": 20 }
   }
 }
 ```
@@ -1062,7 +1078,7 @@ $toolListResponse.result.tools | Select-Object name, description
 
 | 项目 | 限制 |
 |---|---|
-| MCP 工具数 | 8 个 |
+| MCP 工具数 | 9 个 |
 | MCP HTTP 请求体及 stdio 单行 | 2,000,000 字节；需为协议封装预留空间 |
 | 扫描预览有效期 | 15 分钟；暂存于内存，服务重启后失效 |
 | 同时保留的待确认扫描 | 最多 16 个，过期项会清理 |

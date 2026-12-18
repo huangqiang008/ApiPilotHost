@@ -2,9 +2,9 @@ namespace TestPilot.Api.Services.Plans;
 
 internal sealed class PlanService(IPlanningRepository store) : IPlanService
 {
-    public async Task<PlanValidationDto?> ValidateAsync(string id, CancellationToken ct)
+    public async Task<PlanValidationDto?> ValidateAsync(string id, CancellationToken ct, string projectId)
     {
-        var workspace = await store.ReadPlanningAsync(ct, id);
+        var workspace = await store.ReadPlanningAsync(ct, projectId, id);
         var plan = workspace.Plans.FirstOrDefault();
         if (plan is null) return null;
         var errors = TestPilotRunner.ValidateForExecution(plan, workspace);

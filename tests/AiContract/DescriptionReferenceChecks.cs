@@ -1,7 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using TestPilot.Api;
-using Microsoft.AspNetCore.DataProtection;
 
 internal static class DescriptionReferenceChecks
 {
@@ -19,22 +18,21 @@ internal static class DescriptionReferenceChecks
         await File.WriteAllTextAsync(Path.Combine(root, "Dto.cs"), "public class Dto { public string name {get;set;} } // name stores the category display name");
         var previous = Environment.GetEnvironmentVariable("TESTPILOT_DATA_DIR");
         Environment.SetEnvironmentVariable("TESTPILOT_DATA_DIR", Path.Combine(root, "state"));
-        var provider = new EphemeralDataProtectionProvider();
-        var store = new TestPilotStore(provider);
+        var store = new TestPilotStore();
         var schema = JsonNode.Parse("""{"Dto":{"type":"object","properties":{"name":{"type":"string","description":"!:lib_categoryrelate.name"},"code":{"type":"string","description":"父类目code, 根节点为 0"}},"example":{"description":"Data.Entities.Dto.name"}}}""")!;
         var workspace = new TestPilotWorkspace { Schemas = JsonSerializer.SerializeToElement(schema), Apis = new() { new() { Id = "POST:/Create", Path = "/Create", Method = "POST", Description = "创建类目", RequestSchema = JsonSerializer.SerializeToElement(new Dictionary<string, string> { ["$ref"] = "#/components/schemas/Dto" }) } } };
         var other = TestPilotPlanSnapshot.Clone(workspace.Apis[0]);
         other.Id = "POST:/Edit"; other.Path = "/Edit";
         workspace.Apis.Add(other);
         await store.WriteAsync(s => { s.Projects[0].SourcePath = root; s.Workspace = workspace; return true; });
-        var reloaded = new TestPilotStore(provider);
+        var reloaded = new TestPilotStore();
         var cleaned = await reloaded.ReadAsync(s => s.Workspace);
         var props = cleaned.Schemas.GetProperty("Dto").GetProperty("properties");
         Check(!props.GetProperty("name").TryGetProperty("description", out _) && props.GetProperty("code").GetProperty("description").GetString()!.StartsWith("父类目"), "旧数据清理破坏实际说明");
         Check(cleaned.Schemas.GetProperty("Dto").GetProperty("example").GetProperty("description").GetString() == "Data.Entities.Dto.name", "清理修改了样例业务值");
         var descriptions = new TestPilotDescriptionService(reloaded);
-        var context = JsonSerializer.SerializeToElement(await descriptions.GetContextAsync("POST:/Create", default), new JsonSerializerOptions(JsonSerializerDefaults.Web));
-        var shared = JsonSerializer.SerializeToElement(await descriptions.GetContextAsync(other.Id, default), new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        var context = JsonSerializer.SerializeToElement(await descriptions.GetContextAsync("POST:/Create", default, "local"), new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        var shared = JsonSerializer.SerializeToElement(await descriptions.GetContextAsync(other.Id, default, "local"), new JsonSerializerOptions(JsonSerializerDefaults.Web));
         var projectId = context.GetProperty("projectId").GetString()!;
         var revision = context.GetProperty("revision").GetString()!;
         var scope = context.GetProperty("input").GetProperty("scope").GetString()!;

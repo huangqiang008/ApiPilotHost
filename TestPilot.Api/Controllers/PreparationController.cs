@@ -5,7 +5,7 @@ namespace TestPilot.Api.Controllers;
 public sealed class PreparationController(IPreparationService service) : ApiControllerBase
 {
     [HttpGet("preparations")]
-    public Task<PreparationOverviewDto> Preparations(CancellationToken ct) => service.PreparationsAsync(ct);
+    public Task<PreparationOverviewDto> Preparations(CancellationToken ct, [FromQuery] string projectId) => service.PreparationsAsync(ct, projectId);
 
     [HttpPut("preparations")]
     [RequestSizeLimit(TestPilotUploadLimits.MaxPreparationBytes)]
@@ -13,8 +13,8 @@ public sealed class PreparationController(IPreparationService service) : ApiCont
         service.SavePreparationsAsync(request, ct);
 
     [HttpGet("plans/{id}/preparation")]
-    public async Task<ActionResult<PreparationDto>> Preparation(string id, CancellationToken ct) =>
-        await service.PreparationAsync(id, ct) is { } result ? Ok(result) : NotFound();
+    public async Task<ActionResult<PreparationDto>> Preparation(string id, CancellationToken ct, [FromQuery] string projectId) =>
+        await service.PreparationAsync(id, ct, projectId) is { } result ? Ok(result) : NotFound();
 
     [HttpPut("plans/{id}/preparation")]
     [RequestSizeLimit(TestPilotUploadLimits.MaxPreparationBytes)]

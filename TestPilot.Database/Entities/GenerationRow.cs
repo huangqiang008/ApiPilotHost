@@ -26,8 +26,8 @@ public sealed class GenerationRow
     [SugarColumn(ColumnName = "gap_count", ColumnDescription = "未覆盖项数")]
     public int GapCount { get; set; }
 
-    [SugarColumn(ColumnName = "detail_file", ColumnDescription = "目标、说明、来源和覆盖分析")]
-    public byte[] DetailFile { get; set; } = [];
+    [SugarColumn(ColumnName = "detail_file", Length = 384, ColumnDescription = "目标、说明、来源和覆盖分析相对路径")]
+    public string DetailFile { get; set; } = "";
 
     [SugarColumn(ColumnName = "created_at", ColumnDescription = "生成时间")]
     public DateTime CreatedAt { get; set; }

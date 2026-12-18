@@ -12,7 +12,6 @@
     <PackageReference Include="Serilog.Sinks.File" Version="7.0.0" />
     <ProjectReference Include="../TestPilot.Database/TestPilot.Database.csproj" />
     <InternalsVisibleTo Include="AiContract" />
-    <Content Include="../docs/api/openapi.json" Link="docs/api/openapi.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <PropertyGroup>
     <BuildWeb Condition="'$(BuildWeb)' == '' and '$(BuildingInsideVisualStudio)' == 'true' and '$(DesignTimeBuild)' != 'true'">true</BuildWeb>

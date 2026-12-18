@@ -17,7 +17,6 @@ try
     var app = builder.Build();
     if (args.Contains("--init-database"))
     {
-        // 升级旧接口目录需要与正常启动相同的附件目录和数据保护密钥。
         _ = app.Services.GetRequiredService<TestPilotStore>();
         Console.WriteLine($"TestPilot {settings.Database.Provider} 数据表已就绪。");
         return;

@@ -99,13 +99,16 @@ public sealed class TestPilotScans(TestPilotStore store)
     /// <summary>逐个扫描 Web 项目并暂存成功项的文档和差异。失败项单独返回，生成预览不更新工作区。</summary>
     /// <remarks>预览仅保存在当前进程。服务重启或预览超时后需要重新扫描。测试可通过 scan 委托提供本地文档。</remarks>
     internal async Task<object> PrepareAsync(string source, CancellationToken ct,
-        Func<string, string, CancellationToken, Task<JsonDocument>>? scan = null)
+        Func<string, string, CancellationToken, Task<JsonDocument>>? scan = null, string? projectId = null)
     {
         foreach (var pair in previews.Where(p => p.Value.Created < DateTimeOffset.UtcNow.AddMinutes(-15))) previews.TryRemove(pair.Key, out _);
         if (previews.Count >= 16) throw new InvalidOperationException("待确认扫描过多，请先应用已有预览或稍后重试。");
         scan ??= TestPilotProjectScanner.ScanSourceAsync;
         var entries = new List<Entry>(); var failures = new List<object>();
-        foreach (var file in TestPilotProjectScanner.FindWebProjects(source))
+        var files = TestPilotProjectScanner.FindWebProjects(source);
+        if (projectId != null && files.Count != 1)
+            throw new ArgumentException("指定项目扫描需要唯一的 Web 项目，请检查源码绑定。");
+        foreach (var file in files)
         {
             try
             {
@@ -126,15 +129,19 @@ public sealed class TestPilotScans(TestPilotStore store)
             catch (OperationCanceledException) { throw; }
             catch (Exception e) { failures.Add(new { projectFile = file, error = e.Message, success = false }); }
         }
+        if (projectId != null && entries.Any(entry => entry.ProjectId != projectId))
+            throw new InvalidOperationException("项目绑定已变化，请重新预览。");
         var id = Guid.NewGuid().ToString("N"); previews[id] = new Preview(DateTimeOffset.UtcNow, entries, failures);
         return new { previewId = id, expiresInSeconds = 900, projects = entries.Select(e => new { projectFile = e.Source, projectId = e.ProjectId, changes = e.Changes, success = true }), failures };
     }
 
     /// <summary>按预览 ID 提交已扫描的文档。任一成功项的目标项目或版本变化都会中止整批写入。</summary>
-    internal async Task<object> ApplyAsync(string previewId, CancellationToken ct)
+    internal async Task<object> ApplyAsync(string previewId, CancellationToken ct, string? expectedProjectId = null)
     {
         if (!previews.TryGetValue(previewId, out var preview) || preview.Created < DateTimeOffset.UtcNow.AddMinutes(-15))
             throw new InvalidOperationException("扫描预览不存在或已过期，请重新扫描。");
+        if (expectedProjectId != null && (preview.Entries.Count != 1 || preview.Entries[0].ProjectId != expectedProjectId))
+            throw new ArgumentException("扫描预览与指定项目不一致。");
         // 在锁外解析目录别名。提交时复核所有绑定，防止解析期间绑定被添加、修改或删除。
         var bindings = await store.ProjectSummariesAsync(ct);
         var targets = preview.Entries.Select(e => bindings.FirstOrDefault(p => SameSource(p.SourcePath, e.Source))?.Id).ToArray();
@@ -167,13 +174,13 @@ public sealed class TestPilotScans(TestPilotStore store)
                 MarkForReview(target.Workspace, entry.Changes);
                 target.SourcePath = entry.Source; target.UpdatedAt = DateTimeOffset.UtcNow;
                 target.Workspace.LastScan = entry.Changes;
-                state.ActiveProjectId = target.Id;
+                target.Workspace.UpdatedAt = target.UpdatedAt;
                 results.Add(new { success = true, projectId = target.Id, projectName = target.Name, projectFile = entry.Source,
                     references = entry.References, controllerFiles = entry.ControllerFiles,
                     operations = entry.Added + entry.Updated, entry.Added, entry.Updated, changes = entry.Changes });
             }
             return results;
-        }, ct, shouldCommit: applied => applied.Count > 0);
+        }, ct, shouldCommit: applied => applied.Count > 0, touchWorkspace: false);
         previews.TryRemove(previewId, out _);
         return new { projects = results, failures = preview.Failures };
     }

@@ -62,16 +62,15 @@ internal static class ServiceCollectionExtensions
                 await context.HttpContext.Response.WriteAsJsonAsync(new ErrorDto("登录尝试过多，请一分钟后重试。"), ct);
             };
         });
-        // 应用隔离标识和 Store 中的保护用途必须与已保存的凭据、附件一致。
-        var protection = builder.Services.AddDataProtection().SetApplicationName("ApiVerifyHost")
-            .PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(settings.DataRoot, "keys")));
-        if (OperatingSystem.IsWindows()) protection.ProtectKeysWithDpapi();
+        // 框架服务不生成持久密钥文件。工作台只在服务端内存中保存登录票据。
+        builder.Services.AddDataProtection().UseEphemeralDataProtectionProvider();
     }
 
     private static void AddExecutionEngine(this WebApplicationBuilder builder, string workspaceRoot)
     {
         builder.Services.AddSingleton<TestPilotStore>();
-        builder.Services.AddSingleton<ITestPilotOpenApiSource>(new TestPilotOpenApiFileSource(builder.Configuration, workspaceRoot));
+        if (builder.Configuration["OpenApiPath"] is { } path)
+            builder.Services.AddSingleton<ITestPilotOpenApiSource>(new TestPilotOpenApiFileSource(path, workspaceRoot));
         // 执行器按步骤组装请求。禁用自动 Cookie 和重定向，避免不同计划共享登录状态或跳过对目标地址的检查。
         builder.Services.AddHttpClient<TestPilotRunner>((services, client) =>
         {

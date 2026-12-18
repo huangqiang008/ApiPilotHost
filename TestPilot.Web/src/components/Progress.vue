@@ -9,6 +9,7 @@ import { useNotifications } from '../composables/useNotifications'
 const { showError } = useNotifications()
 const props = defineProps<{ id: string }>(),
   wb = useWorkbench()
+const projectId = wb.workspace.projectId
 const task = shallowRef<Execution>()
 const batch = computed(() => task.value?.suiteRun)
 const count = (key: string) => batch.value?.items.filter((i) => i.status === key).length
@@ -16,7 +17,7 @@ let timer: ReturnType<typeof setTimeout>,
   disposed = false
 // 关闭面板只中止本次监控，停止后台任务必须由用户显式触发。
 async function poll() {
-  const value = await getExecution(props.id)
+  const value = await getExecution(props.id, projectId)
   if (disposed || props.id !== wb.monitorId) return
   task.value = value
   if (value.status === 'running' || value.persistencePending)
@@ -73,7 +74,7 @@ onUnmounted(() => {
         id="stop-execution"
         type="danger"
         plain
-        @click="stopExecution(props.id)"
+        @click="stopExecution(props.id, projectId)"
       >
         停止执行
       </el-button>

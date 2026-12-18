@@ -31,14 +31,14 @@ internal sealed class EnvironmentService(IPlanningRepository store) : IEnvironme
         request.Name = (request.Name ?? "").Trim();
         request.BaseUrl = baseUrl.AbsoluteUri.TrimEnd('/');
 
-        await store.WriteAsync(state =>
+        await store.WriteWorkspaceAsync(query.ProjectId, workspace =>
         {
-            if (state.ActiveProjectId != query.ProjectId || query.Revision != RevisionHash.Environment(state.Workspace)) 
+            if (query.Revision != RevisionHash.Environment(workspace))
                 throw new BusinessException(FailureKind.Conflict, "项目或环境已变化，请刷新设置并重新确认。");
             // 按 ID 替换整个环境。页面保存时要一并提交公共头、变量和角色列表，缺失字段不会从旧记录自动合并。
-            var index = state.Workspace.Environments.FindIndex(item => item.Id == id);
-            if (index < 0) state.Workspace.Environments.Add(request);
-            else state.Workspace.Environments[index] = request;
+            var index = workspace.Environments.FindIndex(item => item.Id == id);
+            if (index < 0) workspace.Environments.Add(request);
+            else workspace.Environments[index] = request;
             return true;
         }, cancellationToken);
         return EnvironmentDto.From(request);

@@ -67,6 +67,9 @@ foreach ($key in @('Port', 'ListenAddress', 'OpenApiPath', 'DOTNET_ENVIRONMENT',
     Remove-Item -LiteralPath "Env:$key" -ErrorAction SilentlyContinue
 }
 try {
+    $script:dotnetCalls.Clear()
+    & $configStartupBlock
+    if ($script:dotnetCalls[1] -contains '--OpenApiPath') { throw 'Normal startup must leave the API catalog empty.' }
     $configPath = Join-Path $configRoot 'TestPilot.Api/appsettings.json'
     Set-Content -LiteralPath $configPath -Value '{"Port":18123,"ListenAddress":"0.0.0.0","OpenApiPath":"specs/custom api.json"}'
     $script:dotnetCalls.Clear()

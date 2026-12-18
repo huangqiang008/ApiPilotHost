@@ -5,7 +5,12 @@ namespace TestPilot.Api.Controllers;
 public sealed class ProjectController(IProjectService service) : ApiControllerBase
 {
     [HttpGet("workspace")]
-    public Task<WorkspaceDto> GetWorkspace(CancellationToken ct) => service.GetWorkspaceAsync(ct);
+    public Task<WorkspaceDto> GetWorkspace(CancellationToken ct, [FromQuery] bool compact = false, [FromQuery] string? projectId = null) =>
+        service.GetWorkspaceAsync(ct, compact, projectId);
+
+    [HttpGet("directory")]
+    public Task<DirectoryDto> GetDirectory([FromQuery] DirectoryRequest request, CancellationToken ct) =>
+        service.GetDirectoryAsync(request, ct);
 
     [HttpGet("projects")]
     public Task<List<TestPilotProjectSummary>> GetProjects(CancellationToken ct) => service.GetProjectsAsync(ct);
@@ -25,13 +30,6 @@ public sealed class ProjectController(IProjectService service) : ApiControllerBa
     public async Task<IActionResult> DeleteProject(string id, CancellationToken ct)
     {
         await service.DeleteProjectAsync(id, ct);
-        return NoContent();
-    }
-
-    [HttpPut("projects/{id}/activate")]
-    public async Task<IActionResult> ActivateProject(string id, CancellationToken ct)
-    {
-        await service.ActivateProjectAsync(id, ct);
         return NoContent();
     }
 }

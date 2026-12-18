@@ -14,6 +14,7 @@ internal sealed class ExceptionMiddleware(RequestDelegate next, ILogger<Exceptio
             var (status, message) = ex switch
             {
                 BusinessException { Kind: FailureKind.Invalid } => (400, ex.Message),
+                KeyNotFoundException => (404, "项目或记录不存在，请刷新后重试。"),
                 BusinessException { Kind: FailureKind.Missing } => (404, ex.Message),
                 BusinessException { Kind: FailureKind.Conflict } => (409, ex.Message),
                 BusinessException { Kind: FailureKind.Gone } => (410, ex.Message),

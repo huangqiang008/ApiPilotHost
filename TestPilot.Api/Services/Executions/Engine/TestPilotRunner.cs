@@ -40,16 +40,36 @@ public sealed partial class TestPilotRunner
     /// <summary>
     /// 按接口目录和所选本地环境直接执行单个请求。
     /// </summary>
-    public async Task<TestPilotStepResult> TryApiAsync(string apiId, string environmentId, JsonObject input, CancellationToken cancellationToken = default)
+    public async Task<TestPilotStepResult> TryApiAsync(ApiDebugRequest request, CancellationToken cancellationToken = default)
     {
-        var snapshot = await store.ReadRequestAsync(apiId, environmentId, cancellationToken);
-        if (snapshot.Api is null) throw new KeyNotFoundException("未找到该接口。");
-        if (snapshot.Environment is null) throw new InvalidOperationException("未找到所选执行环境。");
-        if (input.ToJsonString().Length > 300_000) throw new InvalidOperationException("请求参数不能超过 300 KB。");
+        var (api, environment) = await store.ReadRequestAsync(request, cancellationToken);
+        var input = request.Input;
+        var variables = new Dictionary<string, string>(environment.Variables, StringComparer.OrdinalIgnoreCase);
+        foreach (var (section, value) in input)
+        {
+            if (section == "body") continue;
+            if (section is not ("path" or "query" or "headers" or "cookies") || value is not JsonObject fields)
+                throw new BusinessException(FailureKind.Invalid, "请求参数分组无效。");
+            foreach (var (key, node) in fields)
+            {
+                if (string.IsNullOrWhiteSpace(key) || key.Any(char.IsControl))
+                    throw new BusinessException(FailureKind.Invalid, "请求参数名称无效。");
+                if (section == "headers" && key.ToLowerInvariant() is "host" or "content-length" or "transfer-encoding" or "connection" or "content-type")
+                    throw new BusinessException(FailureKind.Invalid, $"请求头 {key} 由系统管理。");
+                if (section == "query") continue;
+                string text;
+                try { text = Render(GetScalarText(node), variables); }
+                catch (InvalidOperationException e) { throw new BusinessException(FailureKind.Invalid, e.Message); }
+                if (section == "path" ? text is "." or ".." : text.Any(char.IsControl))
+                    throw new BusinessException(FailureKind.Invalid, $"参数 {key} 的值无效。");
+            }
+        }
+        if (api.RequestBodyRequired && input["body"] is null)
+            throw new BusinessException(FailureKind.Invalid, "请填写请求体。");
 
-        var step = new TestPilotStep { Id = "try_" + Guid.NewGuid().ToString("N"), ApiId = apiId, Name = snapshot.Api.Name, Input = input };
-        var result = await ExecuteStepAsync(step, snapshot.Api, snapshot.Environment,
-            new Dictionary<string, string>(snapshot.Environment.Variables, StringComparer.OrdinalIgnoreCase), cancellationToken);
+        var step = new TestPilotStep { Id = "try_" + Guid.NewGuid().ToString("N"), ApiId = api.Id, Name = api.Name, Input = input };
+        // 网页调试只发送一次，不参与计划轮询、提取和报告保存。
+        var result = await SendStepAsync(step, api, environment, variables, cancellationToken, debug: true);
         RedactStep(result);
         return result;
     }

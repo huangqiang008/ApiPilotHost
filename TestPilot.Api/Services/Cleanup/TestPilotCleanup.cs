@@ -23,7 +23,7 @@ internal static class TestPilotCleanup
             foreach (var plan in workspace.Plans) TestPilotPlanSnapshot.Ensure(plan, workspace);
             var removed = workspace.Apis.RemoveAll(a => ids.Contains(a.Id));
             if (request.All) workspace.Schemas = System.Text.Json.JsonSerializer.SerializeToElement(new { });
-            // 即使最后一个接口已删除，也要保留初始化标记，否则服务重启会重新导入默认目录。
+            // 即使最后一个接口已删除，也要保留初始化标记，防止显式配置的 OpenAPI 文件再次导入。
             workspace.ApiCatalogInitialized = true;
             return new(removed, 0);
         }

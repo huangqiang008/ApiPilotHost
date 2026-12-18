@@ -69,7 +69,7 @@ async function refresh(manual = false) {
   const id = ++sequence
   clearTimeout(timer)
   if (manual) selected.value = []
-  const data = await getOverview()
+  const data = await getOverview(projectId)
   if (sequence !== id) return
   if (data.projectId !== projectId) throw Error('当前项目已切换，请刷新查看')
   result.value = data

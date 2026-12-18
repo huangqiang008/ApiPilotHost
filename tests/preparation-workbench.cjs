@@ -91,9 +91,9 @@ module.exports=async function preparationChecks({page,api,context,save,plan,step
  await page.getByText(/计划已被智能体或其他页面修改/).waitFor();
  assert.equal((await api(route)).plan.parameters[0].value,23);assert.equal(await single(0).inputValue(),'42');
  // A project switch invalidates the overview's environment and plan revisions.
- const old=await api('preparations');await api('projects','POST',{name:'集中准备隔离'});
- await api('preparations','PUT',{projectId:old.projectId,environmentRevision:old.environmentRevision,items:[{planId:a,revision:old.items.find(i=>i.planId===a).revision,environmentId:'local',values:{count:77}}]},409);
- await api('projects/'+old.projectId+'/activate','PUT',undefined,204);
+ const old=await api('preparations');const otherProject=await api('projects','POST',{name:'集中准备隔离'});
+ await api('preparations','PUT',{projectId:otherProject.id,environmentRevision:old.environmentRevision,items:[{planId:a,revision:old.items.find(i=>i.planId===a).revision,environmentId:'local',values:{count:77}}]},409);
+ assert.equal((await api('preparations')).projectId,old.projectId);
  await page.reload();await page.locator('.metric-grid').waitFor();assert.deepEqual(counters(),calls);
  console.log('PASS: centralized preparation UI, explicit target/parameter reuse, typed inputs and files, no implicit same-name/auth sharing, atomic HTTP validation, plan/environment conflicts, project isolation, no business requests.');
 };

@@ -2,7 +2,6 @@ using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using TestPilot.Api;
-using Microsoft.AspNetCore.DataProtection;
 
 internal static class WorkbenchFeatureChecks
 {
@@ -11,7 +10,7 @@ internal static class WorkbenchFeatureChecks
         var suffix = Guid.NewGuid().ToString("N");
         var oldData = Environment.GetEnvironmentVariable("TESTPILOT_DATA_DIR");
         Environment.SetEnvironmentVariable("TESTPILOT_DATA_DIR", Path.Combine(Path.GetTempPath(), "testpilot-features-" + suffix));
-        var store = new TestPilotStore(new EphemeralDataProtectionProvider());
+        var store = new TestPilotStore();
         Environment.SetEnvironmentVariable("TESTPILOT_DATA_DIR", oldData);
         var source = Path.Combine(Path.GetTempPath(), "testpilot-scan-" + suffix);
         Directory.CreateDirectory(source);

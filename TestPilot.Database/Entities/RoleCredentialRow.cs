@@ -24,8 +24,8 @@ public sealed class RoleCredentialRow
     [SugarColumn(ColumnName = "prefix", Length = 100, ColumnDescription = "认证前缀，保留尾部空格")]
     public string Prefix { get; set; } = "";
 
-    [SugarColumn(ColumnName = "token_cipher", ColumnDescription = "令牌加密包，区分空令牌")]
-    public byte[] TokenCipher { get; set; } = [];
+    [SugarColumn(ColumnName = "token", ColumnDataType = "text", ColumnDescription = "角色令牌原文")]
+    public string Token { get; set; } = "";
 
     [SugarColumn(ColumnName = "pos", ColumnDescription = "角色顺序")]
     public int Pos { get; set; }

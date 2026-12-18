@@ -52,9 +52,9 @@ public sealed class TestPilotExecutions(TestPilotStore store, IServiceScopeFacto
             // 从同一份快照解析目标、核对版本、完成预检并执行。任务记录和报告则要合并回最新工作区。
             TestPilotRunner.Preflight? single = null;
             TestPilotSuites.Preflight? batch = null;
-            var execution = await store.WriteAsync(s =>
+            var execution = await store.WriteWorkspaceAsync(request.ProjectId, target =>
             {
-                var workspace = s.Workspace.PlanningView(request.Kind == "plan" ? request.TargetId : null);
+                var workspace = target.PlanningView(request.Kind == "plan" ? request.TargetId : null);
                 if (request.ProjectId != workspace.ProjectId)
                     throw new Conflict("项目已变化，请刷新后重新确认。");
                 var plan = workspace.Plans.FirstOrDefault(p => p.Id == request.TargetId);
@@ -84,8 +84,8 @@ public sealed class TestPilotExecutions(TestPilotStore store, IServiceScopeFacto
                 var record = new TestPilotExecution { ProjectId = workspace.ProjectId, Kind = request.Kind, TargetId = request.TargetId,
                     Name = single?.Plan.Name ?? batch!.Run.Name,
                     SuiteRun = request.Kind == "batch" ? Copy(batch!.Run) : null };
-                s.Workspace.Executions.Insert(0, Copy(record));
-                store.Settings.TrimExecutions(s.Workspace.Executions);
+                target.Executions.Insert(0, Copy(record));
+                store.Settings.TrimExecutions(target.Executions);
                 return record;
             }, ct);
             // 请求结束后任务继续运行。服务关闭和用户主动停止都能取消任务，浏览器断开不会取消。
@@ -202,16 +202,15 @@ public sealed class TestPilotExecutions(TestPilotStore store, IServiceScopeFacto
         }
     }
 
-    /// <summary>先限定到查询时的当前项目，再优先读取内存进度。任务退出内存后回退到工作区中的记录。</summary>
-    internal async Task<TestPilotExecution?> GetAsync(string id, CancellationToken ct)
+    /// <summary>先限定到请求指定的项目，再优先读取内存进度。任务退出内存后回退到工作区中的记录。</summary>
+    internal async Task<TestPilotExecution?> GetAsync(string id, CancellationToken ct, string projectId)
     {
         if (!active.TryGetValue(id, out var current))
         {
-            var saved = await store.ReadExecutionAsync(id, ct);
+            var saved = await store.ReadExecutionAsync(id, ct, projectId);
             return saved?.Status == "running" && unsavedFailures.TryGetValue(id, out var failure) &&
                 failure.ProjectId == saved.ProjectId ? Copy(failure) : saved;
         }
-        var projectId = await store.ActiveProjectIdAsync(ct);
         lock (current.Gate) return current.Value.ProjectId == projectId ? Copy(current.Value) : null;
     }
 
@@ -225,14 +224,14 @@ public sealed class TestPilotExecutions(TestPilotStore store, IServiceScopeFacto
             var tasks = new List<TestPilotExecution>();
             foreach (var current in active.Values)
                 lock (current.Gate) tasks.Add(Copy(current.Value.Summary()));
-            return await store.WriteAsync(s => TestPilotCleanup.Apply(s.Workspace, request, tasks), ct);
+            return await store.WriteWorkspaceAsync(request.ProjectId, workspace => TestPilotCleanup.Apply(workspace, request, tasks), ct);
         }
         finally { startGate.Release(); }
     }
 
-    internal async Task<bool> StopAsync(string id, CancellationToken ct)
+    internal async Task<bool> StopAsync(string id, CancellationToken ct, string projectId)
     {
-        if (!active.TryGetValue(id, out var current) || current.Value.ProjectId != await store.ActiveProjectIdAsync(ct)) return false;
+        if (!active.TryGetValue(id, out var current) || current.Value.ProjectId != projectId) return false;
         lock (current.Gate)
         {
             if (current.Value.Status != "running" || current.StopRequested) return false;

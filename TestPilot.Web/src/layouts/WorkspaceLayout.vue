@@ -65,7 +65,7 @@ function rememberPosition(_next: string | number, previous: string | number) {
       epoch: tab.epoch,
       left: main.scrollLeft,
       top: main.scrollTop,
-      directory: directory.value!.$el.scrollTop,
+      directory: directory.value!.list!.scrollTop,
     })
   return true
 }
@@ -90,7 +90,7 @@ watch(
     listOpen.value = false
     await nextTick()
     const saved = positions.get(tab)
-    directory.value!.$el.scrollTop = saved?.directory ?? 0
+    directory.value!.list!.scrollTop = saved?.directory ?? 0
     if (saved?.epoch === tab.epoch) document.getElementById('main')?.scrollTo(saved.left, saved.top)
   },
 )

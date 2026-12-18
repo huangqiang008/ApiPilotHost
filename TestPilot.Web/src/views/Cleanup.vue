@@ -2,7 +2,8 @@
 import { ElButton, ElCheckbox, ElCheckboxGroup } from 'element-plus'
 import { ref, computed, watch } from 'vue'
 import { useWorkbench } from '../stores/workbench'
-import { apiGroup, dateText, runStatus, statusText, category } from '../utils/display'
+import { dateText, statusText } from '../utils/display'
+import { useDirectoryPage } from '../composables/useDirectoryPage'
 import type { Kind } from '../types'
 const wb = useWorkbench(),
   kind = wb.view as Kind
@@ -23,35 +24,49 @@ const text = {
     '清空全部执行记录',
   ],
 }[kind]
+const {
+  items: entries,
+  filter,
+  total,
+  busy,
+  failed,
+  more,
+  allIds,
+} = useDirectoryPage(() => wb.directoryFilter(kind))
 const items = computed(() =>
-  kind === 'apis'
-    ? wb.apis.map((a) => ({ id: a.id, name: a.name, detail: a.method + ' ' + a.path + ' · ' + apiGroup(a) }))
-    : kind === 'plans'
-      ? wb.plans.map((p) => ({
-          id: p.id,
-          name: p.name,
-          detail: category(p) + ' · ' + p.steps.length + ' 步',
-        }))
-      : wb.runs.map((r) => ({
-          id: r.id,
-          name: r.planName,
-          detail: wb.runCategory(r) + ' · ' + statusText(runStatus(r)) + ' · ' + dateText(r.startedAt),
-        })),
+  entries.value.map((item) => ({
+    id: item.id,
+    name: item.name,
+    detail:
+      kind === 'apis'
+        ? item.method + ' ' + item.path + ' · ' + item.category
+        : item.category +
+          ' · ' +
+          (kind === 'plans'
+            ? item.stepCount + ' 步'
+            : statusText(item.status) + ' · ' + dateText(item.startedAt)),
+  })),
 )
 // 关联关系以完整工作区为准，过滤掉的计划也会占用其来源记录。
-const orphans = computed(() =>
-  kind === 'plans'
-    ? wb.generations.filter((g) => !wb.workspace.plans.some((p) => p.generationId === g.id))
-    : [],
-)
+const orphans = computed(() => (kind === 'plans' ? wb.generations.filter((g) => g.planCount === 0) : []))
 const selected = ref<string[]>([]),
   generations = ref<string[]>([])
 const count = computed(() => selected.value.length + generations.value.length)
-function select(all: boolean) {
-  selected.value = all ? items.value.map((i) => i.id) : []
+const selecting = ref(false)
+async function select(all: boolean) {
+  if (all) {
+    selecting.value = true
+    try {
+      const ids = await allIds()
+      if (!ids) return
+      selected.value = ids
+    } finally {
+      selecting.value = false
+    }
+  } else selected.value = []
   generations.value = all ? orphans.value.map((g) => g.id) : []
 }
-watch([items, orphans], () => select(false))
+watch([filter, orphans], () => select(false))
 </script>
 <template>
   <div class="section-head">
@@ -60,14 +75,14 @@ watch([items, orphans], () => select(false))
   </div>
   <p class="desc">{{ text[1] }}</p>
   <div class="cleanup-toolbar">
-    <el-button id="select-cleanup" @click="select(true)">全选当前列表</el-button>
-    <el-button id="clear-cleanup" @click="select(false)">取消选择</el-button>
+    <el-button id="select-cleanup" :loading="selecting" @click="select(true)">全选筛选结果</el-button>
+    <el-button id="clear-cleanup" :disabled="selecting" @click="select(false)">取消选择</el-button>
     <span id="cleanup-count" class="muted">已选 {{ count }} 条</span>
     <el-button
       id="delete-cleanup"
       type="danger"
       plain
-      :disabled="!count || wb.deleting"
+      :disabled="!count || wb.deleting || selecting || selected.length > 5000"
       @click="wb.remove(kind, selected, generations)"
     >
       删除所选
@@ -97,7 +112,11 @@ watch([items, orphans], () => select(false))
         </span>
       </el-checkbox>
     </el-checkbox-group>
-    <p v-if="!items.length" class="muted">当前列表没有可删除的条目。</p>
+    <el-button v-if="failed || busy || items.length < total" id="cleanup-more" :loading="busy" @click="more">
+      {{ failed ? '重新读取' : '加载更多（' + items.length + '/' + total + '）' }}
+    </el-button>
+    <p v-if="selected.length > 5000" class="fail">每次最多删除 5000 条，请分批选择。</p>
+    <p v-if="!busy && !failed && !items.length" class="muted">当前列表没有可删除的条目。</p>
     <h3 v-if="orphans.length">无关联计划的生成记录</h3>
     <el-checkbox-group v-model="generations">
       <el-checkbox

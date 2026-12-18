@@ -4,7 +4,7 @@ $ErrorActionPreference = 'Stop'
 $workspaceRoot = Split-Path -Parent $PSScriptRoot
 $apiRoot = Join-Path $workspaceRoot 'TestPilot.Api'
 # Resolve the same listener settings as the host.
-$listenerSettings = @{ Port = 17881; ListenAddress = '127.0.0.1'; OpenApiPath = 'docs/api/openapi.json' }
+$listenerSettings = @{ Port = 17881; ListenAddress = '127.0.0.1'; OpenApiPath = $null }
 $hostEnvironment = $env:DOTNET_ENVIRONMENT
 if ([string]::IsNullOrWhiteSpace($hostEnvironment)) { $hostEnvironment = $env:ASPNETCORE_ENVIRONMENT }
 $settingsFiles = @('appsettings.json')
@@ -25,9 +25,12 @@ foreach ($key in @('Port', 'ListenAddress', 'OpenApiPath')) {
 if (-not $PSBoundParameters.ContainsKey('Port')) { $Port = [int]$listenerSettings.Port }
 if (-not $PSBoundParameters.ContainsKey('ListenAddress')) { $ListenAddress = [string]$listenerSettings.ListenAddress }
 if (-not $PSBoundParameters.ContainsKey('OpenApiPath')) { $OpenApiPath = [string]$listenerSettings.OpenApiPath }
-if ([string]::IsNullOrWhiteSpace($OpenApiPath)) { throw 'OpenApiPath must not be empty.' }
-if ([IO.Path]::IsPathRooted($OpenApiPath)) { $openApiFile = [IO.Path]::GetFullPath($OpenApiPath) }
-else { $openApiFile = [IO.Path]::GetFullPath((Join-Path $workspaceRoot $OpenApiPath)) }
+$openApiFile = $null
+if ($PSBoundParameters.ContainsKey('OpenApiPath') -or $null -ne $listenerSettings.OpenApiPath) {
+    if ([string]::IsNullOrWhiteSpace($OpenApiPath)) { throw 'OpenApiPath must not be empty.' }
+    if ([IO.Path]::IsPathRooted($OpenApiPath)) { $openApiFile = [IO.Path]::GetFullPath($OpenApiPath) }
+    else { $openApiFile = [IO.Path]::GetFullPath((Join-Path $workspaceRoot $OpenApiPath)) }
+}
 if ($Port -lt 1 -or $Port -gt 65535) { throw 'Port must be between 1 and 65535.' }
 $listenIp = $null
 if (-not [Net.IPAddress]::TryParse($ListenAddress, [ref]$listenIp)) { throw 'ListenAddress must be an IP address.' }
@@ -50,6 +53,7 @@ if ($ScanProject) {
     if ($LASTEXITCODE -ne 0) { throw 'Export build failed.' }
     $exportDll = Join-Path $artifacts 'bin/TestPilot.Export/debug/TestPilot.Export.dll'
     $sourceRoot = Split-Path -Parent $targetProject
+    if (-not $openApiFile) { $openApiFile = Join-Path $artifacts ('scan-' + [Guid]::NewGuid().ToString('N') + '.json') }
     & dotnet $exportDll $openApiFile $sourceRoot $targetProject
     if ($LASTEXITCODE -ne 0) { throw 'Project scan failed.' }
 }
@@ -60,7 +64,7 @@ $runtimeInputs = @(
         Where-Object { $_.Extension -in '.cs', '.csproj' -and $_.FullName -notmatch '[\\/](bin|obj)[\\/]' }
     $client = Join-Path $workspaceRoot 'TestPilot.Web'
     if (Test-Path -LiteralPath $client) { Get-ChildItem -LiteralPath $client -File -Force }
-    foreach ($relative in @('TestPilot.Web/src', 'TestPilot.Web/public', 'docs/api')) {
+    foreach ($relative in @('TestPilot.Web/src', 'TestPilot.Web/public')) {
         $folder = Join-Path $workspaceRoot $relative
         if (Test-Path -LiteralPath $folder -PathType Container) { Get-ChildItem -LiteralPath $folder -Recurse -File }
     }
@@ -83,7 +87,9 @@ try {
         try { $env:TESTPILOT_ACCESS_PASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($passwordPointer) }
         finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($passwordPointer) }
     }
-    & dotnet $runtimeDll --contentRoot $apiRoot --Port $Port --ListenAddress $ListenAddress --OpenApiPath $openApiFile
+    $importArgs = @()
+    if ($openApiFile) { $importArgs = @('--OpenApiPath', $openApiFile) }
+    & dotnet $runtimeDll --contentRoot $apiRoot --Port $Port --ListenAddress $ListenAddress @importArgs
 } finally {
     $env:TESTPILOT_ACCESS_PASSWORD = $previousAccessPassword
 }

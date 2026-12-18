@@ -1,6 +1,5 @@
 using System.Text.Json;
 using TestPilot.Api;
-using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -47,9 +46,9 @@ internal static class ResultOverviewChecks
         Environment.SetEnvironmentVariable("TESTPILOT_DATA_DIR", Path.Combine(Path.GetTempPath(), "testpilot-results-" + Guid.NewGuid().ToString("N")));
         try
         {
-            var provider = new EphemeralDataProtectionProvider();var store = new TestPilotStore(provider);
+            var store = new TestPilotStore();
             await store.WriteAsync(s => { s.Workspace = workspace; return true; });
-            Check(await new TestPilotStore(provider).ReadAsync(s => s.Workspace.LatestResults.Any(r => r.PlanId == "fixed" && r.Status == "passed")), "最近状态未持久化");
+            Check(await new TestPilotStore().ReadAsync(s => s.Workspace.LatestResults.Any(r => r.PlanId == "fixed" && r.Status == "passed")), "最近状态未持久化");
             // 第 51 份仍是该计划的最近报告，工作区截断不得影响按 ID 读取。
             var retained = Run("fixed", "passed", 0);
             await store.WriteAsync(s =>
@@ -67,9 +66,9 @@ internal static class ResultOverviewChecks
             var detail = (RunDto)((OkObjectResult)await controller.GetRun(retained.Id, default, "local")).Value!;
             Check(detail.Id == retained.Id, "不能按 ID 获取第 51 份报告");
             detail = detail with { PlanName = "客户端修改" };
-            Check((await store.ReadRunAsync(retained.Id, default))!.PlanName != detail.PlanName, "详情修改污染了缓存");
+            Check((await store.ReadRunAsync(retained.Id, default, "local"))!.PlanName != detail.PlanName, "详情修改污染了缓存");
             Check(await controller.GetRun(retained.Id, default, "other") is NotFoundResult, "报告查询忽略了项目变化");
-            Check(await controller.GetRun("missing", default) is NotFoundResult, "报告不存在时错误回退到其他记录");
+            Check(await controller.GetRun("missing", default, "local") is NotFoundResult, "报告不存在时错误回退到其他记录");
         }
         finally { Environment.SetEnvironmentVariable("TESTPILOT_DATA_DIR", old); }
         Console.WriteLine("PASS: latest result per plan, fail-to-pass, latest cancellation/failure, unordered history, edits ignored, running/interrupted and batch queues, project isolation, retained summaries and database persistence.");

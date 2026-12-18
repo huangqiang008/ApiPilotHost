@@ -2,7 +2,6 @@ using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using TestPilot.Api;
-using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -13,8 +12,7 @@ internal static class RoleCredentialChecks
         static void Check(bool ok, string error) { if (!ok) throw new Exception(error); }
         var previous = Environment.GetEnvironmentVariable("TESTPILOT_DATA_DIR");
         Environment.SetEnvironmentVariable("TESTPILOT_DATA_DIR", Path.Combine(Path.GetTempPath(), "testpilot-roles-" + Guid.NewGuid().ToString("N")));
-        var protector = new EphemeralDataProtectionProvider();
-        var store = new TestPilotStore(protector);
+        var store = new TestPilotStore();
         var environment = new TestPilotEnvironment { Id = "roles", Name = "角色环境", BaseUrl = "http://fixture.invalid", Headers = new() {
             ["token"] = "wrong-default", ["Authorization"] = "wrong-auth", ["Cookie"] = "wrong-cookie", ["X-Identity"] = "wrong-custom", ["X-Context"] = "keep-context"
         }, RoleCredentials = new() {
@@ -40,7 +38,7 @@ internal static class RoleCredentialChecks
         Check(!JsonSerializer.Serialize(run).Contains("-secret"), "报告出现角色token");
         Check(!JsonSerializer.Serialize(await store.ReadAsync(s => s.Workspace.Plans)).Contains("-secret"), "token复制进计划");
         Check(!JsonSerializer.Serialize(TestPilotRoleCredentials.Describe(environment)).Contains("-secret"), "生成上下文泄漏凭据");
-        Check((await new TestPilotStore(protector).ReadAsync(s => s.Workspace.Environments.First(e => e.Id == environment.Id))).RoleCredentials[1].Token == "user-secret", "数据库重开丢失角色token");
+        Check((await new TestPilotStore().ReadAsync(s => s.Workspace.Environments.First(e => e.Id == environment.Id))).RoleCredentials[1].Token == "user-secret", "数据库重开丢失角色token");
         Environment.SetEnvironmentVariable("TESTPILOT_DATA_DIR", previous);
 
         var workspace = await store.ReadAsync(s => s.Workspace);
@@ -93,7 +91,7 @@ internal static class RoleCredentialChecks
         var json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
         async Task<TestPilotPreparationRequest> Request(string stepId, string? role)
         {
-            var prep = JsonSerializer.SerializeToElement(((OkObjectResult)(await controller.Preparation(id, default)).Result!).Value, json);
+            var prep = JsonSerializer.SerializeToElement(((OkObjectResult)(await controller.Preparation(id, default, "local")).Result!).Value, json);
             return new() { ProjectId = prep.GetProperty("projectId").GetString()!, Revision = prep.GetProperty("revision").GetString()!,
                 EnvironmentId = await store.ReadAsync(s => s.Workspace.Plans.First(p => p.Id == id).EnvironmentId),
                 EnvironmentRevision = prep.GetProperty("environmentRevision").GetString(), AuthRoles = new() { [stepId] = role! } };

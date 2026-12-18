@@ -20,6 +20,7 @@ async function start(){
 }
 async function api(endpoint,method='GET',body,status=200){const response=await fetch(base+'/api/testpilot/'+endpoint,{method,headers:{Cookie:cookie,...(body===undefined?{}:{'Content-Type':'application/json'})},body:body===undefined?undefined:JSON.stringify(body)});const text=await response.text();assert.equal(response.status,status,endpoint+': '+text);return text?JSON.parse(text):null;}
 async function rpc(name,args={},error=false){
+ args={project_id:'local',...args};
  if(name==='testpilot_execute_plan'&&!args.revision){
   const check=(await rpc('testpilot_validate_plan',{plan_id:args.plan_id})).structuredContent;
   args={...args,project_id:check.projectId,revision:check.revision};
@@ -45,8 +46,8 @@ async function main(){
   assert.equal((await fetch(base+'/data/'+name,{headers:{Cookie:cookie}})).status,404);
   assert.equal((await fetch(base+'/state/data/'+name,{headers:{Cookie:cookie}})).status,404);
  }
- // Return to the initialized default project, which imported the configured OpenAPI document.
- await api('projects/local/activate','PUT',undefined,204);
+ // Creating another project leaves the original workspace unchanged.
+ assert.equal((await api('workspace')).projectId,'local');
  await api('mcp/config','PUT',{enabled:true,baseUrl:base});
  const context=(await rpc('testpilot_get_plan_context')).structuredContent;
  const plans=['/ok','/slow'].map(route=>({name:route,description:'Isolated runtime configuration check',environmentId:'local',parameters:[],steps:[{id:'request',apiId:'GET:'+route,name:route,input:{},extract:[],assertions:[{kind:'httpStatus',operator:'equals',expected:200}]}]}));
@@ -59,7 +60,7 @@ async function main(){
  const expectedOrder=['Z','A','/ok','/slow'];
  assert.deepEqual((await api('workspace')).plans.map(p=>p.name),expectedOrder);
  for(const route of ['preparations','executions/batch-preparation','results/overview'])
-  assert.deepEqual((await api(route)).items.map(p=>p.name),expectedOrder,route);
+  assert.deepEqual((await api(route+'?projectId=local')).items.map(p=>p.name),expectedOrder,route);
  const started=(await rpc('testpilot_execute_plan',{plan_id:slow.id})).structuredContent;
  const rejected=await rpc('testpilot_execute_plan',{plan_id:ok.id},true);assert.ok(JSON.stringify(rejected).includes('同时执行1个任务'));
  const timed=await finished(started.executionId);assert.equal(timed.status,'failed');assert.ok(timed.run.steps[0].error.includes('超时'));assert.ok(timed.run.elapsedMs>=800&&timed.run.elapsedMs<1900,'Configured 1-second timeout not observed.');

@@ -2,7 +2,7 @@ using SqlSugar;
 
 namespace TestPilot.Database;
 
-/// <summary>执行环境。环境基础信息与加密配置。</summary>
+/// <summary>执行环境。环境基础信息、请求头和变量。</summary>
 [SugarTable("av_environment")]
 [SugarIndex("ix_av_environment_1", nameof(ProjectId), OrderByType.Asc, nameof(Pos), OrderByType.Asc)]
 public sealed class EnvironmentRow
@@ -19,8 +19,11 @@ public sealed class EnvironmentRow
     [SugarColumn(ColumnName = "base_url", Length = 1024, ColumnDescription = "服务地址")]
     public string BaseUrl { get; set; } = "";
 
-    [SugarColumn(ColumnName = "config_cipher", ColumnDescription = "请求头和变量加密包，含密钥版本")]
-    public byte[] ConfigCipher { get; set; } = [];
+    [SugarColumn(ColumnName = "headers_json", ColumnDataType = "text", ColumnDescription = "请求头 JSON")]
+    public string HeadersJson { get; set; } = "{}";
+
+    [SugarColumn(ColumnName = "variables_json", ColumnDataType = "text", ColumnDescription = "环境变量 JSON")]
+    public string VariablesJson { get; set; } = "{}";
 
     [SugarColumn(ColumnName = "pos", ColumnDescription = "环境顺序")]
     public int Pos { get; set; }

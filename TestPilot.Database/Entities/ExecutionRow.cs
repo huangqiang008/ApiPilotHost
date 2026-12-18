@@ -32,8 +32,8 @@ public sealed class ExecutionRow
     [SugarColumn(ColumnName = "plan_version", IsNullable = true, ColumnDescription = "单计划启动版本")]
     public long? PlanVersion { get; set; }
 
-    [SugarColumn(ColumnName = "pinned_file", IsNullable = true, ColumnDescription = "单计划运行期间固定的计划文件")]
-    public byte[]? PinnedFile { get; set; }
+    [SugarColumn(ColumnName = "pinned_file", Length = 384, IsNullable = true, ColumnDescription = "单计划运行期间固定的计划文件相对路径")]
+    public string? PinnedFile { get; set; }
 
     [SugarColumn(ColumnName = "run_id", Length = 128, IsNullable = true, ColumnDescription = "单计划报告或批次当前展示的报告")]
     public string? RunId { get; set; }

@@ -2,11 +2,14 @@ using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using TestPilot.Api;
-using Microsoft.AspNetCore.DataProtection;
 
+if (args is ["--directory-fixture"])
+{
+    Console.WriteLine(await DirectoryChecks.CreateFixtureAsync());
+    return;
+}
 Environment.SetEnvironmentVariable("TESTPILOT_DATA_DIR", Path.Combine(Path.GetTempPath(), "testpilot-current-" + Guid.NewGuid().ToString("N")));
-var historyProtection = new EphemeralDataProtectionProvider();
-var store = new TestPilotStore(historyProtection);
+var store = new TestPilotStore();
 var workspace = new TestPilotWorkspace { ProjectId = "local", Environments = new() { new() { Id = "local", BaseUrl = "http://fixture.invalid" } },
     Apis = new() { new() { Id = "GET:/create", Path = "/create" }, new() { Id = "GET:/read", Path = "/read" }, new() { Id = "GET:/cleanup", Path = "/cleanup" } } };
 TestPilotAssertion Status() => new() { Kind = "httpStatus", Expected = JsonSerializer.SerializeToElement(200) };
@@ -26,7 +29,7 @@ Check(firstRun.PlanCategory == plan.Category && firstRun.EnvironmentId == "local
 await store.WriteAsync(s => { s.Workspace.Plans[0].Category = "新分类"; s.Workspace.Environments[0].Name = "新环境"; return true; });
 var historicalRun = await store.ReadAsync(s => s.Workspace.Runs.First(r => r.Id == firstRun.Id));
 Check(historicalRun.PlanCategory == firstRun.PlanCategory && historicalRun.EnvironmentName == firstRun.EnvironmentName, "修改计划或环境改变了历史记录");
-var reopenedHistory = await new TestPilotStore(historyProtection).ReadAsync(s => s.Workspace.Runs.First(r => r.Id == firstRun.Id));
+var reopenedHistory = await new TestPilotStore().ReadAsync(s => s.Workspace.Runs.First(r => r.Id == firstRun.Id));
 Check(reopenedHistory.PlanCategory == firstRun.PlanCategory && reopenedHistory.EnvironmentName == firstRun.EnvironmentName, "重新读取数据库丢失历史快照");
 Check(TestPilotReports.Html(historicalRun).Contains("原分类 &lt;历史&gt;") && !TestPilotReports.Html(historicalRun).Contains("新环境"), "导出报告未使用转义后的历史快照");
 var oldRun = JsonSerializer.Deserialize<TestPilotRun>("{\"PlanName\":\"旧记录\"}")!;
@@ -66,6 +69,8 @@ ArchitectureChecks.Run(store);
 await ErrorLogChecks.RunAsync(store);
 await StoreLockChecks.RunAsync(store);
 await ProjectStorageChecks.RunAsync();
+await DirectoryChecks.RunAsync();
+await CatalogStorageChecks.RunAsync();
 await ExecutionIntegrityChecks.RunAsync();
 await CatalogIntegrityChecks.RunAsync(store);
 await ExecutionReviewChecks.RunAsync();

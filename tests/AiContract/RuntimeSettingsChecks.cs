@@ -1,6 +1,6 @@
 using TestPilot.Api;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
-using Microsoft.AspNetCore.DataProtection;
 
 internal static class RuntimeSettingsChecks
 {
@@ -20,6 +20,16 @@ internal static class RuntimeSettingsChecks
         var options = new CookieAuthenticationOptions();
         new TestPilotAccess(configuration, settings).ConfigureCookie(options);
         Check(options.ExpireTimeSpan == TimeSpan.FromHours(3), "登录会话时长未使用配置");
+        var sessions = (LoginSessions)options.TicketDataFormat!;
+        var ticket = new AuthenticationTicket(new System.Security.Claims.ClaimsPrincipal(),
+            new AuthenticationProperties { ExpiresUtc = DateTimeOffset.UtcNow.AddHours(3) }, TestPilotAccess.Scheme);
+        var sessionId = sessions.Protect(ticket);
+        Check(sessionId.Length == 64 && sessions.Unprotect(sessionId) != null &&
+            new LoginSessions().Unprotect(sessionId) == null, "会话号未绑定当前实例");
+        sessions.Remove(sessionId);
+        Check(sessions.Unprotect(sessionId) == null, "退出后会话未失效");
+        ticket.Properties.ExpiresUtc = DateTimeOffset.UtcNow.AddMinutes(-1);
+        Check(sessions.Unprotect(sessions.Protect(ticket)) == null, "过期会话仍有效");
         var executions = new List<TestPilotExecution> { new() { Id = "new", Status = "passed" }, new() { Id = "recent", Status = "passed" }, new() { Id = "active", Status = "running" }, new() { Id = "old", Status = "passed" } };
         settings.TrimExecutions(executions);
         Check(executions.Select(e => e.Id).SequenceEqual(new[] { "new", "recent", "active" }), "保留条数清理删除了正在运行的任务");
@@ -54,7 +64,7 @@ internal static class RuntimeSettingsChecks
             Environment.SetEnvironmentVariable("TESTPILOT_DATA_DIR", root);
             var isolated = new TestPilotRuntimeSettings(configuration);
             Check(isolated.DataRoot == root && isolated.ProjectDataRoot == Path.Combine(root, "data"), "未使用自定义工作区目录");
-            store = new TestPilotStore(new EphemeralDataProtectionProvider(), isolated);
+            store = new TestPilotStore(isolated);
         }
         finally { Environment.SetEnvironmentVariable("TESTPILOT_DATA_DIR", previous); }
         try
@@ -64,21 +74,25 @@ internal static class RuntimeSettingsChecks
             var scans = new TestPilotScans(store);
             var preview = await scans.PrepareAsync(source, default, (_, _, _) => Task.FromResult(System.Text.Json.JsonDocument.Parse("""{"openapi":"3.0.1","paths":{"/ok":{"get":{"responses":{"200":{"description":"OK"}}}}}}""")));
             var id = System.Text.Json.JsonSerializer.SerializeToElement(preview).GetProperty("previewId").GetString()!;
-            await scans.ApplyAsync(id, default);
-            Check(await store.ReadAsync(s => s.Workspace.Environments.Single().BaseUrl == settings.DefaultEnvironmentBaseUrl), "源码扫描新建项目未使用默认业务地址");
-            await store.WriteAsync(s =>
+            var applied = System.Text.Json.JsonSerializer.SerializeToElement(await scans.ApplyAsync(id, default));
+            var projectId = applied.GetProperty("projects")[0].GetProperty("projectId").GetString()!;
+            Check(await store.ActiveProjectIdAsync(default) == "local", "扫描修改了共享默认项目");
+            Check((await store.ReadPlanningAsync(default, projectId: projectId)).Environments.Single().BaseUrl == settings.DefaultEnvironmentBaseUrl, "源码扫描新建项目未使用默认业务地址");
+            await store.WriteWorkspaceAsync(projectId, w =>
             {
-                s.Workspace.Plans.Add(new() { Id = "configured", Name = "configured", EnvironmentId = "local", Steps = new() {
+                w.Plans.Add(new() { Id = "configured", Name = "configured", EnvironmentId = "local", Steps = new() {
                     new() { Id = "ok", ApiId = "GET:/ok", Assertions = new() { new() { Kind = "httpStatus", Expected = System.Text.Json.JsonSerializer.SerializeToElement(200) } } }
                 } });
                 return true;
-            });
+            }, default);
             Check(File.Exists(Path.Combine(root, "data", "apiverify.db")), "数据库未写入启动时指定的目录");
             var runner = new TestPilotRunner(new HttpClient(new FixtureHandler()), store);
             var suites = new TestPilotSuites(store, runner);
             for (var index = 0; index < 3; index++)
-                await suites.RunAsync(new() { PlanIds = new() { "configured" } }, await store.ReadAsync(s => s.Workspace), default);
-            Check(await store.ReadAsync(s => s.Workspace.Runs.Count == 2 && s.Workspace.SuiteRuns.Count == 2 && s.Workspace.LatestResults.Count == 1), "计划或批次报告未使用配置保留条数，或删除了最近结果摘要");
+                await suites.RunAsync(new() { PlanIds = new() { "configured" } }, await store.ReadPlanningAsync(default, projectId: projectId), default);
+            var results = await store.ReadResultsAsync(default, projectId);
+            Check(results.Runs.Count == 2 && results.LatestResults.Count == 1 &&
+                await store.ReadAsync(s => s.Projects.Single(p => p.Id == projectId).Workspace.SuiteRuns.Count == 2), "计划或批次报告未使用配置保留条数，或删除了最近结果摘要");
         }
         finally { Directory.Delete(root, recursive: true); }
         Console.WriteLine("PASS: runtime defaults/validation, cookie expiry, running-task/report/batch retention and scan-created environment default. No business requests.");

@@ -17,7 +17,8 @@ public sealed partial class TestPilotRunner
         TestPilotEnvironment environment,
         Dictionary<string, string> variables,
         CancellationToken cancellationToken,
-        Dictionary<string, JsonNode>? parameterValues = null)
+        Dictionary<string, JsonNode>? parameterValues = null,
+        bool debug = false)
     {
         var stopwatch = System.Diagnostics.Stopwatch.StartNew();
         var result = new TestPilotStepResult
@@ -94,6 +95,12 @@ public sealed partial class TestPilotRunner
                 var contentType = api.RequestContentType ?? "application/json";
                 if (contentType.StartsWith("multipart/form-data", StringComparison.OrdinalIgnoreCase))
                     request.Content = CreateMultipart(body);
+                else if (debug && contentType.Split(';')[0].Trim().Equals("application/octet-stream", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (body is not JsonObject file) throw new ArgumentException("请选择要发送的文件。");
+                    request.Content = new ByteArrayContent(DecodeFile(file));
+                    request.Content.Headers.ContentType = new("application/octet-stream");
+                }
                 else if (contentType.StartsWith("application/x-www-form-urlencoded", StringComparison.OrdinalIgnoreCase))
                     request.Content = CreateFormUrlEncoded(body);
                 else if (contentType.Equals("text/plain", StringComparison.OrdinalIgnoreCase))

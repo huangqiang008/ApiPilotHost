@@ -80,10 +80,11 @@ async function saveProject() {
   try {
     const p = project.value
     await updateProject(p.id, {
+      revision: p.revision,
       name: p.name.trim(),
       sourcePath: p.sourcePath?.trim() || null,
     })
-    await wb.load()
+    if ((await wb.load()) && wb.project?.id === p.id) project.value = clone(wb.project)
     toast('项目已保存')
   } finally {
     busy.value = false
@@ -92,8 +93,9 @@ async function saveProject() {
 async function createProject() {
   const name = await askProjectName()
   if (name) {
-    await addProject({ name })
-    await wb.refresh()
+    const current = wb.workspace.projectId
+    const created = await addProject({ name })
+    if (wb.workspace.projectId === current) await wb.activate(created.id)
   }
 }
 </script>

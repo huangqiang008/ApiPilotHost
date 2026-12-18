@@ -1,3 +1,4 @@
+import type { Api, Schema } from './catalog'
 import type { EnvironmentOption } from './environments'
 import type { Parameter, Plan } from './plans'
 export interface Limits {
@@ -16,10 +17,17 @@ export interface Readiness {
   revision: string
 }
 export interface Preparation extends PreparationBase, Readiness {
+  referencedApis: Api[]
   executionRevision: string
   plan: Plan
 }
+export interface ParameterSource {
+  apiId: string
+  body: unknown
+  requestSchema?: Schema
+}
 export interface InputItem extends Readiness {
+  parameterSources: ParameterSource[]
   planId: string
   name: string
   category: string

@@ -31,6 +31,8 @@ export interface Api extends Named {
   group: string
   notes?: string
   parameters: { name: string; in: string; schema?: Schema; description?: string; required: boolean }[]
+  requestBodyRequired?: boolean
+  requestContentType?: string
   requestSchema?: Schema
   responses?: Record<string, { description?: string; content?: Record<string, Media> }>
 }

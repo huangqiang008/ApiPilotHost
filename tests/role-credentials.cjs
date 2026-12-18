@@ -56,14 +56,14 @@ module.exports=async({page,api,rpc,context,save,plan,step,finished,out,path,role
  assert.deepEqual(manuallySaved,expected,'manual role editing changed other plan fields');
  execution=await rpc('testpilot_execute_plan',{plan_id:id});done=await finished(execution.executionId);
  assert.equal(done.status,'passed');assert.equal(roleRequests.at(-3).authorization,'Bearer ROLE-USER-SECRET');assert.equal(roleRequests.at(-3).token,null);
- await page.locator('#refresh').click();await page.locator('#refresh:not([disabled])').waitFor();await page.locator('.plan-step > .el-collapse-item > .el-collapse-item__header').first().click();
+ await page.locator('#refresh').click();await page.locator('#refresh:not([disabled])').waitFor();await page.locator(`[data-plan="${id}"]`).click();await page.locator('.plan-step > .el-collapse-item > .el-collapse-item__header').first().click();
  assert.equal(await selectedText(page.locator('[data-step-role="0"]')),'普通用户');
  await choose(page.locator('[data-step-role="0"]'),'管理员');
  await page.locator('#save-inputs').click();await page.getByText('执行输入已保存',{exact:true}).waitFor();
  await page.locator('.plan-step > .el-collapse-item > .el-collapse-item__header').first().click();await page.screenshot({path:path.join(out,'role-token-plan.png'),fullPage:true});
  execution=await rpc('testpilot_execute_plan',{plan_id:id});done=await finished(execution.executionId);
  const report=await api('runs/'+done.run.id);assert.deepEqual(report.steps.map(s=>s.authRole),['管理员','普通用户','anonymous']);
- const html=await (await page.request.get(new URL('/api/testpilot/runs/'+done.run.id+'/report?format=html',page.url()).href)).text();
+ const html=await (await page.request.get(new URL('/api/testpilot/runs/'+done.run.id+'/report?format=html&projectId='+encodeURIComponent(c.projectId),page.url()).href)).text();
  assert.ok(html.includes('执行角色：管理员')&&!html.includes('ROLE-ADMIN-SECRET'));
  // An unavailable role blocks the complete plan before any fixture receives a request.
  const missing=(await context({plan_id:id}));missing.plan.steps[1].authRole='审核员';await save([missing.plan],missing);
@@ -72,7 +72,7 @@ module.exports=async({page,api,rpc,context,save,plan,step,finished,out,path,role
  await rpc('testpilot_execute_plan',{plan_id:id},true);assert.equal(roleRequests.length,calls);
  // Updating an environment token applies to a saved plan without editing its steps.
  env.roleCredentials[0].token='ROLE-UPDATED-SECRET';await api('environments/'+env.id,'PUT',env);
- await page.locator('#refresh').click();await page.locator('#refresh:not([disabled])').waitFor();await page.locator('.plan-step > .el-collapse-item > .el-collapse-item__header').nth(1).click();
+ await page.locator('#refresh').click();await page.locator('#refresh:not([disabled])').waitFor();await page.locator(`[data-plan="${id}"]`).click();await page.locator('.plan-step > .el-collapse-item > .el-collapse-item__header').nth(1).click();
  assert.equal(await selectedText(page.locator('[data-step-role="1"]')),'审核员（当前环境未配置）');
  assert.ok((await selectedText(page.locator('[data-step-role="1"]'))).includes('当前环境未配置'));
  await choose(page.locator('[data-step-role="1"]'),'普通用户');
@@ -80,7 +80,7 @@ module.exports=async({page,api,rpc,context,save,plan,step,finished,out,path,role
  execution=await rpc('testpilot_execute_plan',{plan_id:id});done=await finished(execution.executionId);
  assert.equal(done.status,'passed');assert.equal(roleRequests.at(-3).token,'ROLE-UPDATED-SECRET');
  // Concurrent environment changes cannot overwrite the selected role.
- await page.locator('#refresh').click();await page.locator('#refresh:not([disabled])').waitFor();await page.locator('.plan-step > .el-collapse-item > .el-collapse-item__header').nth(1).click();
+ await page.locator('#refresh').click();await page.locator('#refresh:not([disabled])').waitFor();await page.locator(`[data-plan="${id}"]`).click();await page.locator('.plan-step > .el-collapse-item > .el-collapse-item__header').nth(1).click();
  await choose(page.locator('[data-step-role="1"]'),'管理员');
  env.name+=' concurrent edit';
  await api('environments/'+env.id,'PUT',env);

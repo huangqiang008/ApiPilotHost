@@ -1,7 +1,6 @@
 using System.Text.Json;
 using TestPilot.Database;
 using SqlSugar;
-using Microsoft.AspNetCore.DataProtection;
 
 namespace TestPilot.Api.Repositories.Storage;
 
@@ -16,24 +15,19 @@ public sealed partial class TestPilotStore
         MaxDepth = 64
     };
 
-    private readonly IDataProtector protector;
     // 读写回调都在同一实例的锁内同步执行。回调内不能再次等待该实例的读写操作。
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly TestPilotDatabase database;
     internal TestPilotRuntimeSettings Settings { get; }
 
-    /// <summary>
-    /// 保护环境凭据和附件，密钥由宿主管理。
-    /// </summary>
-    public TestPilotStore(IDataProtectionProvider provider, TestPilotRuntimeSettings? settings = null)
+    public TestPilotStore(TestPilotRuntimeSettings? settings = null)
     {
         Settings = settings ?? new TestPilotRuntimeSettings(new ConfigurationBuilder().Build());
         Directory.CreateDirectory(Settings.ProjectDataRoot);
         if ((File.GetAttributes(Settings.ProjectDataRoot) & FileAttributes.ReparsePoint) != 0)
             throw new IOException("数据目录不能为链接。");
-        protector = provider.CreateProtector("ApiVerify.Database.v1");
         database = Settings.Database;
-        database.Initialize(MigrateCatalog);
+        database.Initialize();
     }
 
     /// <summary>
@@ -51,16 +45,17 @@ public sealed partial class TestPilotStore
     internal Task<List<TestPilotProjectSummary>> ProjectSummariesAsync(CancellationToken cancellationToken) =>
         WithSession(session => session.Summaries(), cancellationToken);
 
-    internal Task<TestPilotWorkspace> ReadDashboardAsync(CancellationToken ct) => ReadLockedAsync(s =>
-        Clone(s.Workspace.DashboardView()), ct);
+    internal Task<TestPilotWorkspace> ReadDashboardAsync(CancellationToken ct, bool compact = false, string? projectId = null) =>
+        compact ? WithSession(session => session.CompactDashboard(projectId), ct)
+                : ReadLockedAsync(s => Clone(Project(s, projectId).Workspace.DashboardView()), ct);
 
     internal Task<TestPilotWorkspace> ReadPlanningAsync(CancellationToken ct, string? planId = null, string? projectId = null) =>
         WithSession(session => session.Planning(projectId, planId), ct);
 
-    internal Task<TestPilotWorkspace> ReadResultsAsync(CancellationToken ct, bool includeSteps = false) =>
+    internal Task<TestPilotWorkspace> ReadResultsAsync(CancellationToken ct, string projectId, bool includeSteps = false) =>
         WithSession(session =>
         {
-            var w = session.Load(includeSteps).Workspace;
+            var w = Project(session.Load(includeSteps), projectId).Workspace;
             var view = w.PlanningView();
             view.Runs = includeSteps ? w.Runs : w.Runs.Select(r => r.Summary()).ToList();
             view.LatestResults = w.LatestResults;
@@ -78,21 +73,19 @@ public sealed partial class TestPilotStore
             UpdatedAt = p.UpdatedAt, Workspace = Clone(p.Workspace.PlanningView()) };
     }, ct);
 
-    internal Task<bool> NeedsDefaultCatalogAsync() => ReadLockedAsync(state => state.Workspace.ProjectId == "local" &&
+    internal Task<bool> CanImportInitialCatalogAsync() => ReadLockedAsync(state => state.Workspace.ProjectId == "local" &&
         !state.Workspace.ApiCatalogInitialized && state.Workspace.Apis.Count == 0, default);
 
     internal Task<TestPilotProject> ReadCatalogAsync(string projectId, CancellationToken ct) =>
         WithSession(session => session.Catalog(projectId), ct);
 
-    internal Task<(TestPilotOperation? Api, TestPilotEnvironment? Environment)> ReadRequestAsync(
-        string apiId, string environmentId, CancellationToken ct) => ReadLockedAsync(s =>
-        (s.Workspace.Apis.FirstOrDefault(a => a.Id == apiId) is { } api ? Clone(api) : null,
-         s.Workspace.Environments.FirstOrDefault(e => e.Id == environmentId) is { } env ? Clone(env) : null), ct);
+    internal Task<(TestPilotOperation Api, TestPilotEnvironment Environment)> ReadRequestAsync(
+        ApiDebugRequest request, CancellationToken ct) => WithSession(session => session.DebugTarget(request), ct);
 
-    internal Task<string?> SourcePathAsync(CancellationToken ct) => ReadLockedAsync(s => Project(s, null).SourcePath, ct);
-    internal Task<List<TestPilotOperation>> ReadApisAsync(CancellationToken ct) => WithSession(session => session.Catalog().Workspace.Apis, ct);
-    internal Task<TestPilotOperation?> ReadApiAsync(string id, CancellationToken ct) => WithSession(session =>
-        session.Catalog(apiId: id).Workspace.Apis.SingleOrDefault(a => a.Id == id), ct);
+    internal Task<string?> SourcePathAsync(CancellationToken ct, string projectId) => ReadLockedAsync(s => Project(s, projectId).SourcePath, ct);
+    internal Task<List<TestPilotOperation>> ReadApisAsync(CancellationToken ct, string projectId) => WithSession(session => session.Catalog(projectId).Workspace.Apis, ct);
+    internal Task<TestPilotOperation?> ReadApiAsync(string id, CancellationToken ct, string projectId) => WithSession(session =>
+        session.Catalog(projectId, id).Workspace.Apis.SingleOrDefault(a => a.Id == id), ct);
 
     internal Task<string> ActiveProjectIdAsync(CancellationToken ct) => ReadLockedAsync(s => s.ActiveProjectId, ct);
     internal Task<bool> McpEnabledAsync(CancellationToken ct) => ReadLockedAsync(s => s.McpEnabled, ct);
@@ -105,10 +98,10 @@ public sealed partial class TestPilotStore
         if (workspace.Runs.Count > limit) workspace.Runs.RemoveRange(limit, workspace.Runs.Count - limit);
     }
 
-    internal Task<TestPilotExecution?> ReadExecutionAsync(string id, CancellationToken ct) =>
-        WithSession(session => session.FindExecution(id), ct);
+    internal Task<TestPilotExecution?> ReadExecutionAsync(string id, CancellationToken ct, string projectId) =>
+        WithSession(session => session.FindExecution(id, projectId), ct);
 
-    internal Task<TestPilotRun?> ReadRunAsync(string id, CancellationToken ct, string? projectId = null) =>
+    internal Task<TestPilotRun?> ReadRunAsync(string id, CancellationToken ct, string projectId) =>
         WithSession(session => session.FindRun(id, projectId), ct);
 
     private Task<T> ReadLockedAsync<T>(Func<TestPilotState, T> read, CancellationToken ct) =>
@@ -125,8 +118,16 @@ public sealed partial class TestPilotStore
         finally { gate.Release(); }
     }
 
+    // 目标项目的解析、版本检查和写入在同一个事务内完成。禁止缺省到其他项目。
+    internal Task<T> WriteWorkspaceAsync<T>(string? projectId, Func<TestPilotWorkspace, T> write, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(projectId))
+            throw new BusinessException(FailureKind.Invalid, "请指定项目 ID。");
+        return WriteAsync(state => write(Project(state, projectId).Workspace), ct, projectId: projectId);
+    }
+
     internal async Task<T> WriteAsync<T>(Func<TestPilotState, T> write, CancellationToken cancellationToken = default,
-        Func<T, bool>? shouldCommit = null, string? projectId = null, bool historyOnly = false)
+        Func<T, bool>? shouldCommit = null, string? projectId = null, bool historyOnly = false, bool touchWorkspace = true)
     {
         await gate.WaitAsync(cancellationToken);
         try
@@ -147,7 +148,7 @@ public sealed partial class TestPilotStore
                     db.Ado.RollbackTran();
                     return result;
                 }
-                Project(state, projectId).Workspace.UpdatedAt = DateTimeOffset.UtcNow;
+                if (touchWorkspace) Project(state, projectId).Workspace.UpdatedAt = DateTimeOffset.UtcNow;
                 session.Save(state);
                 cancellationToken.ThrowIfCancellationRequested();
                 committing = true;

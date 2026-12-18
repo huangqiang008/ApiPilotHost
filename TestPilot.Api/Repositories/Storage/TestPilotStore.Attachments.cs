@@ -1,37 +1,53 @@
 using TestPilot.Database;
-using Microsoft.AspNetCore.DataProtection;
 using SqlSugar;
-using System.IO.Compression;
 using System.Security.Cryptography;
+using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Unicode;
 
 namespace TestPilot.Api.Repositories.Storage;
 
 public sealed partial class TestPilotStore
 {
-    private static string Key(byte[] id) => Convert.ToHexString(id);
+    private static string Sha256Hex(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes));
     private static byte[] Bytes<T>(T value) => JsonSerializer.SerializeToUtf8Bytes(value, JsonOptions);
     private static T Decode<T>(byte[] value) => JsonSerializer.Deserialize<T>(value, JsonOptions)
         ?? throw new InvalidDataException("附件内容为空。");
 
-    private sealed record PlanDocument(TestPilotPlan Plan, byte[]? Models, byte[]?[] Snapshots,
-        Dictionary<int, byte[]> Uploads);
-
-    private sealed class Attachments(TestPilotStore store, SqlSugarClient db, long projectId, List<string>? published)
+    private static readonly JsonSerializerOptions FileJson = new(JsonSerializerDefaults.Web)
     {
-        private readonly Dictionary<string, AttachmentRow> rows = db.Queryable<AttachmentRow>()
-            .Where(x => x.ProjectId == projectId).ToList().ToDictionary(x => Key(x.AttachmentId));
-        private readonly Dictionary<(string,string),byte[]> shared = new();
-        private readonly IDataProtector protector = store.protector.CreateProtector($"files/{projectId}");
+        MaxDepth = 64,
+        Encoder = JavaScriptEncoder.Create(UnicodeRanges.All)
+    };
+
+    private sealed record PlanDocument(TestPilotPlan Plan, string? Models, string?[] Snapshots,
+        Dictionary<int, string> Uploads);
+
+    private sealed class Attachments(TestPilotStore store, SqlSugarClient db, long projectId, List<string>? published, bool onDemand = false)
+    {
+        private readonly Dictionary<string, AttachmentRow> rows = onDemand ? new() : db.Queryable<AttachmentRow>()
+            .Where(x => x.ProjectId == projectId).ToList().ToDictionary(x => x.StorageKey);
+        private readonly Dictionary<(string,string),string> shared = new();
         private readonly HashSet<string> used = new();
+
+        private static string UploadExtension(string? name)
+        {
+            var ext = Path.GetExtension(name);
+            return ext is { Length: >= 2 and <= 33 } && ext.Skip(1).All(char.IsAsciiLetterOrDigit)
+                ? ext.ToLowerInvariant() : ".bin";
+        }
 
         private string PathFor(AttachmentRow row)
         {
             var root = store.Settings.ProjectDataRoot;
             var parts = row.StorageKey.Split('/');
+            var extension = row.Kind == "upload" ? UploadExtension(parts[^1]) : ".json";
             if (parts.Length != 4 || parts[0] != "objects" || parts[1] != projectId.ToString() ||
-                !parts[2].All(char.IsAsciiLetter) || parts[2].Length == 0 || parts[3] != Key(row.AttachmentId) + ".bin")
+                parts[2] != row.Kind || !parts[2].All(char.IsAsciiLetter) || parts[2].Length == 0 ||
+                parts[3].Length != 32 + extension.Length || !parts[3].EndsWith(extension, StringComparison.Ordinal) ||
+                !Guid.TryParseExact(parts[3].AsSpan(0, 32), "N", out _))
                 throw new InvalidDataException("无效的附件路径。");
             foreach (var part in parts)
             {
@@ -42,106 +58,108 @@ public sealed partial class TestPilotStore
             return root;
         }
 
-        public byte[] Read(byte[] id, string kind)
+        private byte[] Read(string file, string kind)
         {
-            var row = rows[Key(id)];
+            if (!rows.TryGetValue(file, out var row))
+            {
+                if (!onDemand) throw new KeyNotFoundException("附件未登记。");
+                row = db.Queryable<AttachmentRow>().Where(x => x.ProjectId == projectId && x.StorageKey == file).First()
+                    ?? throw new KeyNotFoundException("附件未登记。");
+                rows.Add(file, row);
+            }
             if (row.Kind != kind || row.FormatVersion != 1 || row.State != "ready")
                 throw new InvalidDataException("附件版本、类型或状态不匹配。");
-            var stored = File.ReadAllBytes(PathFor(row));
-            if (!SHA256.HashData(stored).SequenceEqual(row.StoredHash)) throw new InvalidDataException("附件摘要不匹配。");
-            using var input = new MemoryStream(protector.Unprotect(stored));
-            using var gzip = new GZipStream(input, CompressionMode.Decompress);
-            using var output = new MemoryStream();
-            gzip.CopyTo(output);
-            var content = output.ToArray();
-            if (content.LongLength != row.RawBytes || !SHA256.HashData(content).SequenceEqual(row.ContentHash))
+            var content = File.ReadAllBytes(PathFor(row));
+            if (content.LongLength != row.RawBytes || Sha256Hex(content) != row.ContentHash)
                 throw new InvalidDataException("附件内容校验失败。");
             return content;
         }
 
-        public T Get<T>(byte[] id, string kind) => Decode<T>(Read(id, kind));
-        public long Size(byte[] id) => rows[Key(id)].StoredBytes;
-        public void Release(byte[] id) => used.Remove(Key(id));
-        public void Keep(byte[]? id)
+        public T Get<T>(string file, string kind) => Decode<T>(Read(file, kind));
+        public long Size(string file) => rows[file].RawBytes;
+        public void Release(string file) => used.Remove(file);
+        public void Keep(string? file)
         {
-            if (id != null) used.Add(Key(id));
+            if (file != null) used.Add(file);
         }
 
-        public byte[] Put(string kind, byte[] bytes, byte[]? previous = null, bool share = false)
+        public string PutJson<T>(string kind, T value, string? previous = null, bool share = false) =>
+            Put(kind, JsonSerializer.SerializeToUtf8Bytes(value, FileJson), previous, share);
+
+        private string Put(string kind, byte[] bytes, string? previous = null, bool share = false, string extension = ".json")
         {
-            var hash = SHA256.HashData(bytes);
-            if (previous != null && rows[Key(previous)].ContentHash.SequenceEqual(hash))
+            var hash = Sha256Hex(bytes);
+            if (previous != null && rows[previous].ContentHash == hash)
             {
                 Keep(previous);
                 return previous;
             }
+            // 上传内容相同但扩展名不同时，分别保留对应格式的文件。
+            var dedup = kind == "upload" ? Sha256Hex(Encoding.ASCII.GetBytes(extension + hash)) : hash;
             if (share)
             {
                 if (shared.Count == 0)
                     foreach (var file in rows.Values.Where(r => r.DedupHash != null))
-                        shared.Add((file.Kind, Key(file.DedupHash!)), file.AttachmentId);
-                if (shared.TryGetValue((kind, Key(hash)), out var existing))
+                        shared.Add((file.Kind, file.DedupHash!), file.StorageKey);
+                if (shared.TryGetValue((kind, dedup), out var existing))
                 {
                     Keep(existing);
                     return existing;
                 }
             }
-            var id = Guid.NewGuid().ToByteArray(true);
-            using var compressed = new MemoryStream();
-            using (var gzip = new GZipStream(compressed, CompressionLevel.Fastest, true)) gzip.Write(bytes);
-            var stored = protector.Protect(compressed.ToArray());
+            var fileId = Guid.NewGuid().ToString("N").ToUpperInvariant();
             var row = new AttachmentRow
             {
-                ProjectId = projectId, AttachmentId = id, Kind = kind, FormatVersion = 1,
-                StorageKey = $"objects/{projectId}/{kind}/{Key(id)}.bin", State = "ready",
-                Codec = "gzip", KeyVersion = "dp-v1", RawBytes = bytes.LongLength, StoredBytes = stored.LongLength,
-                ContentHash = hash, StoredHash = SHA256.HashData(stored), DedupHash = share ? hash : null,
+                ProjectId = projectId, Kind = kind, FormatVersion = 1,
+                StorageKey = $"objects/{projectId}/{kind}/{fileId}{extension}", State = "ready",
+                RawBytes = bytes.LongLength, ContentHash = hash, DedupHash = share ? dedup : null,
                 CreatedAt = DateTime.UtcNow
             };
             var path = PathFor(row);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             try
             {
-                File.WriteAllBytes(path + ".tmp", stored);
+                File.WriteAllBytes(path + ".tmp", bytes);
                 File.Move(path + ".tmp", path);
                 published?.Add(path);
             }
             finally { File.Delete(path + ".tmp"); }
-            db.Insertable(row).ExecuteCommand();
-            rows.Add(Key(id), row);
-            if (share) shared.Add((kind, Key(hash)), id);
-            Keep(id);
-            return id;
+            row.AttachmentId = db.Insertable(row).ExecuteReturnBigIdentity();
+            rows.Add(row.StorageKey, row);
+            if (share) shared.Add((kind, dedup), row.StorageKey);
+            Keep(row.StorageKey);
+            return row.StorageKey;
         }
 
-        public TestPilotPlan ReadPlan(byte[] id)
+        public TestPilotPlan ReadPlan(string path)
         {
-            var doc = Get<PlanDocument>(id, "plan");
+            var doc = Get<PlanDocument>(path, "plan");
             if (doc.Models != null) doc.Plan.SchemasSnapshot = Get<JsonElement>(doc.Models, "models");
             for (int i = 0; i < doc.Plan.Steps.Count; i++)
                 if (doc.Snapshots[i] is { } file) doc.Plan.Steps[i].ApiSnapshot = Get<TestPilotOperation>(file, "snapshot");
             foreach (var (index, file) in doc.Uploads)
                 doc.Plan.Parameters[index].Value!["base64"] = Convert.ToBase64String(Read(file, "upload"));
+            store.RememberHint(path, doc.Plan);
             return doc.Plan;
         }
 
-        public byte[] WritePlan(TestPilotPlan source, byte[]? previous)
+        public string WritePlan(TestPilotPlan source, string? previous)
         {
             var plan = Clone(source);
-            byte[]? models = null;
+            string? models = null;
             if (plan.SchemasSnapshot.ValueKind == JsonValueKind.Object && plan.SchemasSnapshot.EnumerateObject().Any())
             {
-                models = Put("models", Bytes(plan.SchemasSnapshot), share: true);
+                models = PutJson("models", plan.SchemasSnapshot, share: true);
                 plan.SchemasSnapshot = JsonSerializer.SerializeToElement(new { });
             }
-            var snapshots = new byte[]?[plan.Steps.Count];
+            var snapshots = new string?[plan.Steps.Count];
             for (int i = 0; i < plan.Steps.Count; i++)
             {
                 if (plan.Steps[i].ApiSnapshot is not { } api) continue;
-                snapshots[i] = Put("snapshot", Bytes(api), share: true);
+                snapshots[i] = PutJson("snapshot", api, share: true);
                 plan.Steps[i].ApiSnapshot = null;
             }
-            var uploads = new Dictionary<int, byte[]>();
+            var uploads = new Dictionary<int, string>();
             for (int i = 0; i < plan.Parameters.Count; i++)
             {
                 if (plan.Parameters[i] is not { Type: "file", Value: JsonObject file } ||
@@ -151,14 +169,15 @@ public sealed partial class TestPilotStore
                 catch (FormatException) { continue; }
                 if (Convert.ToBase64String(bytes) != encoded) continue;
                 if (bytes.Length > TestPilotUploadLimits.MaxFileBytes) throw new InvalidDataException("上传附件超过大小限制。");
-                uploads.Add(i, Put("upload", bytes, share: true));
+                var extension = UploadExtension(file["fileName"]?.ToString());
+                uploads.Add(i, Put("upload", bytes, share: true, extension: extension));
                 file.Remove("base64");
             }
-            var id = Put("plan", Bytes(new PlanDocument(plan, models, snapshots, uploads)), previous);
-            if (previous == null || !previous.SequenceEqual(id))
-                foreach (var child in snapshots.Append(models).OfType<byte[]>().Concat(uploads.Values).DistinctBy(Key))
-                    db.Insertable(new AttachmentDepRow { ProjectId = projectId, OwnerFile = id, ChildFile = child }).ExecuteCommand();
-            return id;
+            var path = PutJson("plan", new PlanDocument(plan, models, snapshots, uploads), previous);
+            if (previous != path)
+                foreach (var child in snapshots.Append(models).OfType<string>().Concat(uploads.Values).Distinct())
+                    db.Insertable(new AttachmentDepRow { ProjectId = projectId, OwnerFile = path, ChildFile = child }).ExecuteCommand();
+            return path;
         }
 
         // 仅清理本次明确解除引用的文件。物理删除发生在提交之后，避免回滚时丢失原件。
@@ -166,7 +185,7 @@ public sealed partial class TestPilotStore
         {
             foreach (var dep in db.Queryable<AttachmentDepRow>().Where(x => x.ProjectId == projectId).ToList())
             {
-                if (used.Contains(Key(dep.OwnerFile))) Keep(dep.ChildFile);
+                if (used.Contains(dep.OwnerFile)) Keep(dep.ChildFile);
                 else
                 {
                     var owner = dep.OwnerFile;

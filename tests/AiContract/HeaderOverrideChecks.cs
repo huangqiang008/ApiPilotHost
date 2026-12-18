@@ -2,7 +2,6 @@ using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using TestPilot.Api;
-using Microsoft.AspNetCore.DataProtection;
 
 internal static class HeaderOverrideChecks
 {
@@ -10,7 +9,7 @@ internal static class HeaderOverrideChecks
     {
         var previous = Environment.GetEnvironmentVariable("TESTPILOT_DATA_DIR");
         Environment.SetEnvironmentVariable("TESTPILOT_DATA_DIR", Path.Combine(Path.GetTempPath(), "testpilot-headers-" + Guid.NewGuid().ToString("N")));
-        var store = new TestPilotStore(new EphemeralDataProtectionProvider());
+        var store = new TestPilotStore();
         Environment.SetEnvironmentVariable("TESTPILOT_DATA_DIR", previous);
         var plan = new TestPilotPlan { Id = "headers", Name = "请求头覆盖", EnvironmentId = "local", Parameters = new() { new() { Name = "stepToken", Description = "步骤身份", Value = JsonValue.Create("step-value") } }, Steps = new() {
             new() { Id = "s", ApiId = "GET:/headers", Input = JsonNode.Parse("""{"headers":{"ToKeN":"{{stepToken}}","X-Context":"step-context"}}""")!.AsObject(), Assertions = new() { new() { Kind = "httpStatus", Expected = JsonSerializer.SerializeToElement(200) } } }

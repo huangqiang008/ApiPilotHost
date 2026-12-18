@@ -1,7 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using TestPilot.Api;
-using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -11,7 +10,7 @@ internal static class PreparationChecks
     {
         var oldRoot = Environment.GetEnvironmentVariable("TESTPILOT_DATA_DIR");
         Environment.SetEnvironmentVariable("TESTPILOT_DATA_DIR", Path.Combine(Path.GetTempPath(), "testpilot-inputs-" + Guid.NewGuid().ToString("N")));
-        var store = new TestPilotStore(new EphemeralDataProtectionProvider());
+        var store = new TestPilotStore();
         Environment.SetEnvironmentVariable("TESTPILOT_DATA_DIR", oldRoot);
         var json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
         void Check(bool condition, string message) { if (!condition) throw new Exception(message); }
@@ -29,7 +28,7 @@ internal static class PreparationChecks
         using var requestScope = hostFixture.Services.CreateScope();
         var servicesForTest = requestScope.ServiceProvider;
         var controller = ActivatorUtilities.CreateInstance<PreparationController>(servicesForTest);
-        async Task<JsonElement> Overview() => JsonSerializer.SerializeToElement(await controller.Preparations(default), json);
+        async Task<JsonElement> Overview() => JsonSerializer.SerializeToElement(await controller.Preparations(default, "local"), json);
         async Task<TestPilotPreparationBatchRequest> Request(params string[] ids)
         {
             var view = await Overview();
@@ -54,7 +53,7 @@ internal static class PreparationChecks
         stale = await Request("first");await store.WriteAsync(s => { s.Workspace.Environments[0].Headers["token"] = "NEW"; return true; });
         Check(await ControllerFixture.Status(controller.SavePreparations(stale, default)) == 409, "环境并发更新未拒绝");
         invalid = await Request("first");invalid.ProjectId = "foreign";
-        Check(await ControllerFixture.Status(controller.SavePreparations(invalid, default)) == 409, "跨项目输入未拒绝");
+        Check(await ControllerFixture.Status(controller.SavePreparations(invalid, default)) == 404, "不存在的项目未拒绝");
         invalid = await Request("first");invalid.Items.Add(invalid.Items[0]);
         Check(await ControllerFixture.Status(controller.SavePreparations(invalid, default)) == 400, "重复计划未拒绝");
         var switchEnvironment = await Request("first");switchEnvironment.Items[0].EnvironmentId = "empty";

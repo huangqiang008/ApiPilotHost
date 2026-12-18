@@ -22,7 +22,7 @@ internal sealed class McpService(McpToolDispatcher dispatcher, ILogger<McpServic
                     protocolVersion = ProtocolVersion(parameters),
                     capabilities = new { tools = new { listChanged = false } },
                     serverInfo = new { name = "testpilot", version = "1.0.0" },
-                    instructions = "TestPilot API 集成测试工作台 MCP，不生成单元测试。访问受当前 OpenAPI API 库和用户批准的环境限制。先检查并编辑执行计划，再显式调用 testpilot_execute_plan 执行。"
+                    instructions = "TestPilot API 集成测试工作台 MCP，不生成单元测试。先用 testpilot_list_projects 确认项目，后续操作传同一 project_id。只使用目标项目的 API 库和用户批准的环境。先检查并编辑执行计划，再显式调用 testpilot_execute_plan 执行。"
                 }),
                 "notifications/initialized" => null,
                 "ping" => JsonRpcOk(id, new { }),

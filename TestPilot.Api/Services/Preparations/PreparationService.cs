@@ -9,7 +9,7 @@ internal sealed class PreparationService(IPlanningRepository store) : IPreparati
     private static void ApplyPreparation(TestPilotPlan plan, string revision, string environmentId, Dictionary<string, JsonNode?> values, TestPilotWorkspace workspace,
         Dictionary<string, string>? authRoles = null)
     {
-        if (revision != RevisionHash.Plan(plan)) throw new InvalidOperationException("计划已被智能体或其他页面修改，请刷新后重新填写：" + plan.Name);
+        if (revision != RevisionHash.Plan(workspace.ProjectId, plan)) throw new InvalidOperationException("计划已被智能体或其他页面修改，请刷新后重新填写：" + plan.Name);
         var unsupported = TestPilotCompactPolicy.Unsupported(plan);
         if (unsupported.Count > 0) throw new ArgumentException(string.Join("；", unsupported));
         if (values is null || values.Keys.Any(k => !plan.Parameters.Any(p => p.Name == k))) throw new ArgumentException("只能填写计划已声明的参数。");
@@ -44,9 +44,9 @@ internal sealed class PreparationService(IPlanningRepository store) : IPreparati
     }
 
     /// <summary>返回当前项目全部计划的准备信息，供集中编辑和按就绪状态筛选使用。</summary>
-    public async Task<PreparationOverviewDto> PreparationsAsync(CancellationToken ct)
+    public async Task<PreparationOverviewDto> PreparationsAsync(CancellationToken ct, string projectId)
     {
-        var workspace = await store.ReadPlanningAsync(ct);
+        var workspace = await store.ReadPlanningAsync(ct, projectId);
         return PreparationOverview(workspace);
     }
 
@@ -56,11 +56,43 @@ internal sealed class PreparationService(IPlanningRepository store) : IPreparati
         workspace.Environments.Select(e => new EnvironmentOptionDto(e.Id, e.Name, e.BaseUrl)),
         TestPilotUploadLimits.MaxFileBytes, TestPilotUploadLimits.MaxPreparationBytes,
         workspace.Plans.Select(plan => new PreparationItemDto(
-            plan.Id, plan.Name, plan.Category, plan.EnvironmentId, plan.UpdatedAt, RevisionHash.Plan(plan),
+            plan.Id, plan.Name, plan.Category, plan.EnvironmentId, plan.UpdatedAt, RevisionHash.Plan(workspace.ProjectId, plan),
             plan.Parameters.Select(p => p.WithoutFileContents()),
             TestPilotRunner.InheritedHeaders(plan, workspace.Environments.FirstOrDefault(e => e.Id == plan.EnvironmentId)),
             TestPilotCompactPolicy.Unsupported(plan), TestPilotRunner.ValidateForExecution(plan, workspace),
-            plan.Design?.PendingConfirmations ?? new())));
+            plan.Design?.PendingConfirmations ?? new(),
+            ParameterSources(plan, workspace))));
+
+    // 参数类型推断只需要占位符所在的结构和请求模型，不向集中准备页发送实际请求值。
+    private static IEnumerable<ParameterSourceDto> ParameterSources(TestPilotPlan plan, TestPilotWorkspace workspace)
+    {
+        var names = plan.Parameters.Where(p => string.IsNullOrEmpty(p.Type) || p.Type == "auto")
+            .Select(p => "{{" + p.Name + "}}").ToHashSet(StringComparer.Ordinal);
+        if (names.Count == 0) yield break;
+        JsonNode? Placeholders(JsonNode? node)
+        {
+            if (node is JsonObject obj)
+            {
+                var body = new JsonObject();
+                foreach (var (key, child) in obj)
+                    if (Placeholders(child) is { } match) body[key] = match;
+                return body.Count > 0 ? body : null;
+            }
+            if (node is JsonArray array)
+            {
+                var items = new JsonArray();
+                foreach (var child in array)
+                    if (Placeholders(child) is { } match) items.Add(match);
+                return items.Count > 0 ? items : null;
+            }
+            return node is JsonValue value && value.TryGetValue<string>(out var text) && names.Contains(text)
+                ? value.DeepClone() : null;
+        }
+        foreach (var step in plan.Steps)
+            if (Placeholders(step.Input["body"]) is { } body)
+                yield return new ParameterSourceDto(step.ApiId, body,
+                    step.ApiSnapshot?.RequestSchema ?? workspace.Apis.FirstOrDefault(a => a.Id == step.ApiId)?.RequestSchema);
+    }
 
     /// <summary>先核对项目和共享的环境版本，再逐条检查计划版本。拒绝重复计划 ID，防止同批次多次覆盖同一份输入。</summary>
     internal static void ApplyPreparations(TestPilotPreparationBatchRequest request, TestPilotWorkspace workspace)
@@ -81,11 +113,11 @@ internal sealed class PreparationService(IPlanningRepository store) : IPreparati
     {
         try
         {
-            var result = await store.WriteAsync(s =>
+            var result = await store.WriteWorkspaceAsync(request.ProjectId, workspace =>
             {
                 // 整批共用一个工作区副本，任何一条版本冲突或校验失败都会撤销本批修改。
-                ApplyPreparations(request, s.Workspace);
-                return PreparationOverview(s.Workspace);
+                ApplyPreparations(request, workspace);
+                return PreparationOverview(workspace);
             }, ct);
             return result;
         }
@@ -97,18 +129,20 @@ internal sealed class PreparationService(IPlanningRepository store) : IPreparati
 
     // 读取和保存返回同一结构。环境选项只传角色名和配置状态，不带环境凭据。
     private static PreparationDto SinglePreparation(TestPilotWorkspace workspace, TestPilotPlan plan) => new(
-        workspace.ProjectId, plan.WithoutFileContents(), RevisionHash.Plan(plan),
+        workspace.ProjectId, plan.WithoutFileContents(), RevisionHash.Plan(workspace.ProjectId, plan),
         TestPilotExecutions.SingleRevision(workspace, plan), RevisionHash.Environment(workspace),
         workspace.Environments.Select(e => new PreparationEnvironmentDto(e.Id, e.Name, e.BaseUrl,
             e.RoleCredentials.Select(c => new RoleStatusDto(c.Role, !string.IsNullOrWhiteSpace(c.Token))))),
         TestPilotUploadLimits.MaxFileBytes, TestPilotUploadLimits.MaxPreparationBytes,
         TestPilotRunner.InheritedHeaders(plan, workspace.Environments.FirstOrDefault(e => e.Id == plan.EnvironmentId)),
-        TestPilotCompactPolicy.Unsupported(plan), TestPilotRunner.ValidateForExecution(plan, workspace));
+        TestPilotCompactPolicy.Unsupported(plan), TestPilotRunner.ValidateForExecution(plan, workspace),
+        // 轻量工作区不带接口定义，只为缺少快照的旧步骤补充所引用的接口。
+        workspace.Apis.Where(a => plan.Steps.Any(s => s.ApiSnapshot == null && s.ApiId == a.Id)));
 
     /// <summary>从同一份快照返回计划、环境选项、版本和就绪信息。</summary>
-    public async Task<PreparationDto?> PreparationAsync(string id, CancellationToken ct)
+    public async Task<PreparationDto?> PreparationAsync(string id, CancellationToken ct, string projectId)
     {
-        var workspace = await store.ReadPlanningAsync(ct);
+        var workspace = await store.ReadPlanningAsync(ct, projectId, id);
         var plan = workspace.Plans.FirstOrDefault(p => p.Id == id);
         if (plan is null) return null;
         return SinglePreparation(workspace, plan);
@@ -120,10 +154,8 @@ internal sealed class PreparationService(IPlanningRepository store) : IPreparati
     {
         try
         {
-            var result = await store.WriteAsync(s =>
+            var result = await store.WriteWorkspaceAsync(request.ProjectId, workspace =>
             {
-                if (s.ActiveProjectId != request.ProjectId) throw new InvalidOperationException("项目已切换，请刷新后重试。");
-                var workspace = s.Workspace;
                 var plan = workspace.Plans.FirstOrDefault(p => p.Id == id) ?? throw new KeyNotFoundException("计划不存在。");
                 if (request.AuthRoles is null) throw new ArgumentException("执行角色配置不能为null。");
                 // 旧客户端保存普通参数时可能没有环境版本。修改步骤角色依赖环境中的角色列表，此时必须核对版本。

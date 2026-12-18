@@ -1,6 +1,5 @@
 using System.Text.Json;
 using TestPilot.Api;
-using Microsoft.AspNetCore.DataProtection;
 
 internal static class GenerationChecks
 {
@@ -36,12 +35,11 @@ internal static class GenerationChecks
         Check(TestPilotRunner.ValidateForExecution(plan, workspace).Count == 0, "明确预期计划仍被阻塞");
         var oldRoot = Environment.GetEnvironmentVariable("TESTPILOT_DATA_DIR");
         Environment.SetEnvironmentVariable("TESTPILOT_DATA_DIR", Path.Combine(Path.GetTempPath(), "testpilot-generation-" + Guid.NewGuid().ToString("N")));
-        var provider = new EphemeralDataProtectionProvider();
         try
         {
-            var store = new TestPilotStore(provider);
+            var store = new TestPilotStore();
             await store.WriteAsync(s => { s.Workspace = workspace; return true; });
-            var reopened = new TestPilotStore(provider);
+            var reopened = new TestPilotStore();
             Check(await reopened.ReadAsync(s => s.Workspace.Generations[0].Gaps[0].Scenario == "跨组织隔离" && s.Workspace.Plans[0].Design!.SourceIds[0] == "s"), "来源或缺口未持久化");
             // 顺序以保存的 pos 为准，创建时间不能改变顺序。
             TestPilotPlan Item(string id, string? batch, int tick) => new()
@@ -54,10 +52,10 @@ internal static class GenerationChecks
                 return true;
             });
             string[] expected = ["S10", "S02", "S01", "manual2", "manual1", "Z", "A"];
-            var restored = new TestPilotStore(provider);
+            var restored = new TestPilotStore();
             Check((await restored.ReadDashboardAsync(default)).Plans.Select(p => p.Id).SequenceEqual(expected), "批次计划顺序变化");
             await restored.WriteAsync(s => { s.Workspace.Plans[1].UpdatedAt = DateTimeOffset.UtcNow; return true; });
-            var again = new TestPilotStore(provider);
+            var again = new TestPilotStore();
             Check((await again.ReadPlanningAsync(default)).Plans.Select(p => p.Id).SequenceEqual(expected), "编辑重启后计划顺序改变");
         }
         finally { Environment.SetEnvironmentVariable("TESTPILOT_DATA_DIR", oldRoot); }

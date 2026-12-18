@@ -73,7 +73,7 @@ internal static class CatalogIntegrityChecks
         var controller = ActivatorUtilities.CreateInstance<McpController>(servicesForTest);
         controller.ControllerContext = new() { HttpContext = http };
         var rpc = JsonSerializer.SerializeToElement(new { id = 1, method = "tools/call",
-            @params = new { name = "testpilot_get_plan_context", arguments = new { api_ids = new[] { api.Id },
+            @params = new { name = "testpilot_get_plan_context", arguments = new { project_id = "catalog", api_ids = new[] { api.Id },
                 environment_id = "local", test_cases = "TC-001 必填请求体" } } });
         var response = (Microsoft.AspNetCore.Mvc.JsonResult)await controller.Mcp(rpc, default);
         var result = JsonSerializer.SerializeToElement(response.Value, new JsonSerializerOptions(JsonSerializerDefaults.Web)).GetProperty("result");

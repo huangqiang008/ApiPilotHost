@@ -1,4 +1,4 @@
-import type { Api, Plan, Run } from '../types'
+import type { Plan, Run } from '../types'
 export const json = (value: unknown) => JSON.stringify(value, null, 2)
 export const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value))
 const statuses: Record<string, string> = {
@@ -23,13 +23,6 @@ export function groupBy<T>(items: T[], keyOf: (item: T) => string) {
     groups.get(key)!.push(item)
   }
   return [...groups]
-}
-export function apiGroup(api: Api) {
-  const group = api.group?.trim() || '未分组'
-  // 兼容以目录命名的旧扫描结果，自定义路由继续使用原分组。
-  if (/(^|[\\/])controllers$/i.test(group) || group === '根目录')
-    return api.path.match(/^\/api\/(?:v\d+(?:\.\d+)?\/)?([^/{}]+)(?:\/|$)/i)?.[1] || group
-  return group
 }
 export const category = (p: { category: string }) => p.category?.trim() || '未分类'
 export const unsupported = (p: Plan) =>

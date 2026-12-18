@@ -1,6 +1,6 @@
 namespace TestPilot.Api.Services.Initialization;
 
-internal sealed class WorkspaceInitializer(TestPilotStore store, TestPilotRuntimeSettings settings, ITestPilotOpenApiSource catalog)
+internal sealed class WorkspaceInitializer(TestPilotStore store, TestPilotRuntimeSettings settings, ITestPilotOpenApiSource? catalog = null)
 {
     public async Task InitializeAsync(CancellationToken ct)
     {
@@ -25,8 +25,8 @@ internal sealed class WorkspaceInitializer(TestPilotStore store, TestPilotRuntim
             }
             return changed;
         }, ct, shouldCommit: changed => changed);
-        // 主动清空目录也会设置初始化标记，不能仅凭接口数量为零就重新导入。
-        if (await store.NeedsDefaultCatalogAsync())
+        // 普通启动保留空目录。只有显式指定 OpenApiPath 时才导入一次。
+        if (catalog != null && await store.CanImportInitialCatalogAsync())
         {
             using var doc = await catalog.LoadAsync(ct);
             await store.WriteAsync(state => TestPilotOpenApiImporter.Import(state.Workspace, doc.RootElement), ct);

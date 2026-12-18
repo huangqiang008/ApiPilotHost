@@ -10,9 +10,9 @@ public sealed class AttachmentDepRow
     [SugarColumn(ColumnName = "project_id", IsPrimaryKey = true, ColumnDescription = "所属项目")]
     public long ProjectId { get; set; }
 
-    [SugarColumn(ColumnName = "owner_file", IsPrimaryKey = true, ColumnDescription = "计划文件ID")]
-    public byte[] OwnerFile { get; set; } = [];
+    [SugarColumn(ColumnName = "owner_file", Length = 384, IsPrimaryKey = true, ColumnDescription = "计划文件相对路径")]
+    public string OwnerFile { get; set; } = "";
 
-    [SugarColumn(ColumnName = "child_file", IsPrimaryKey = true, ColumnDescription = "冻结接口、模型或上传文件ID")]
-    public byte[] ChildFile { get; set; } = [];
+    [SugarColumn(ColumnName = "child_file", Length = 384, IsPrimaryKey = true, ColumnDescription = "冻结接口、模型或上传文件相对路径")]
+    public string ChildFile { get; set; } = "";
 }

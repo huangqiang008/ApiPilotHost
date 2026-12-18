@@ -9,7 +9,8 @@ internal sealed class McpToolDispatcher(
     ExecuteTool executeTool,
     ExecutionTool executionTool,
     PlanGenerationService generation,
-    IPlanService plans)
+    IPlanService plans,
+    IProjectRepository projects)
 {
     internal async Task<object?> DispatchAsync(string name, JsonElement args, CancellationToken ct)
     {
@@ -18,15 +19,20 @@ internal sealed class McpToolDispatcher(
             name = "testpilot_" + name["apiverify_".Length..];
         return name switch
         {
+            "testpilot_list_projects" => new
+            {
+                projects = (await projects.ProjectSummariesAsync(ct)).Select(p =>
+                    new { projectId = p.Id, p.Name, p.SourcePath, p.ApiCount, p.PlanCount })
+            },
             "testpilot_scan_apis" => await scanTool.HandleAsync(args, ct),
             "testpilot_get_apis" => await getApisTool.HandleAsync(args, ct),
             "testpilot_complete_descriptions" => await descriptionsTool.HandleAsync(args, ct),
             "testpilot_get_plan_context" => await generation.ContextAsync(args, ct),
             "testpilot_save_plans" => await generation.SaveAsync(args, ct),
-            "testpilot_validate_plan" => await plans.ValidateAsync(ToolArguments.RequiredString(args, "plan_id"), ct) ?? throw new KeyNotFoundException("计划不存在。"),
+            "testpilot_validate_plan" => await plans.ValidateAsync(ToolArguments.RequiredString(args, "plan_id"), ct, ToolArguments.RequiredString(args, "project_id")) ?? throw new KeyNotFoundException("计划不存在。"),
             "testpilot_execute_plan" => await executeTool.HandleAsync(args, ct),
             "testpilot_execution" => await executionTool.HandleAsync(args, ct),
-            _ => throw new ArgumentException("当前版本不支持此MCP工具，请刷新工具列表；当前仅提供8个工具。")
+            _ => throw new ArgumentException("当前版本不支持此MCP工具，请刷新工具列表。")
         };
     }
 }

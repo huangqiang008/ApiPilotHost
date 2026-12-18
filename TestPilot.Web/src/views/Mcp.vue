@@ -7,11 +7,15 @@ import {
   ElOption,
   ElTable,
   ElTableColumn,
+  ElTabs,
+  ElTabPane,
   ElCard,
   ElFormItem,
   ElForm,
 } from 'element-plus'
+import { CopyDocument } from '@element-plus/icons-vue'
 import { computed, ref } from 'vue'
+import { projectSteps, tools } from './mcpGuide'
 import { useNotifications } from '../composables/useNotifications'
 import { useWorkbench } from '../stores/workbench'
 const { toast } = useNotifications()
@@ -22,16 +26,10 @@ const format = ref('codex'),
   useLan = ref(false),
   busy = ref(false)
 const config = computed(() => (useLan.value ? lanConfig.value : localConfig.value))
-const tools = [
-  ['scan_apis', '扫描、预览和应用接口'],
-  ['get_apis', '搜索及读取接口'],
-  ['complete_descriptions', '根据源码补充并保存说明'],
-  ['get_plan_context', '读取计划、接口及设计上下文'],
-  ['save_plans', '创建或更新计划'],
-  ['validate_plan', '检查执行条件'],
-  ['execute_plan', '明确启动测试'],
-  ['execution', '查询进度、报告或停止'],
-]
+const guideTab = ref('tools')
+const projectHint = computed(
+  () => `目标项目为“${wb.project?.name}”，项目相关操作请传 project_id=${wb.workspace.projectId}。`,
+)
 async function toggle(enabled: boolean) {
   busy.value = true
   try {
@@ -45,36 +43,55 @@ async function toggle(enabled: boolean) {
     busy.value = false
   }
 }
-async function copy() {
-  if (!config.value) return
+async function copy(text: string, label: string) {
   try {
-    await navigator.clipboard.writeText(config.value[format.value])
-    toast('配置已复制')
+    await navigator.clipboard.writeText(text)
   } catch {
     // 局域网 HTTP 页面通常没有 Clipboard API。
-    const input = document.querySelector<HTMLTextAreaElement>('#mcp-config')
-    input?.focus()
-    input?.select()
-    toast(input && document.execCommand('copy') ? '配置已复制' : '请手动复制配置文本')
+    const input = document.createElement('textarea')
+    input.value = text
+    input.style.cssText = 'position:fixed;opacity:0;top:0;left:0'
+    const previous = document.activeElement
+    document.body.append(input)
+    try {
+      input.select()
+      if (!document.execCommand?.('copy')) return toast('请手动复制' + label + '文本')
+    } finally {
+      input.remove()
+      if (previous instanceof HTMLElement) previous.focus({ preventScroll: true })
+    }
   }
+  toast(label + '已复制')
 }
 </script>
 <template>
-  <h1>MCP</h1>
+  <h1>MCP 连接</h1>
   <el-card shadow="never" v-if="!wb.mcp.canManage" class="card">
     <p>请登录工作台后管理 MCP 连接。</p>
   </el-card>
   <template v-else>
-    <p class="subline">使用当前智能体维护接口与计划，无需另配AI服务。</p>
     <el-card shadow="never" class="card">
-      <h2>连接服务{{ wb.mcp.enabled ? '已启用' : '未启用' }}</h2>
-      <p class="muted">{{ wb.mcp.endpoint }}</p>
-      <div class="actions">
-        <el-button id="disable-mcp" :disabled="busy || !wb.mcp.enabled" @click="toggle(false)">关闭并撤销密钥</el-button>
-        <el-button id="enable-mcp" type="primary" :disabled="busy" @click="toggle(true)">
-          {{ wb.mcp.enabled ? '生成配置' : '启用并生成配置' }}
-        </el-button>
+      <div class="service">
+        <div>
+          <h2>
+            连接服务
+            <span :class="wb.mcp.enabled ? 'pass' : 'muted'">{{ wb.mcp.enabled ? '已启用' : '未启用' }}</span>
+          </h2>
+          <code class="muted">{{ wb.mcp.endpoint }}</code>
+        </div>
+        <div class="actions">
+          <el-button id="disable-mcp" :disabled="busy || !wb.mcp.enabled" @click="toggle(false)">
+            关闭并撤销密钥
+          </el-button>
+          <el-button id="enable-mcp" type="primary" :disabled="busy" @click="toggle(true)">
+            {{ wb.mcp.enabled ? '生成配置' : '启用并生成配置' }}
+          </el-button>
+        </div>
       </div>
+      <p class="muted">
+        启用后本机进程均可访问。将配置添加到智能体客户端，重新加载后确认能看到 {{ tools.length }} 个以
+        testpilot_ 开头的工具。无需另配 AI 服务。
+      </p>
       <el-form v-if="config" label-position="top" @submit.prevent id="connection-config">
         <el-form-item v-if="localConfig && lanConfig" label="连接方式">
           <el-select v-model="useLan" id="mcp-transport">
@@ -103,19 +120,177 @@ async function copy() {
           readonly
           :model-value="config[format]"
         />
-        <el-button id="copy-mcp" @click="copy">复制配置</el-button>
+        <el-button id="copy-mcp" @click="copy(config[format], '配置')">复制配置</el-button>
       </el-form>
     </el-card>
-    <el-table :data="tools">
-      <el-table-column label="工具" min-width="235">
-        <template #default="{ row }">
-          <code>testpilot_{{ row[0] }}</code>
-        </template>
-      </el-table-column>
-      <el-table-column label="作用" min-width="180">
-        <template #default="{ row }">{{ row[1] }}</template>
-      </el-table-column>
-    </el-table>
-    <p class="muted">启用后本机进程均可访问，执行必须明确触发。连接配置不代表客户端已连接。</p>
+    <el-tabs v-model="guideTab" class="card guide">
+      <el-tab-pane label="工具使用说明" name="tools">
+        <p class="subline">
+          复制示例时会带上工具名和所选项目 ID。将示例中的业务名称换成自己的，再发给已连接的智能体。执行计划会发送真实测试请求。
+        </p>
+        <el-table :data="tools" :show-header="false" row-key="name">
+          <el-table-column>
+            <template #default="{ row }">
+              <div class="tool">
+                <strong>{{ row.title }}</strong>
+                <code>{{ row.name }}</code>
+                <span>{{ row.example }}</span>
+                <el-button
+                  link
+                  type="primary"
+                  :icon="CopyDocument"
+                  :aria-label="'复制示例 · ' + row.title"
+                  @click="copy(projectHint + '请使用 ' + row.name + ' 工具。' + row.example, '示例')"
+                >
+                  复制示例
+                </el-button>
+              </div>
+            </template>
+          </el-table-column>
+        </el-table>
+      </el-tab-pane>
+      <el-tab-pane label="完整项目流程" name="project">
+        <h2>从接口录入到查看报告 · 创建订单后查询</h2>
+        <p class="subline">
+          把“订单”换成你的业务，在同一段智能体对话中逐步发送。每一步都等智能体返回结果，再继续下一步。
+        </p>
+        <ol class="steps">
+          <li v-for="step in projectSteps" :key="step.title">
+            <h3>{{ step.title }}</h3>
+            <p>{{ step.hint }}</p>
+            <div class="prompt">
+              <span>{{ step.prompt }}</span>
+              <el-button
+                link
+                type="primary"
+                :icon="CopyDocument"
+                :aria-label="'复制指令 · ' + step.title"
+                @click="copy(projectHint + step.prompt, '指令')"
+              >
+                复制指令
+              </el-button>
+            </div>
+          </li>
+        </ol>
+      </el-tab-pane>
+    </el-tabs>
   </template>
 </template>
+
+<style scoped>
+.service,
+.actions,
+.prompt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.service h2,
+.guide h2 {
+  margin: 0 0 4px;
+}
+.service h2 span {
+  font-size: 13px;
+  margin-left: 6px;
+}
+.actions .el-button {
+  margin: 0;
+}
+.service + p {
+  margin: 10px 0 0;
+}
+#connection-config {
+  margin-top: 16px;
+}
+.guide {
+  container-type: inline-size;
+  padding-top: 4px;
+}
+.guide .subline {
+  margin-bottom: 12px;
+}
+.tool {
+  display: grid;
+  grid-template-columns: 260px 1fr auto;
+  grid-template-areas: 'title example copy' 'name example copy';
+  column-gap: 16px;
+  align-items: center;
+  padding: 4px 0;
+  font-size: 13px;
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+.tool strong {
+  grid-area: title;
+  color: var(--text);
+  font-size: 14px;
+}
+.tool code {
+  grid-area: name;
+  font-size: 12px;
+}
+.tool > span {
+  grid-area: example;
+}
+.tool .el-button {
+  grid-area: copy;
+}
+.steps {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  counter-reset: step;
+}
+.steps li {
+  position: relative;
+  padding: 0 0 20px 38px;
+  counter-increment: step;
+  font-size: 13px;
+}
+.steps li:last-child {
+  padding-bottom: 0;
+}
+.steps li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  width: 26px;
+  line-height: 26px;
+  text-align: center;
+  border-radius: 50%;
+  color: var(--accent);
+  background: var(--el-color-primary-light-9);
+  font-weight: 600;
+}
+.steps h3 {
+  margin: 0;
+  line-height: 26px;
+  color: var(--text);
+}
+.steps p {
+  margin: 3px 0 8px;
+  color: var(--muted);
+}
+.prompt {
+  background: var(--panel);
+  padding: 10px 14px;
+  border-radius: 6px;
+}
+.prompt span {
+  flex: 1 1 360px;
+}
+@container (max-width: 690px) {
+  .tool {
+    grid-template-columns: 1fr auto;
+    grid-template-areas: 'title copy' 'name name' 'example example';
+    gap: 3px 6px;
+  }
+  .prompt {
+    justify-content: flex-end;
+  }
+}
+</style>

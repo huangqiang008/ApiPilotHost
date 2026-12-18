@@ -9,13 +9,12 @@ $output = Join-Path $previewRoot 'preview-host'
 $dll = Join-Path $output 'TestPilot.Api.dll'
 $client = Join-Path $repo 'TestPilot.Web'
 $webRoot = Join-Path $client 'dist'
-$schema = Join-Path $repo 'docs/api/openapi.json'
 
 if (-not $SkipBuild) {
     & dotnet build (Join-Path $repo 'TestPilot.Api/TestPilot.Api.csproj') -p:BuildWeb=true -o $output -v:q
     if ($LASTEXITCODE) { throw 'Host build failed.' }
 }
-foreach ($file in @($dll, (Join-Path $webRoot 'index.html'), (Join-Path $webRoot 'login.html'), $schema)) {
+foreach ($file in @($dll, (Join-Path $webRoot 'index.html'), (Join-Path $webRoot 'login.html'))) {
     if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "Missing $file. Run without -SkipBuild." }
 }
 
@@ -24,7 +23,7 @@ $previousData = $env:TESTPILOT_DATA_DIR
 try {
     $env:TESTPILOT_DATA_DIR = Join-Path $previewRoot 'preview-data'
     Write-Host "Vue preview http://127.0.0.1:17882  |  Data $env:TESTPILOT_DATA_DIR"
-    & dotnet $dll --contentRoot (Join-Path $repo 'TestPilot.Api') --webroot $webRoot --ListenAddress 127.0.0.1 --Port 17882 --OpenApiPath $schema
+    & dotnet $dll --contentRoot (Join-Path $repo 'TestPilot.Api') --webroot $webRoot --ListenAddress 127.0.0.1 --Port 17882
     if ($LASTEXITCODE) { throw 'Preview host stopped with an error.' }
 }
 finally {

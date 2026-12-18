@@ -30,7 +30,6 @@ const initial = shallowRef<Preparations>(),
 const form = ref<FormInstance>(),
   filter = ref(''),
   blocked = ref(false)
-const plans = computed(() => new Map(wb.workspace.plans.map((p) => [p.id, p])))
 const categories = computed(() => [...new Set(items.value.map(category))])
 const gaps = computed(() => wb.workspace.generations.filter((g) => g.gaps.length))
 const dirty = (item: InputDraft) => item.environmentChanged || item.dirty.size > 0
@@ -43,7 +42,7 @@ function draft(item: InputItem): InputDraft {
   return { ...item, dirty: new Set(), environmentChanged: false }
 }
 onMounted(async () => {
-  const data = await getPreparations()
+  const data = await getPreparations(wb.workspace.projectId)
   if (wb.planTab?.epoch !== epoch) return
   if (data.projectId !== wb.workspace.projectId) throw Error('当前项目已切换，请重新读取')
   initial.value = data
@@ -132,7 +131,7 @@ async function openReuse(source: InputDraft, p: Parameter) {
     `items.${items.value.indexOf(source)}.parameters.${source.parameters.indexOf(p)}.value`,
   ])
   if (p.value == null) throw Error('请先填写要复用的输入')
-  const type = parameterType(p, plans.value.get(source.planId), wb.workspace)
+  const type = parameterType(p, source.parameterSources, wb.workspace)
   if (type === 'file' && typeof fileInfo(p.value)?.base64 !== 'string')
     throw Error('复用已有文件前，请重新选择该文件')
   const rows = items.value.flatMap((item, index) => {
@@ -140,7 +139,7 @@ async function openReuse(source: InputDraft, p: Parameter) {
     const options = item.parameters.filter(
       (target) =>
         !item.inheritedHeaders[target.name] &&
-        parameterType(target, plans.value.get(item.planId), wb.workspace) === type &&
+        parameterType(target, item.parameterSources, wb.workspace) === type &&
         (!target.choices?.length || target.choices.some((v) => json(v) === json(p.value))),
     )
     return options.length ? [{ index, options, selected: false, target: '' }] : []
@@ -284,7 +283,7 @@ function updateParameter(item: InputDraft, p: Parameter, value: unknown) {
             :index="j"
             :field-path="`items.${i}.parameters.${j}.value`"
             :limits="initial"
-            :plan="plans.get(item.planId)"
+            :sources="item.parameterSources"
             :inherited="item.inheritedHeaders[p.name]"
             :environment-changed="item.environmentChanged"
             :disabled="busy || !!item.unsupported.length"
