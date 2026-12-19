@@ -7,6 +7,7 @@ namespace TestPilot.Api.Models.Results;
 /// </summary>
 public sealed class TestPilotStepResult
 {
+    public bool RequestSent { get; set; }
     public string AuthRole { get; set; } = "";
     public string? DataRowId { get; set; }
     public string? DataRowName { get; set; }

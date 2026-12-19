@@ -58,6 +58,7 @@ public sealed partial class TestPilotStore
             var w = Project(session.Load(includeSteps), projectId).Workspace;
             var view = w.PlanningView();
             view.Runs = includeSteps ? w.Runs : w.Runs.Select(r => r.Summary()).ToList();
+            view.SuiteRuns = w.SuiteRuns;
             view.LatestResults = w.LatestResults;
             view.Executions = w.Executions.Select(e => e.Summary()).ToList();
             return Clone(view);
@@ -100,6 +101,9 @@ public sealed partial class TestPilotStore
 
     internal Task<TestPilotExecution?> ReadExecutionAsync(string id, CancellationToken ct, string projectId) =>
         WithSession(session => session.FindExecution(id, projectId), ct);
+
+    internal Task<CoverageDetails?> ReadCoverageAsync(string id, CancellationToken ct, string projectId) =>
+        WithSession(session => session.FindCoverage(id, projectId), ct);
 
     internal Task<TestPilotRun?> ReadRunAsync(string id, CancellationToken ct, string projectId) =>
         WithSession(session => session.FindRun(id, projectId), ct);

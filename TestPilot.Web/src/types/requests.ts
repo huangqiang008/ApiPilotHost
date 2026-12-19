@@ -10,7 +10,10 @@ interface Revision {
   revision: string
 }
 export type StartExecutionRequest = Revision &
-  ({ kind: 'plan'; targetId: string } | { kind: 'batch'; planIds: string[] })
+  (
+    | { kind: 'plan'; targetId: string; dataRowIds?: string[] }
+    | { kind: 'batch'; planIds: string[]; selections?: Record<string, string[]>; mode?: string }
+  )
 interface PreparationValues {
   revision: string
   environmentId: string

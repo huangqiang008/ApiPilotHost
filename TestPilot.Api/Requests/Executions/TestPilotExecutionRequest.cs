@@ -7,5 +7,8 @@ public sealed class TestPilotExecutionRequest
     public string TargetId { get; set; } = "";
     public string ProjectId { get; set; } = "";
     public string Revision { get; set; } = "";
+    public List<string>? DataRowIds { get; set; }
+    public Dictionary<string, List<string>>? Selections { get; set; }
+    public string Mode { get; set; } = "normal";
     public List<string> PlanIds { get; set; } = new();
 }

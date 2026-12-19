@@ -26,7 +26,7 @@ export function groupBy<T>(items: T[], keyOf: (item: T) => string) {
 }
 export const category = (p: { category: string }) => p.category?.trim() || '未分类'
 export const unsupported = (p: Plan) =>
-  !!p.dataRows?.length ||
+  (!!p.dataRows?.length && p.dataRowsVersion !== 1) ||
   p.steps.some((s) => s.kind === 'manual' || s.preScript || s.postScript) ||
   new Set(p.steps.map((s) => s.scenario || '')).size > 1
 export const runStatus = (r: Run) =>

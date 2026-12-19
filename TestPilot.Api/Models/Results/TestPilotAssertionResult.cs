@@ -7,6 +7,10 @@ namespace TestPilot.Api.Models.Results;
 /// </summary>
 public sealed class TestPilotAssertionResult
 {
+    public string? Kind { get; set; }
+    public string? Path { get; set; }
+    public string? Operator { get; set; }
+    public JsonElement? Expected { get; set; }
     /// <summary>断言说明。</summary>
     public string Message { get; set; } = "";
     /// <summary>断言是否通过。</summary>

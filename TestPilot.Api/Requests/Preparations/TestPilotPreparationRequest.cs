@@ -8,6 +8,9 @@ namespace TestPilot.Api.Requests.Preparations;
 public sealed class TestPilotPreparationRequest
 {
     public string ProjectId { get; set; } = "";
+    public int? DataRowsVersion { get; set; }
+    public List<TestPilotDataRow>? DataRows { get; set; }
+    public bool ConfirmConversion { get; set; }
     public string Revision { get; set; } = "";
     public string EnvironmentId { get; set; } = "";
     public Dictionary<string, JsonNode?> Values { get; set; } = new();

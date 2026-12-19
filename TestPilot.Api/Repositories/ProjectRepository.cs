@@ -9,6 +9,6 @@ internal sealed class ProjectRepository(TestPilotStore store) : IProjectReposito
     public Task<DirectoryDto> ReadDirectoryAsync(DirectoryRequest request, CancellationToken ct) =>
         store.ReadDirectoryAsync(request, ct);
 
-    public Task<T> WriteAsync<T>(Func<TestPilotState, T> write, CancellationToken ct, string? projectId = null) =>
-        store.WriteAsync(write, ct, projectId: projectId, touchWorkspace: projectId != null);
+    public Task<T> WriteAsync<T>(Func<TestPilotState, T> write, CancellationToken ct, string? projectId = null, bool preview = false) =>
+        store.WriteAsync(write, ct, shouldCommit: _ => !preview, projectId: projectId, touchWorkspace: projectId != null);
 }

@@ -13,6 +13,7 @@ internal static class ControllerFixture
         builder.Services.AddSingleton(store);
         builder.Services.AddSingleton(store.Settings);
         builder.Services.AddSingleton<TestPilotExecutions>();
+        builder.Services.AddTransient<TestPilotSuites>();
         builder.Services.AddSingleton<TestPilotScans>();
         builder.Services.AddSingleton<TestPilotDescriptionSchemas>();
         builder.Services.AddTransient<TestPilotDescriptionService>();

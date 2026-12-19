@@ -27,6 +27,8 @@ export interface ParameterSource {
   requestSchema?: Schema
 }
 export interface InputItem extends Readiness {
+  dataRows: Plan['dataRows']
+  dataRowsVersion?: number
   parameterSources: ParameterSource[]
   planId: string
   name: string

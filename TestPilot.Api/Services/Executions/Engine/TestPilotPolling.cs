@@ -14,7 +14,7 @@ public sealed partial class TestPilotRunner
         var (result, publish) = step.Poll is { } poll
             ? await PollAsync(step, api, environment, variables, ct, parameterValues, poll)
             : (await SendStepAsync(step, api, environment, variables, ct, parameterValues), true);
-        if (step.Extract.Count == 0) return result;
+        if (ct.IsCancellationRequested || step.Extract.Count == 0) return result;
         var response = publish && result.ResponseBody is { } body ? JsonNode.Parse(body.GetRawText()) : null;
         var inputs = step.Extract.Any(e => e.JsonPath.Contains("[?", StringComparison.Ordinal)) && parameterValues is not null
             ? new Dictionary<string, JsonNode>(parameterValues, StringComparer.OrdinalIgnoreCase) : parameterValues;
@@ -49,6 +49,7 @@ public sealed partial class TestPilotRunner
             {
                 result = await SendStepAsync(step, api, environment, variables, timeout.Token, parameterValues);
                 result.Attempts = attempt;
+                timeout.Token.ThrowIfCancellationRequested();
                 // 传输失败或非 2xx 响应直接结束。只有成功收到 2xx 响应才读取任务状态并判断是否继续。
                 if (result.StatusCode is null || result.StatusCode is < 200 or >= 300) break;
                 JsonNode? actual = null;
@@ -61,7 +62,11 @@ public sealed partial class TestPilotRunner
                 if (attempt < poll.MaxAttempts) await Task.Delay(poll.IntervalMs, timeout.Token);
             }
         }
-        // 这里只把轮询自身超时记为步骤失败，外部取消交给计划执行器处理。
+        catch (OperationCanceledException) when (ct.IsCancellationRequested && result != null)
+        {
+            result.Passed = false;
+            result.Error = "轮询取消，后续请求和清理已停止，可能残留测试数据。";
+        }
         catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
         {
             errorLogger?.LogError(ex, "步骤 {StepId} 轮询超时", step.Id);

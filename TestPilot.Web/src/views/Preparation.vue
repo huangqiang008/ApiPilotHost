@@ -19,6 +19,7 @@ import { useNotifications, confirmAction } from '../composables/useNotifications
 import { category, json, clone } from '../utils/display'
 import { parameterType, fileInfo, validateFields, validateSize } from '../utils/parameters'
 import EnvironmentOptions from '../components/EnvironmentOptions.vue'
+import GroupEditor from '../components/GroupEditor.vue'
 import ParameterField from '../components/ParameterField.vue'
 import type { InputDraft, Parameter, Preparations, InputItem } from '../types'
 const { toast, clearMessage } = useNotifications()
@@ -94,6 +95,7 @@ async function save(single?: InputDraft) {
     projectId: state.projectId,
     environmentRevision: state.environmentRevision,
     items: targets.map((i) => ({
+      ...(i.dirty.has('@rows') ? { dataRowsVersion: 1, dataRows: i.dataRows } : {}),
       planId: i.planId,
       revision: i.revision,
       environmentId: i.environmentId,
@@ -277,6 +279,15 @@ function updateParameter(item: InputDraft, p: Parameter, value: unknown) {
           class="input-preparation-parameter"
           :data-input-parameter="j"
         >
+          <small class="muted" v-if="item.dataRows.length">
+            继承此值的组 ·
+            {{
+              item.dataRows
+                .filter((r) => !Object.hasOwn(r.values, p.name))
+                .map((r) => r.name)
+                .join('、') || '无'
+            }}
+          </small>
           <ParameterField
             :key="fieldVersion.get(p)"
             :parameter="p"
@@ -297,6 +308,15 @@ function updateParameter(item: InputDraft, p: Parameter, value: unknown) {
             复用此输入到指定计划…
           </el-button>
         </div>
+        <GroupEditor
+          v-if="item.dataRowsVersion === 1 && item.dataRows.length"
+          :prefix="`items.${i}.dataRows`"
+          :rows="item.dataRows"
+          :parameters="item.parameters"
+          :disabled="busy || !!item.unsupported.length"
+          :inherited="item.inheritedHeaders"
+          @change="item.dirty.add('@rows')"
+        />
         <p v-if="!item.parameters.length" class="muted">没有待填写参数。</p>
         <div class="actions">
           <el-button

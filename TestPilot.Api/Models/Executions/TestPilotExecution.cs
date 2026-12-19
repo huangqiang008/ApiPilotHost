@@ -10,6 +10,8 @@ public sealed class TestPilotExecution
         return copy;
     }
 
+    internal TestPilotRun? Checkpoint { get; set; }
+    public RunScope? Scope { get; set; }
     public bool PersistencePending { get; set; }
 
     public string Id { get; set; } = "execution_" + Guid.NewGuid().ToString("N");

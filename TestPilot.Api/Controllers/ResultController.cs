@@ -4,6 +4,14 @@ namespace TestPilot.Api.Controllers;
 
 public sealed class ResultController(IResultService service) : ApiControllerBase
 {
+    [HttpGet("results/batches")]
+    public Task<List<TestPilotSuiteRun>> Batches(CancellationToken ct, [FromQuery] string projectId) =>
+        service.BatchesAsync(ct, projectId);
+
+    [HttpGet("results/batches/{id}/coverage")]
+    public async Task<IActionResult> Coverage(string id, CancellationToken ct, [FromQuery] string projectId) =>
+        await service.CoverageAsync(id, ct, projectId) is { } details ? Ok(details) : NotFound();
+
     [HttpGet("runs/{id}")]
     public async Task<IActionResult> GetRun(string id, CancellationToken ct, [FromQuery] string projectId) =>
         await service.GetRunAsync(id, ct, projectId) is { } run ? Ok(run) : NotFound();

@@ -16,6 +16,10 @@ public sealed class ExecutionController(IExecutionService service) : ApiControll
     [HttpGet("executions/batch-preparation")]
     public Task<BatchPreparationDto> BatchPreparation(CancellationToken ct, [FromQuery] string projectId) => service.BatchPreparationAsync(ct, projectId);
 
+    [HttpPost("executions/batch-check")]
+    public Task<BatchPreparationDto> CheckBatch([FromBody] TestPilotExecutionRequest request, CancellationToken ct) =>
+        service.CheckBatchAsync(request, ct);
+
     [HttpGet("executions/{id}")]
     public async Task<ActionResult<ExecutionDto>> GetExecution(string id, CancellationToken ct, [FromQuery] string projectId) =>
         await service.GetAsync(id, ct, projectId) is { } result ? Ok(result) : NotFound();

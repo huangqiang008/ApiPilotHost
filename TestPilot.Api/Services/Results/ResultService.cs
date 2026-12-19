@@ -4,6 +4,12 @@ namespace TestPilot.Api.Services.Results;
 
 internal sealed class ResultService(IResultRepository store, TestPilotExecutions tasks) : IResultService
 {
+    public async Task<List<TestPilotSuiteRun>> BatchesAsync(CancellationToken ct, string projectId) =>
+        (await store.ReadResultsAsync(ct, projectId)).SuiteRuns;
+
+    public Task<CoverageDetails?> CoverageAsync(string id, CancellationToken ct, string projectId) =>
+        store.ReadCoverageAsync(id, ct, projectId);
+
     public async Task<RunDto?> GetRunAsync(string id, CancellationToken ct, string projectId) =>
         await store.ReadRunAsync(id, ct, projectId) is { } run ? RunDto.From(run) : null;
 
@@ -34,7 +40,7 @@ internal sealed class ResultService(IResultRepository store, TestPilotExecutions
     public async Task<CoverageDto> GetOverviewAsync(CancellationToken ct, string projectId)
     {
         var workspace = await store.ReadResultsAsync(ct, projectId, includeSteps: true);
-        var latestByPlan = workspace.Runs.GroupBy(r => r.PlanId).ToDictionary(g => g.Key, g => g.MaxBy(r => r.StartedAt)!);
+        var latestByPlan = workspace.Runs.Where(r => r.Scope?.Partial != true).GroupBy(r => r.PlanId).ToDictionary(g => g.Key, g => g.MaxBy(r => r.StartedAt)!);
         var plans = workspace.Plans.Select(p =>
         {
             var latest = latestByPlan.GetValueOrDefault(p.Id);

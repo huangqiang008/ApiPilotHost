@@ -22,10 +22,14 @@ internal static partial class TestPilotCompactPolicy
         需求和明确契约优先于实现，记录冲突，不从响应倒推预期。仅有源码时 design.basis=implementation，关联 sourceCode，只验证流程、契约和明确的一致性，说明局限。业务预期未知记 pendingConfirmations，阻止执行。
 
         新一轮保存 generation，sources 记录实际依据、位置、方法或分支、编号和版本（未知注明），summary 写明覆盖、遗漏和静态检索局限。无法自动化的集成场景记入 gaps，说明依据、缺失条件和影响。仅有缺口或全部排除也保存 generation 和 plans=[]。
-        一计划一场景，输入或预期不同则分开。category 按业务命名，description 写目的、依据、前提和副作用。每条新计划用 design 描述业务操作顺序及预期，sourceIds 关联本轮匹配 basis 的来源。
-        按准备、调用、验证、清理顺序编排，缺输入也保留完整链路。禁用 dataRows、manual、步骤 scenario 和脚本。每步用真实 apiId，填写 input、extract 和 assertions，成功须断言业务状态和关键数据。非法输入用 allowInvalidInput=true 并断言明确错误码或业务失败值。
+        先列行为条件、前提、可观察结果。同一接口顺序、身份、验证方式和清理流程仅输入与期望不同，用 dataRowsVersion=1 和 dataRows，去除等价组。提前结束、身份或流程不同则拆分。
+        组内保留稳定 id（复制用新 id）、name、goal、evidence、values（省略继承，null 待补）、assertions（步骤 ID 到追加断言数组）。组内缺证据或待确认预期记 pendingConfirmations。公共断言不能覆盖。文件继承公共参数，凭据由环境提供。写入用独立数据。
+        补测先核对批次未命中位置与源码，列触发条件、新增、修改、重复、不可达原因和副作用，保留人工预期，确认后再保存，不得放宽断言或更改统计范围。category 按业务命名，description 写目的、依据、前提和副作用。每条新计划用 design 描述业务操作顺序及预期，sourceIds 关联本轮匹配 basis 的来源。
+        从需求和源码按独立业务规则生成 generation.points（id,title,expected,sourceIds），未覆盖也保留。计划 checks 用 pointId,stepId,assertionIndex（从0开始，公共后接组内断言），指定 rowId 或覆盖全部启用组。映射到实质业务断言。
+        自动准备数据用明确创建的 POST 步骤，extract 得到本组新 ID，resource 指定 name,idVariable,policy。keep 保留，always 组末清理，manual 等用户确认；后两者用 cleanupStepId 关联后续 alwaysRun 的按 ID 删除步骤。不可把查询、复用或更新已有数据当成创建。
+        按准备、调用、验证、清理顺序编排，缺输入也保留完整链路。禁用 manual、步骤 scenario 和脚本。每步用真实 apiId，填写 input、extract 和 assertions，成功须断言业务状态和关键数据。非法输入用 allowInvalidInput=true 并断言明确错误码或业务失败值。
         优先用 extract 获取前序结果，变量仅本计划共享。input 和 expected 用 {{变量}}，整值引用保留 JSON 类型。账号、凭据、文件不编造，缺值用 null 参数。
-        需要每轮唯一的测试名称时，可在 string 参数值里写 AV-{{runKey}}。同一计划单次执行共用12位十六进制后缀。数组条数用 jsonPath 的 arrayLength 和非负整数，不用越界下标判空。可按参数或前序提取值筛选 $.data[?name={{label}}]，先断言匹配数为1，再用 $.data[?name={{label}}][0].code 提取。
+        需要每轮唯一的测试名称时，可在 string 参数值里写 AV-{{runKey}}。同一组内共用，跨组和重跑更新为新的12位十六进制后缀。数组条数用 jsonPath 的 arrayLength 和非负整数，不用越界下标判空。可按参数或前序提取值筛选 $.data[?name={{label}}]，先断言匹配数为1，再用 $.data[?name={{label}}][0].code 提取。
 
         默认复用环境公共认证头，不重复声明 token。旧计划仅用于认证头的 null 参数可继承，显式失效值、空串和业务输入不替换。省略头仍可能携带认证。
         多角色按需求、用例或源码逐步指定实际调用者 authRole，越权场景保留被拒角色。角色 token 只在环境配置，换环境同名绑定，缺配置可保存但不能执行。维护时移除已改用角色的旧 token 引用，不按参数名猜角色，身份不明记 pendingConfirmations。

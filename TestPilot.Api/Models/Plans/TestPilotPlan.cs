@@ -33,7 +33,9 @@ public sealed class TestPilotPlan
     public string EnvironmentId { get; set; } = "";
     /// <summary>用户后续填写的场景参数，null 表示待补；JSON 值保留原始类型。</summary>
     public List<TestPilotPlanParameter> Parameters { get; set; } = new();
-    /// <summary>兼容旧文件中的数据行。当前工作台保留原数据，自动执行前须拆分成独立计划。</summary>
+    /// <summary>非空数据组必须显式指定版本。旧行只读，不能隐式升级。</summary>
+    public int? DataRowsVersion { get; set; }
+    public List<PointCheck> Checks { get; set; } = [];
     public List<TestPilotDataRow> DataRows { get; set; } = new();
     /// <summary>按顺序执行的步骤。</summary>
     public List<TestPilotStep> Steps { get; set; } = new List<TestPilotStep>();

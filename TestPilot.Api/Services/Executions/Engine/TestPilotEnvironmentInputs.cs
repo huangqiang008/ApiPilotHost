@@ -27,7 +27,7 @@ public sealed partial class TestPilotRunner
                         headers.Add(field.Key);
                     }
                 }
-                if (step.Assertions.Any(a => FindVariables(JsonNode.Parse(a.Expected.GetRawText())).Contains(parameter.Name, StringComparer.OrdinalIgnoreCase))) invalid = true;
+                if (step.Assertions.Any(a => a is null || FindVariables(JsonNode.Parse(a.Expected.GetRawText())).Contains(parameter.Name, StringComparer.OrdinalIgnoreCase))) invalid = true;
             }
             if (invalid || headers.Count == 0) continue;
             // 同一参数可供多个头使用。所有值必须非空、无需二次渲染且逐字符一致，才可用首个头作为绑定来源。
@@ -39,9 +39,10 @@ public sealed partial class TestPilotRunner
     }
 
     /// <summary>将可继承的值绑定到临时计划。没有需要绑定的参数时直接返回原对象，调用方应按只读方式使用。</summary>
-    private static TestPilotPlan BindEnvironmentInputs(TestPilotPlan plan, TestPilotEnvironment? environment)
+    private static TestPilotPlan BindEnvironmentInputs(TestPilotPlan plan, TestPilotEnvironment? environment, TestPilotDataRow? row = null)
     {
         var bindings = InheritedHeaders(plan, environment);
+        if (row != null) foreach (var key in row.Values.Select(pair => pair.Key)) bindings.Remove(key);
         if (bindings.Count == 0) return plan;
         // 只在临时副本中填入环境值，保留原计划的 null，切换环境后才能重新绑定。
         return plan.WithParameters(plan.Parameters.Select(p => bindings.TryGetValue(p.Name, out var header)

@@ -4,10 +4,13 @@ export interface BatchItem {
   category: string
   environment: string
   steps: number
+  dataRows: { id: string; name: string; errors: string[] }[]
   errors: string[]
 }
 export interface Batch {
   projectId: string
+  coverageTarget?: string
+  diagnostic?: string
   revision: string
   items: BatchItem[]
 }

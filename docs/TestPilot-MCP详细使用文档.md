@@ -203,10 +203,10 @@ TESTPILOT_MCP_URL = "http://127.0.0.1:17881/api/testpilot/mcp"
 | `testpilot_get_apis` | 搜索接口、读取详情 | 只读 | 否 |
 | `testpilot_complete_descriptions` | 从源码展开响应结构、获取补说明上下文及保存说明 | context 可更新响应目录及计划待复核标记；save 写入说明 | 否 |
 | `testpilot_get_plan_context` | 读取计划、环境、生成记录及源码上下文 | 只读 | 否 |
-| `testpilot_save_plans` | 创建或更新计划，保存生成记录 | 原子写入 | 否 |
+| `testpilot_save_plans` | 预览、创建或更新计划，保存生成记录 | 预览不写入，保存时原子写入 | 否 |
 | `testpilot_validate_plan` | 检查已保存计划是否就绪 | 返回检查结果 | 否 |
 | `testpilot_execute_plan` | 启动单条计划的后台执行 | 创建任务及运行结果 | 是 |
-| `testpilot_execution` | 查询任务、读取历史报告、停止任务 | get 只读；stop 请求取消 | get 不发；stop 终止后续调用 |
+| `testpilot_execution` | 查询任务、历史分析、诊断、变更与测试点、停止任务 | record_diagnosis 写入结论，stop 请求取消，其余只读 | 否 |
 
 旧版 `apipilot_*` 名称不属于当前工具集合。客户端仍显示旧工具时，应核对运行版本并重新连接刷新定义。
 
@@ -534,7 +534,13 @@ Word、PDF、Excel 和外部平台内容由智能体通过自身能力读取，�
 
 保存校验检查结构、引用和类型一致性，不自动证明预期或源码分析的业务正确性。
 
+### 9.3 补测预览与确认
+
+在完整的保存请求中带上 `preview_only: true` 返回差异和 `previewRevision`。采集后补测同时传入 `supplement_batch_id`，限制旧计划仅追加数据组与映射。核对内容后，原样提交其余参数并以 `preview_revision` 替换 `preview_only`。版本或内容变化后须重新预览。
+
 ## 10. 计划、参数和步骤结构
+
+生成记录的 `points` 保存带来源的功能测试点。计划的 `checks` 将测试点映射到具体组、步骤和从 0 开始的断言序号。创建步骤的 `resource` 关联新 ID 与清理策略。字段和场景见[智能回归与测试数据管理](TestPilot智能回归与测试数据管理.md)。
 
 ### 10.1 计划字段
 
@@ -550,9 +556,38 @@ Word、PDF、Excel 和外部平台内容由智能体通过自身能力读取，�
 | `generationId` | 已有关联生成记录；新一轮生成时由服务器设置 |
 | `design` | 场景、操作、预期和来源摘要 |
 
-一条计划一个场景，不同计划不共享提取变量，也不应依赖另一条计划先创建的数据。相同流程的不同输入或预期应拆为独立计划。
+一条计划一个场景。相同步骤、身份和清理流程可复用公共输入和断言。提前终止、切换身份或改变清理方式的分支拆为独立计划。各计划与各组之间均不共享提取变量。
 
-不要提交 `dataRows`、`manual`、步骤级 `scenario` 或 JavaScript 前后置脚本；这些不是当前版本的计划编排方式。无法自动完成的必要流程应保留为生成缺口，不能删除后声称完整覆盖。
+#### 多组数据
+
+以下片段来自独立样例。计划须已声明整数参数 `library` 和步骤 `get`，请求查询参数引用 `{{library}}`，公共断言检查 HTTP 200。
+
+```json
+{
+  "dataRowsVersion": 1,
+  "dataRows": [
+    {
+      "id": "d1", "name": "标准查询", "enabled": true,
+      "goal": "验证第一个出口", "evidence": "CoverageSample Catalog.Query",
+      "values": { "library": 1 },
+      "assertions": { "get": [{ "kind": "jsonPath", "path": "$.result", "operator": "equals", "expected": "standard" }] }
+    },
+    {
+      "id": "d2", "name": "自定义查询", "enabled": true,
+      "goal": "验证另一出口", "evidence": "CoverageSample Catalog.Query",
+      "values": { "library": 2 },
+      "assertions": { "get": [{ "kind": "jsonPath", "path": "$.result", "operator": "equals", "expected": "custom" }] }
+    }
+  ]
+}
+```
+
+- 每条计划最多 50 组，全部启用组最多展开 1,000 步。编辑保持原 ID，复制分配新 ID。维护已有分组计划须显式提交版本和完整分组。无版本数据先展示转换差异，用户确认后在 `testpilot_save_plans` 顶层传 `confirm_conversion: true`。
+- `values` 只填已声明的差异参数，大小写一致。省略键继承公共值，`null` 清空，`""` 表示空字符串。文件使用公共参数，读取到的 `storedFile: true` 引用原样交回同一计划的同名参数。角色凭据由环境提供。
+- `assertions` 按步骤 ID 追加，公共断言始终执行。差异预期可以引用组参数。负例用 `allowInvalidInputSteps` 指定步骤并保留明确的失败断言。真实数据或预期未知时在组内 `pendingConfirmations` 字符串数组列出，选中该组时阻止执行。
+- `{{runKey}}` 可嵌入字符串参数，组内固定，换组或重跑时重新生成。写操作仍须确认数据隔离与清理策略。
+
+不要提交 `manual`、步骤级 `scenario` 或 JavaScript 前后置脚本；这些不是当前版本的计划编排方式。无法自动完成的必要流程应保留为生成缺口，不能删除后声称完整覆盖。
 
 ### 10.2 参数 parameters
 
@@ -578,7 +613,7 @@ Word、PDF、Excel 和外部平台内容由智能体通过自身能力读取，�
 
 参数名匹配 `^[A-Za-z_][A-Za-z0-9_]*$`，同计划内不重复。支持 `auto`、`string`、`integer`、`number`、`boolean`、`object`、`array`、`file`。
 
-`value: null` 表示待补，可以保存但通常阻止执行。数字、布尔、数组和对象用对应 JSON 类型；`choices` 提供允许值。参数值本身不能继续引用其他变量。
+`value: null` 表示待补，可以保存但通常阻止执行。数字、布尔、数组和对象用对应 JSON 类型；`choices` 提供允许值。字符串参数支持内置的 `{{runKey}}`，不能继续引用其他参数。
 
 整值引用 `"{{count}}"` 可保留其数字类型；`"prefix-{{count}}"` 属于字符串拼接。请求输入及断言 `expected` 都支持变量替换。
 
@@ -758,6 +793,14 @@ Word、PDF、Excel 和外部平台内容由智能体通过自身能力读取，�
 
 ## 12. 校验、执行、查询与停止
 
+网页批次完成后，可从运行的 `scope.batchId` 取得批次 ID。使用 `testpilot_execution` 查询批次时传以下参数，每页最多返回 100 行，按 `total` 递增 `offset`。普通批次的 `coverage.status` 为 `not_collected`。
+
+```json
+{ "action": "get", "project_id": "项目ID", "batch_id": "批次ID", "offset": 0 }
+```
+
+补测前核对构建、采集规则、环境和数据基线，结合源码列出触发条件、依赖数据、变更和重复项，保留原有人工预期。确认变更后再保存。受控采集从网页批量执行发起，MCP 不接收启动命令。详见[样例与限制](TestPilot多组数据与覆盖率验收.md)。
+
 ### 12.1 就绪校验
 
 调用 `testpilot_validate_plan`：
@@ -785,7 +828,9 @@ Word、PDF、Excel 和外部平台内容由智能体通过自身能力读取，�
 
 检查包括环境、参数、文件、接口、变量来源、断言结构、接口复查标记、业务待确认事项和不支持的旧计划结构。`valid: true` 表示就绪检查通过，不表示请求已发出。
 
-网页可以集中填写多条计划的输入；这里只改参数及所选环境，不编辑接口步骤和断言。公共认证从各自所选环境继承。
+`testpilot_validate_plan` 和 `testpilot_execute_plan` 均接受可选的 `data_row_ids`。仅重跑第二组时，两次调用都传 `"data_row_ids": ["d2"]`，执行时携带本次校验返回的 `revision`。省略选择会使用全部启用组。空数组、重复、停用或不存在的 ID 会被拒绝。校验同时返回 `scope.selectedIds`、`scope.enabledRows`、环境与计划版本和 `totalSteps`。计划、环境或选择发生变化须重新校验与确认。
+
+集中准备可修改公共参数、所选环境和已有组的差异输入。公共认证从各自所选环境继承。
 
 ### 12.2 明确启动执行
 
@@ -835,7 +880,7 @@ Word、PDF、Excel 和外部平台内容由智能体通过自身能力读取，�
 
 `executionId` 是后台任务 ID，`run.id` 是一次运行报告 ID，不可混用。传入 `execution_id` 时优先按任务读取；历史记录也受当前项目和保留范围限制。
 
-网页“执行记录”可以查看详情并导出 HTML 报告；“总览”展示每条计划最近一次结果。网页支持批量执行入口，当前 9 个 MCP 工具仍通过 `execute_plan` 执行单条计划。
+网页“执行记录”可以查看详情并导出 HTML 报告；“总览”展示每条计划最近一次完整范围的结果，局部运行在历史中单列。网页支持批量执行入口，当前 9 个 MCP 工具仍通过 `execute_plan` 执行单条计划。
 
 ### 12.4 停止任务
 
@@ -850,6 +895,12 @@ Word、PDF、Excel 和外部平台内容由智能体通过自身能力读取，�
 `stopped: true` 表示已请求停止，仍需继续查询最终状态。`stopped: false` 时结合 `status` 检查任务是否已结束、正在停止或找不到。停止会请求取消当前调用并阻止后续请求，但服务端已经收到的操作可能已生效；不能将停止视为数据库或文件事务回滚。
 
 服务重启会将未结束任务标记为中断。重新执行前先核对业务端已经产生的数据和状态，避免重复写入。
+
+### 12.5 历史分析、诊断与补测
+
+`testpilot_execution` 继续要求 `project_id`。通过 `history` 选择运行或批次，`compare` 传入 `baseline_id` 及目标 `run_id` 或 `batch_id`。失败时用 `diagnose` 取证，再用 `record_diagnosis` 携带诊断版本和结论回写。
+
+`impact` 支持工作区、指定提交和两版本间的变更分析。`resources` 只列出准备步骤与创建记录，手动清理需要到网页确认。`quality` 返回生成范围内的功能测试点和断言证据。`gaps` 按采集批次读取未命中行与分支。详见[动作参数与调用示例](TestPilot智能回归与测试数据管理.md)。
 
 ## 13. 认证、文件、轮询与下载
 
@@ -1123,7 +1174,7 @@ $toolListResponse.result.tools | Select-Object name, description
 | 公共token已填但仍提示待补 | 检查环境、真实请求头名及参数用途；正文/断言混用、冲突或明确填写值不自动继承 |
 | HTTP 200但业务失败 | 核对响应业务码和关键字段，检查实际认证、权限及输入；不能仅凭HTTP状态判断 |
 | 缺口或待确认规则阻止执行 | 补充可靠业务依据或所需能力后让智能体维护计划；填写账号无法解决业务规则缺失 |
-| 旧计划含数据行、人工步骤或多场景 | 保留原计划，让智能体整理为独立计划，并保留无法自动完成的缺口 |
+| 旧计划含无版本数据行、人工步骤或多场景 | 先预览并确认数据行转换。人工步骤或多场景请让智能体整理为独立计划，并保留无法自动完成的缺口 |
 | 下载超过2MB | 当前运行器会拒绝，换用有依据的其他验证能力或记录缺口 |
 | 停止后数据仍存在 | 已发送操作不会自动回滚；先查业务状态，不盲目重跑或删除 |
 | 查询不到执行任务或报告 | 检查当前项目、executionId/run.id是否混用，以及历史是否已超保留范围 |
@@ -1143,7 +1194,7 @@ $toolListResponse.result.tools | Select-Object name, description
 | [TestPilot.Api/Program.cs](../TestPilot.Api/Program.cs) | 监听地址、端口、数据目录、请求超时和重启处理 |
 | [Start-TestPilot.ps1](../scripts/Start-TestPilot.ps1) | 启动与运行构建目录 |
 | [McpController](../TestPilot.Api/Controllers/McpController.cs)、[McpConfiguration](../TestPilot.Api/Services/Mcp/McpConfigurationService.cs)、[McpStdio](../TestPilot.Api/Infrastructure/Mcp/TestPilotMcpStdio.cs) | HTTP 端点、JSON-RPC、连接配置与 stdio 桥接 |
-| [McpTools](../TestPilot.Api/Services/Mcp/Tools/ToolCatalog.cs)、[McpSchema](../TestPilot.Api/Services/Mcp/Tools/PlanSchema.cs)、[McpDispatcher](../TestPilot.Api/Services/Mcp/Tools/McpToolDispatcher.cs) | 八项工具的清单、参数结构与调用分派 |
+| [McpTools](../TestPilot.Api/Services/Mcp/Tools/ToolCatalog.cs)、[McpSchema](../TestPilot.Api/Services/Mcp/Tools/PlanSchema.cs)、[McpDispatcher](../TestPilot.Api/Services/Mcp/Tools/McpToolDispatcher.cs) | 九项工具的清单、参数结构与调用分派 |
 | [AgentInstructions](../TestPilot.Api/Services/Plans/Generation/TestPilotAgentInstructions.cs)、[CompactPolicy](../TestPilot.Api/Services/Plans/Generation/TestPilotCompactPolicy.cs) | 集成测试边界、现用计划规则和旧结构限制 |
 | [PlanGeneration](../TestPilot.Api/Services/Plans/Generation/PlanGenerationService.cs)、[PlanContext](../TestPilot.Api/Services/Plans/Generation/TestPilotPlanContext.cs)、[GenerationPolicy](../TestPilot.Api/Services/Plans/Generation/TestPilotGenerationPolicy.cs) | 测例与相关源码、版本检查、生成依据和原子保存 |
 | [Scans](../TestPilot.Api/Services/ApiCatalog/TestPilotScans.cs)、[ProjectScanner](../TestPilot.Api/Services/ApiCatalog/TestPilotProjectScanner.cs) | 项目发现、构建导出、扫描预览、提交及变更影响 |

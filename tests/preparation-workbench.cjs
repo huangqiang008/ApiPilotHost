@@ -45,7 +45,12 @@ module.exports=async function preparationChecks({page,api,context,save,plan,step
  await page.locator('#save-all-preparations').click();await page.getByText('已保存 3 条计划并重新检查，尚未执行测试',{exact:true}).waitFor();
  const persisted=(await context({plan_id:a})).plan;assert.equal(persisted.parameters[0].value,0);assert.equal(persisted.parameters[1].value,false);assert.deepEqual(persisted.parameters[2].value,{mode:'isolated',flags:[1,2]});assert.equal(persisted.parameters[3].value,null);
  assert.equal((await context({plan_id:b})).plan.parameters[1].value,true);
- assert.equal((await context({plan_id:f})).plan.parameters[0].value.base64,Buffer.from('prepared-file').toString('base64'));
+ const verifyReference=async()=>{
+  const reference=(await context({plan_id:f})).plan.parameters[0].value;
+  assert.equal(reference.storedFile,true);assert.equal(reference.fileName,'shared.txt');assert.equal(reference.base64,undefined);
+  assert.equal((await api('plans/'+f+'/validate','POST')).valid,true);
+ };
+ await verifyReference();
  const metadata=await api('preparations');assert.equal(metadata.items.find(i=>i.planId===f).parameters[0].value.base64,undefined);
  await page.locator('label:has(#input-only-blocked)').click();assert.ok((await first.locator('[data-input-status]').innerText()).includes('已就绪'));
  // Existing file bytes must survive an environment-only edit without being returned by overview.
@@ -57,7 +62,7 @@ module.exports=async function preparationChecks({page,api,context,save,plan,step
  await first.getByText('请输入合法的 integer 值',{exact:true}).waitFor();
  assert.equal((await context({plan_id:a})).plan.parameters[0].value,0);
  await file.locator('[data-save-one]').click();await page.getByText('已保存 1 条计划并重新检查，尚未执行测试',{exact:true}).waitFor();
- assert.equal((await context({plan_id:f})).plan.parameters[0].value.base64,Buffer.from('prepared-file').toString('base64'));
+ await verifyReference();
  assert.equal(await first.locator('[data-param="0"]').inputValue(),'1e');
  await first.locator('[data-param="0"]').fill('9');
  const edited=await context({plan_id:a});edited.plan.description='智能体并发修改';await save([edited.plan],edited);

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CoveragePanel from './CoveragePanel.vue'
 import { getExecution, stopExecution } from '../api/executions'
 import { ElButton, ElTable, ElTableColumn } from 'element-plus'
 import { onMounted, onUnmounted, shallowRef, computed } from 'vue'
@@ -44,6 +45,7 @@ onUnmounted(() => {
         {{ count('passed') }} 条通过 · {{ count('failed') }} 条失败 · {{ count('queued') }} 条等待 ·
         {{ count('cancelled') }} 条取消
       </p>
+      <CoveragePanel v-if="task.status !== 'running' && !task.persistencePending" :batch-id="batch.id" />
       <el-table :data="batch.items" size="small">
         <el-table-column label="计划" prop="name" min-width="140" />
         <el-table-column label="结果" width="160">
@@ -66,6 +68,10 @@ onUnmounted(() => {
       {{ task.run.steps.length }} / {{ task.run.totalSteps }} 步 · {{ task.run.currentStepName }}
     </p>
     <p v-else>{{ batch ? '等待启动下一条计划…' : '准备执行…' }}</p>
+    <p v-if="task.run?.dataRows?.length">
+      {{ task.run.dataRows.filter((r) => r.status === 'passed').length }} /
+      {{ task.run.dataRows.length }} 组通过
+    </p>
     <p v-if="task.persistencePending" class="fail">报告暂未保存，正在重试写入。</p>
     <p v-if="task.error" class="fail">{{ task.error }}</p>
     <div class="actions">

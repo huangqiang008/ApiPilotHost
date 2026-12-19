@@ -40,10 +40,10 @@ async function hostReady() {
 
 async function startHost() {
   if (await hostReady()) {
-    console.log('复用已运行的 TestPilot 预览后端', target)
+    console.log('复用已运行的 TestPilot 后端，使用该服务的工作区', target)
     return
   }
-  console.log('正在构建 TestPilot 预览后端…')
+  console.log('正在构建 TestPilot 隔离预览后端（SQLite）', target)
   execFileSync('dotnet', ['build', 'TestPilot.Api/TestPilot.Api.csproj', '-o', output, '-v:q'], {
     cwd: repo,
     stdio: 'inherit',
@@ -63,6 +63,13 @@ async function startHost() {
       '127.0.0.1',
       '--Port',
       backend.port,
+      // 预览库和附件必须共用预览目录，不能继承正式工作区的数据库连接。
+      '--Database:Provider',
+      'Sqlite',
+      '--Database:ConnectionString',
+      'Pooling=False',
+      '--Database:AutoCreateTables',
+      'true',
       '--OpenApiPath',
       join(repo, 'docs', 'api', 'openapi.json'),
     ],

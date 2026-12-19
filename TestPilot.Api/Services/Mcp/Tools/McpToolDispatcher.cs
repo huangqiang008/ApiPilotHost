@@ -29,7 +29,7 @@ internal sealed class McpToolDispatcher(
             "testpilot_complete_descriptions" => await descriptionsTool.HandleAsync(args, ct),
             "testpilot_get_plan_context" => await generation.ContextAsync(args, ct),
             "testpilot_save_plans" => await generation.SaveAsync(args, ct),
-            "testpilot_validate_plan" => await plans.ValidateAsync(ToolArguments.RequiredString(args, "plan_id"), ct, ToolArguments.RequiredString(args, "project_id")) ?? throw new KeyNotFoundException("计划不存在。"),
+            "testpilot_validate_plan" => await plans.ValidateAsync(ToolArguments.RequiredString(args, "plan_id"), ct, ToolArguments.RequiredString(args, "project_id"), ToolArguments.RowIds(args)) ?? throw new KeyNotFoundException("计划不存在。"),
             "testpilot_execute_plan" => await executeTool.HandleAsync(args, ct),
             "testpilot_execution" => await executionTool.HandleAsync(args, ct),
             _ => throw new ArgumentException("当前版本不支持此MCP工具，请刷新工具列表。")

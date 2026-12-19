@@ -7,9 +7,19 @@ internal sealed class PreparationService(IPlanningRepository store) : IPreparati
     /// <summary>在传入计划上应用环境、输入和可选的步骤角色，再校验文件和计划结构。</summary>
     /// <remarks>此方法先修改对象再校验。调用方应传入工作区写入副本，并将异常传出写回调以放弃整次提交。</remarks>
     private static void ApplyPreparation(TestPilotPlan plan, string revision, string environmentId, Dictionary<string, JsonNode?> values, TestPilotWorkspace workspace,
-        Dictionary<string, string>? authRoles = null)
+        Dictionary<string, string>? authRoles = null, List<TestPilotDataRow>? rows = null, int? rowsVersion = null,
+        bool confirmConversion = false)
     {
         if (revision != RevisionHash.Plan(workspace.ProjectId, plan)) throw new InvalidOperationException("计划已被智能体或其他页面修改，请刷新后重新填写：" + plan.Name);
+        if (rows != null)
+        {
+            if (rowsVersion != 1 || plan.DataRowsVersion is not (null or 1))
+                throw new ArgumentException("仅支持 dataRowsVersion=1。");
+            if (plan.DataRows.Count > 0 && plan.DataRowsVersion == null && !confirmConversion)
+                throw new ArgumentException("请先预览并确认旧数据转换。");
+            plan.DataRowsVersion = rowsVersion;
+            plan.DataRows = rows;
+        }
         var unsupported = TestPilotCompactPolicy.Unsupported(plan);
         if (unsupported.Count > 0) throw new ArgumentException(string.Join("；", unsupported));
         if (values is null || values.Keys.Any(k => !plan.Parameters.Any(p => p.Name == k))) throw new ArgumentException("只能填写计划已声明的参数。");
@@ -61,7 +71,7 @@ internal sealed class PreparationService(IPlanningRepository store) : IPreparati
             TestPilotRunner.InheritedHeaders(plan, workspace.Environments.FirstOrDefault(e => e.Id == plan.EnvironmentId)),
             TestPilotCompactPolicy.Unsupported(plan), TestPilotRunner.ValidateForExecution(plan, workspace),
             plan.Design?.PendingConfirmations ?? new(),
-            ParameterSources(plan, workspace))));
+            ParameterSources(plan, workspace), plan.DataRowsVersion, plan.DataRows)));
 
     // 参数类型推断只需要占位符所在的结构和请求模型，不向集中准备页发送实际请求值。
     private static IEnumerable<ParameterSourceDto> ParameterSources(TestPilotPlan plan, TestPilotWorkspace workspace)
@@ -104,7 +114,7 @@ internal sealed class PreparationService(IPlanningRepository store) : IPreparati
         foreach (var item in request.Items)
         {
             var plan = workspace.Plans.FirstOrDefault(p => p.Id == item.PlanId) ?? throw new KeyNotFoundException("计划不存在于当前项目。");
-            ApplyPreparation(plan, item.Revision, item.EnvironmentId, item.Values, workspace);
+            ApplyPreparation(plan, item.Revision, item.EnvironmentId, item.Values, workspace, rows: item.DataRows, rowsVersion: item.DataRowsVersion, confirmConversion: item.ConfirmConversion);
         }
     }
 
@@ -159,10 +169,10 @@ internal sealed class PreparationService(IPlanningRepository store) : IPreparati
                 var plan = workspace.Plans.FirstOrDefault(p => p.Id == id) ?? throw new KeyNotFoundException("计划不存在。");
                 if (request.AuthRoles is null) throw new ArgumentException("执行角色配置不能为null。");
                 // 旧客户端保存普通参数时可能没有环境版本。修改步骤角色依赖环境中的角色列表，此时必须核对版本。
-                if ((request.AuthRoles.Count > 0 && request.EnvironmentRevision is null) ||
+                if (((request.AuthRoles.Count > 0 || request.DataRows != null) && request.EnvironmentRevision is null) ||
                     (request.EnvironmentRevision is not null && request.EnvironmentRevision != RevisionHash.Environment(workspace)))
                     throw new InvalidOperationException("环境配置已变化，请刷新后重新选择执行角色。");
-                ApplyPreparation(plan, request.Revision, request.EnvironmentId, request.Values, workspace, request.AuthRoles);
+                ApplyPreparation(plan, request.Revision, request.EnvironmentId, request.Values, workspace, request.AuthRoles, request.DataRows, request.DataRowsVersion, request.ConfirmConversion);
                 return SinglePreparation(workspace, plan);
             }, ct);
             return result;

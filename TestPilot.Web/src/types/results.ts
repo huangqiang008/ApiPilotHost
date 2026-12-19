@@ -1,4 +1,13 @@
 export interface Run {
+  scope?: {
+    planRevision: string
+    environmentRevision: string
+    batchId?: string
+    partial: boolean
+    enabledRows: number
+    mode: string
+  }
+  dataRows: { id: string; name: string; status: string; elapsedMs: number }[]
   summaryOnly?: boolean
   id: string
   planId: string
@@ -21,9 +30,19 @@ export interface Run {
     url: string
     elapsedMs: number
     authRole?: string
+    dataRowId?: string
     dataRowName?: string
     error?: string
     responseBody: unknown
-    assertions: { passed: boolean; message?: string; error?: string; actual: unknown }[]
+    assertions: {
+      passed: boolean
+      message?: string
+      error?: string
+      actual: unknown
+      expected?: unknown
+      path?: string
+      kind?: string
+      operator?: string
+    }[]
   }[]
 }

@@ -26,12 +26,25 @@ internal static partial class TestPilotGenerationPolicy
             if (!ids.Add(source.Id) || source.Kind is not ("requirement" or "design" or "testCase" or "contract" or "sourceCode")) throw new ArgumentException("来源ID重复或kind无效。");
         }
         if (generation.Mode == "testCases" && !generation.Sources.Any(s => s.Kind == "testCase")) throw new ArgumentException("已有用例模式须保留testCase来源（用例编号/位置及版本）。");
+        var points = new HashSet<string>();
+        if (generation.Points == null || generation.Points.Count > 300) throw new ArgumentException("每次最多生成 300 个测试点。");
+        foreach (var point in generation.Points)
+        {
+            if (point == null || !points.Add(point.Id) || point.SourceIds is not { Count: > 0 } || point.SourceIds.Any(id => !ids.Contains(id)))
+                throw new ArgumentException("测试点重复或未关联有效来源。");
+            Text(point.Id, "测试点 ID", 100);
+            Text(point.Title, "测试点", 500);
+            Text(point.Expected, "可观察预期", 2000);
+        }
         foreach (var gap in generation.Gaps) { Text(gap.Scenario, "缺口场景", 500); Text(gap.Reason, "缺口原因", 2000); Text(gap.Impact, "缺口影响", 2000); }
     }
 
     /// <summary>核对单条计划的设计依据与本轮来源。未确认的业务规则允许保留，但由执行预检阻止启动。</summary>
     internal static void ValidateDesign(TestPilotPlan plan, TestPilotGeneration? generation)
     {
+        if (plan.Checks == null || plan.Checks.Count > 500 || plan.Checks.Any(c => c == null ||
+            generation?.Points.Any(p => p.Id == c.PointId) != true))
+            throw new ArgumentException("计划的检查项须关联本轮测试点，最多 500 条。");
         var design = plan.Design;
         if (design is null)
         {

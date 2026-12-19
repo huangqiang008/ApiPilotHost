@@ -18,7 +18,7 @@ internal static class ProjectStorageChecks
             var store = new TestPilotStore();
             var settings = store.Settings;
             using var db = settings.Database.Open();
-            Check(db.DbMaintenance.GetTableInfoList(false).Count(t => t.Name.StartsWith("av_")) == 15, "表结构不完整");
+            Check(db.DbMaintenance.GetTableInfoList(false).Count(t => t.Name.StartsWith("av_")) == TestPilotDatabase.Tables.Count && db.DbMaintenance.IsAnyTable("av_execution_scope", false), "表结构不完整");
             TestPilotPlan Plan(string id) => new()
             {
                 Id = id, Name = id, EnvironmentId = "local",

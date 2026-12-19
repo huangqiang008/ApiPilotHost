@@ -22,10 +22,10 @@ public sealed class TestPilotExecutions(TestPilotStore store, IServiceScopeFacto
     // 并发上限检查和任务登记必须串行完成，后台执行本身不持有这把锁。
     private readonly SemaphoreSlim startGate = new(1, 1);
     private static T Copy<T>(T value) => JsonSerializer.Deserialize<T>(JsonSerializer.SerializeToUtf8Bytes(value))!;
-    internal static string SingleRevision(TestPilotWorkspace workspace, TestPilotPlan plan) =>
+    internal static string SingleRevision(TestPilotWorkspace workspace, TestPilotPlan plan, List<string>? selected = null) =>
         Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
         {
-            workspace.ProjectId, plan,
+            workspace.ProjectId, plan, selected, mode = "normal",
             environment = workspace.Environments.FirstOrDefault(e => e.Id == plan.EnvironmentId),
             apis = plan.Steps.Where(s => s.ApiSnapshot is null)
                 .Select(step => workspace.Apis.FirstOrDefault(a => a.Id.Equals(step.ApiId, StringComparison.OrdinalIgnoreCase))),
@@ -39,6 +39,18 @@ public sealed class TestPilotExecutions(TestPilotStore store, IServiceScopeFacto
     /// <summary>计算批量确认页的版本。计划、环境或接口定义变更后须重新确认，新增历史报告不影响版本。</summary>
     internal static string BatchRevision(TestPilotWorkspace workspace) => Convert.ToHexString(SHA256.HashData(
         JsonSerializer.SerializeToUtf8Bytes(new { workspace.ProjectId, workspace.Plans, workspace.Environments, workspace.Apis, workspace.Schemas })));
+
+    internal static string ConfirmedBatchRevision(TestPilotWorkspace workspace, TestPilotExecutionRequest request, CoverageBuild? build)
+    {
+        if (request.Mode is not ("coverage" or "normal") || request.DataRowIds != null ||
+            request.Selections?.Any(pair => !request.PlanIds.Contains(pair.Key) || pair.Value == null) == true)
+            throw new ArgumentException("执行模式或数据组选择无效。");
+        if (request.Mode == "normal" && request.Selections == null)
+            return BatchRevision(workspace);
+        return Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new {
+            Revision = BatchRevision(workspace), request.PlanIds, request.Mode, request.Selections, build?.Fingerprint
+        })));
+    }
 
     /// <summary>校验任务并持久化启动记录，登记到内存后交给后台执行。返回的 ID 用于后续查询或停止任务。</summary>
     /// <remarks>ct 只控制启动阶段。后台任务有独立的取消源和服务作用域，不能依赖发起请求的生命周期。</remarks>
@@ -61,8 +73,6 @@ public sealed class TestPilotExecutions(TestPilotStore store, IServiceScopeFacto
                 TestPilotSuite? suite = null;
                 if (request.Kind == "batch")
                 {
-                    if (request.Revision != BatchRevision(workspace))
-                        throw new Conflict("项目、计划或环境已变化，请重新打开批量执行页面确认。");
                     if (request.PlanIds is null || request.PlanIds.Count is < 1 or > 100 || request.PlanIds.Any(string.IsNullOrWhiteSpace) || request.PlanIds.Distinct().Count() != request.PlanIds.Count)
                         throw new ArgumentException("每批请选择1–100条不重复的计划。");
                     // 临时批次借用测试集的顺序执行逻辑，不加入工作区的已保存测试集。
@@ -70,19 +80,21 @@ public sealed class TestPilotExecutions(TestPilotStore store, IServiceScopeFacto
                 }
                 if (request.Kind == "plan" && plan is not null)
                 {
-                    if (request.Revision != SingleRevision(workspace, plan))
+                    if (request.Mode != "normal" || request.Selections != null || request.Revision != SingleRevision(workspace, plan, request.DataRowIds))
                         throw new Conflict("计划或环境已变化，请重新校验并确认执行目标。");
-                    single = new(plan, workspace);
+                    single = new(plan, workspace, request.DataRowIds);
                     if (single.Errors.Count > 0) throw new InvalidOperationException(string.Join("；", single.Errors));
                 }
                 else if (suite is not null)
                 {
-                    batch = TestPilotSuites.Preflight.Prepare(suite, workspace);
+                    batch = TestPilotSuites.Preflight.Prepare(suite, workspace, request);
+                    if (request.Revision != ConfirmedBatchRevision(workspace, request, batch.Run.Coverage.Build))
+                        throw new Conflict("项目、计划、数据组、模式、构建或环境已变化，请重新确认。");
                 }
                 else throw new ArgumentException("计划或测试集不存在。");
 
                 var record = new TestPilotExecution { ProjectId = workspace.ProjectId, Kind = request.Kind, TargetId = request.TargetId,
-                    Name = single?.Plan.Name ?? batch!.Run.Name,
+                    Scope = single?.Scope, Name = single?.Plan.Name ?? batch!.Run.Name,
                     SuiteRun = request.Kind == "batch" ? Copy(batch!.Run) : null };
                 target.Executions.Insert(0, Copy(record));
                 store.Settings.TrimExecutions(target.Executions);
@@ -101,6 +113,14 @@ public sealed class TestPilotExecutions(TestPilotStore store, IServiceScopeFacto
     private async Task ExecuteAsync(Active current, TestPilotRunner.Preflight? single, TestPilotSuites.Preflight? batch)
     {
         var execution = current.Value;
+        // 只记录每组开始时的脱敏摘要。服务异常退出后标记中断，不能重放请求。
+        Task Checkpoint(TestPilotRun report) => Persist(() => store.WriteAsync(s =>
+        {
+            var workspace = s.Projects.First(p => p.Id == execution.ProjectId).Workspace;
+            workspace.Executions.Single(e => e.Id == execution.Id).Checkpoint = report;
+            return true;
+        }, projectId: execution.ProjectId, historyOnly: true));
+
         // 磁盘暂时不可写时只重试同一份报告或终态。绝不再次调用业务步骤。
         async Task Persist(Func<Task> save)
         {
@@ -128,14 +148,14 @@ public sealed class TestPilotExecutions(TestPilotStore store, IServiceScopeFacto
                 if (single is not null)
                 {
                     var run = await scope.ServiceProvider.GetRequiredService<TestPilotRunner>().RunPreparedAsync(
-                        single, current.Cancellation.Token, r => { lock (current.Gate) execution.Run = r; }, deferSave: true);
+                        single, current.Cancellation.Token, r => { lock (current.Gate) execution.Run = r; }, deferSave: true, checkpoint: Checkpoint);
                     lock (current.Gate) { execution.Run = run; execution.Status = run.Status; execution.PersistencePending = true; }
                 }
                 else
                 {
                     var result = await scope.ServiceProvider.GetRequiredService<TestPilotSuites>().RunPreparedAsync(
                         batch!, current.Cancellation.Token,
-                        (s, r) => { lock (current.Gate) { execution.SuiteRun = Copy(s); execution.Run = r; } }, Persist);
+                        (s, r) => { lock (current.Gate) { execution.SuiteRun = Copy(s); execution.Run = r; } }, Persist, Checkpoint);
                     lock (current.Gate) { execution.SuiteRun = result; execution.Status = result.Status; execution.PersistencePending = true; }
                 }
             }
@@ -174,7 +194,7 @@ public sealed class TestPilotExecutions(TestPilotStore store, IServiceScopeFacto
         {
             logger?.LogError(e, "无法保存任务 {Id} 的最终状态", execution.Id);
             // 若完整报告无法序列化，仍尝试把启动记录标记为失败，避免项目一直被占用。
-            var failure = new TestPilotExecution { Id = execution.Id, ProjectId = execution.ProjectId, Kind = execution.Kind,
+            var failure = new TestPilotExecution { Scope = execution.Scope, Id = execution.Id, ProjectId = execution.ProjectId, Kind = execution.Kind,
                 Name = execution.Name, TargetId = execution.TargetId, StartedAt = execution.StartedAt, FinishedAt = DateTimeOffset.UtcNow,
                 Status = "failed", Error = "任务终态保存失败：" + e.Message };
             lock (current.Gate) current.Value = failure;

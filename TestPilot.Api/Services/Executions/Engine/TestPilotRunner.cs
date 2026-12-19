@@ -70,7 +70,7 @@ public sealed partial class TestPilotRunner
         var step = new TestPilotStep { Id = "try_" + Guid.NewGuid().ToString("N"), ApiId = api.Id, Name = api.Name, Input = input };
         // 网页调试只发送一次，不参与计划轮询、提取和报告保存。
         var result = await SendStepAsync(step, api, environment, variables, cancellationToken, debug: true);
-        RedactStep(result);
+        RedactStep(result, Secrets(environment));
         return result;
     }
 
@@ -101,19 +101,27 @@ public sealed partial class TestPilotRunner
         internal TestPilotPlan Plan { get; }
         internal List<string> Errors { get; }
 
-        internal Preflight(TestPilotPlan plan, TestPilotWorkspace workspace)
+        internal List<BoundGroup> Groups { get; }
+        internal RunScope Scope { get; }
+
+        internal Preflight(TestPilotPlan plan, TestPilotWorkspace workspace, List<string>? selected = null,
+            string? batchId = null, string mode = "normal")
         {
             Workspace = workspace;
-            Errors = Validate(plan, workspace, out var boundPlan);
-            Plan = boundPlan;
+            Plan = plan;
+            Errors = Validate(plan, workspace, out var groups, selected: selected);
+            Groups = groups;
+            Scope = new(RevisionHash.Plan(workspace.ProjectId, plan), RevisionHash.Environment(workspace),
+                batchId, plan.DataRows?.Count(r => r?.Enabled == true) ?? 0, groups.Where(g => g.Row != null).Select(g => g.Row!.Id).ToList(), mode);
         }
     }
 
-    internal async Task<TestPilotRun> RunPreparedAsync(Preflight snapshot, CancellationToken cancellationToken, Action<TestPilotRun>? progress = null, bool deferSave = false, Func<Func<Task>, Task>? persist = null)
+    internal async Task<TestPilotRun> RunPreparedAsync(Preflight snapshot, CancellationToken cancellationToken, Action<TestPilotRun>? progress = null, bool deferSave = false, Func<Func<Task>, Task>? persist = null, Func<TestPilotRun,Task>? checkpoint = null)
     {
         if (snapshot.Errors.Count > 0) throw new InvalidOperationException("执行计划校验失败：" + string.Join("；", snapshot.Errors));
 
         var environment = snapshot.Workspace.Environments.First(item => item.Id == snapshot.Plan.EnvironmentId);
+        var secrets = Secrets(environment);
         var apis = snapshot.Plan.Steps.Any(s => s.ApiSnapshot is null)
             ? snapshot.Workspace.Apis.ToDictionary(api => api.Id, StringComparer.OrdinalIgnoreCase) : null;
         var run = new TestPilotRun
@@ -125,7 +133,8 @@ public sealed partial class TestPilotRunner
             EnvironmentId = environment.Id,
             EnvironmentName = environment.Name,
             StartedAt = DateTimeOffset.UtcNow,
-            TotalSteps = TestPilotDataRows.StepCount(snapshot.Plan),
+            Scope = snapshot.Scope,
+            TotalSteps = snapshot.Groups.Sum(g => g.Plan.Steps.Count),
             Status = "running",
             Passed = true
         };
@@ -134,7 +143,7 @@ public sealed partial class TestPilotRunner
             ["PlanId"] = run.PlanId,
             ["RunId"] = run.Id
         });
-        run.DataRows = snapshot.Plan.DataRows.Where(r => r.Enabled).Select(r => new TestPilotDataRowResult { Id = r.Id, Name = r.Name }).ToList();
+        run.DataRows = snapshot.Groups.Select(g => g.Row).OfType<TestPilotDataRow>().Select(r => new TestPilotDataRowResult { Id = r.Id, Name = r.Name }).ToList();
         void Publish()
         {
             if (progress is null) return;
@@ -147,20 +156,22 @@ public sealed partial class TestPilotRunner
 
         try
         {
-            // 普通计划用一个空行标记进入循环一次。旧数据行逻辑仅为兼容保留，当前执行入口已由 CompactPolicy 拦截。
-            var rows = snapshot.Plan.DataRows.Count == 0 ? new List<TestPilotDataRow?> { null }
-                : snapshot.Plan.DataRows.Where(r => r.Enabled).Cast<TestPilotDataRow?>().ToList();
-            foreach (var row in rows)
+            // 直接消费预检绑定的副本，避免重新展开时丢失环境凭据。
+            foreach (var (row, plan, _) in snapshot.Groups)
             {
                 currentRow = row;
                 cancellationToken.ThrowIfCancellationRequested();
-                var plan = row is null ? snapshot.Plan : TestPilotDataRows.Materialize(snapshot.Plan, row);
                 var rowResult = row is null ? null : run.DataRows.First(r => r.Id == row.Id);
-                if (rowResult is not null) rowResult.Status = "running";
+                if (rowResult is not null)
+                {
+                    rowResult.Status = "running";
+                    if (checkpoint != null) await checkpoint(run.Summary());
+                }
                 var rowClock = System.Diagnostics.Stopwatch.StartNew();
                 var firstResult = run.Steps.Count;
+                var runKey = row is null ? run.Id[4..16] : Guid.NewGuid().ToString("N")[..12];
                 var parameterValues = plan.Parameters.Where(p => p.Value is not null)
-                    .ToDictionary(p => p.Name, p => ParameterValue(p, run.Id[4..16]), StringComparer.OrdinalIgnoreCase);
+                    .ToDictionary(p => p.Name, p => ParameterValue(p, runKey), StringComparer.OrdinalIgnoreCase);
                 variables = PlanVariables(environment, parameterValues);
                 var rowCompleted = false;
                 try
@@ -186,14 +197,48 @@ public sealed partial class TestPilotRunner
                             });
                             continue;
                         }
+                        var owner = plan.Steps.Find(s => s.Resource?.CleanupStepId == step.Id);
+                        var resourceIndex = owner == null ? -1 : run.Resources.FindIndex(r => r.RowId == row?.Id && r.StepId == owner.Id);
+                        if (owner != null && (owner.Resource!.Policy == "manual" || resourceIndex < 0 || run.Resources[resourceIndex].Key == null))
+                        {
+                            run.Steps.Add(new TestPilotStepResult { StepId = step.Id, ApiId = step.ApiId, Name = step.Name,
+                                DataRowId = row?.Id, DataRowName = row?.Name, Skipped = true,
+                                Error = resourceIndex >= 0 && run.Resources[resourceIndex].Key != null
+                                    ? "已登记资源，等待手动清理。" : "未确认本组创建的新 ID，未发起清理。" });
+                            continue;
+                        }
                         run.CurrentStepId = step.Id; run.CurrentStepName = row is null ? step.Name : row.Name + " / " + step.Name;
                         Publish();
                         // 优先使用保存计划时冻结的定义，只有缺少快照的步骤才查询目录。此顺序应与 ValidateSingle 一致。
                         var api = step.ApiSnapshot ?? apis![step.ApiId];
+                        if (resourceIndex >= 0)
+                        {
+                            // 清理请求可能已在远端生效。中途退出时不再提供一键重发。
+                            run.Resources[resourceIndex] = run.Resources[resourceIndex] with {
+                                Status = "unknown", Detail = "清理结果尚未确认，请核对远端状态。" };
+                            if (checkpoint != null) await checkpoint(run.Summary());
+                            cancellationToken.ThrowIfCancellationRequested();
+                        }
                         var result = await ExecuteStepAsync(step, api, environment, variables, cancellationToken, parameterValues);
                         result.DataRowId = row?.Id; result.DataRowName = row?.Name;
-                        RedactStep(result);
+                        RedactStep(result, secrets);
                         run.Steps.Add(result);
+                        if (step.Resource != null && result.RequestSent)
+                        {
+                            var asset = Track(step, row?.Id, result, parameterValues, secrets);
+                            run.Resources.Add(asset);
+                            if (asset.Key == null)
+                            {
+                                result.Passed = false;
+                                result.Error ??= asset.Detail;
+                            }
+                        }
+                        if (resourceIndex >= 0)
+                            run.Resources[resourceIndex] = run.Resources[resourceIndex] with {
+                                Status = result.Passed && result.StatusCode is >= 200 and < 300 ? "cleaned" :
+                                    result.RequestSent && result.StatusCode == null ? "unknown" : "failed",
+                                Detail = result.Error ?? $"HTTP {result.StatusCode}" };
+                        if (checkpoint != null && (step.Resource != null || resourceIndex >= 0)) await checkpoint(run.Summary());
                         if (!result.Passed)
                         {
                             run.Passed = false;
@@ -201,6 +246,7 @@ public sealed partial class TestPilotRunner
                         }
                         Publish();
                     }
+                    cancellationToken.ThrowIfCancellationRequested();
                     rowCompleted = true;
                 }
                 finally
@@ -208,8 +254,8 @@ public sealed partial class TestPilotRunner
                     if (rowResult is not null)
                     {
                         rowResult.ElapsedMs = rowClock.ElapsedMilliseconds;
-                        rowResult.Status = cancellationToken.IsCancellationRequested ? "cancelled" : rowCompleted && run.Steps.Skip(firstResult).All(s => s.Passed || s.Skipped) ? "passed" : "failed";
-                        rowResult.Variables = variables.ToDictionary(p => p.Key, p => SensitiveNames.Contains(p.Key) || plan.Parameters.Any(x => x.Name.Equals(p.Key, StringComparison.OrdinalIgnoreCase)) ? "***" : Truncate(p.Value, 2048), StringComparer.OrdinalIgnoreCase);
+                        rowResult.Status = cancellationToken.IsCancellationRequested ? "cancelled" : !rowCompleted ? "interrupted" : run.Steps.Skip(firstResult).All(s => s.Passed || s.Skipped) ? "passed" : "failed";
+                        rowResult.Variables = variables.ToDictionary(p => p.Key, p => SensitiveNames.Contains(p.Key) || plan.Parameters.Any(x => x.Name.Equals(p.Key, StringComparison.OrdinalIgnoreCase)) ? "***" : Truncate(Mask(p.Value, secrets), 2048), StringComparer.OrdinalIgnoreCase);
                         Publish();
                     }
                 }
@@ -220,14 +266,14 @@ public sealed partial class TestPilotRunner
         {
             run.Passed = false;
             run.Status = "cancelled";
-            foreach (var row in run.DataRows.Where(r => r.Status == "queued")) row.Status = "cancelled";
-            if (run.Steps.Count == 0 || run.Steps[^1].Error is null)
+            foreach (var row in run.DataRows.Where(r => r.Status == "queued")) row.Status = "not_run";
+            if (run.Steps.Count == 0 || run.Steps[^1].Error?.Contains("可能残留测试数据") != true)
             {
                 run.Steps.Add(new TestPilotStepResult
                 {
                     DataRowId = currentRow?.Id,
                     DataRowName = currentRow?.Name,
-                    Error = "执行计划已取消。",
+                    Error = "执行计划已取消，后续请求和清理已停止，可能残留测试数据。",
                     Name = "执行取消",
                     Passed = false
                 });
@@ -241,7 +287,7 @@ public sealed partial class TestPilotRunner
             {
                 DataRowId = currentRow?.Id,
                 DataRowName = currentRow?.Name,
-                Error = exception.Message,
+                Error = Mask(exception.Message, secrets),
                 Name = "执行器错误",
                 Passed = false
             });
@@ -252,11 +298,11 @@ public sealed partial class TestPilotRunner
             run.ElapsedMs = stopwatch.ElapsedMilliseconds;
             run.FinishedAt = DateTimeOffset.UtcNow;
             run.Status = run.Status == "cancelled" ? "cancelled" : run.Passed ? "passed" : "failed";
-            foreach (var row in run.DataRows.Where(r => r.Status is "running" or "queued")) row.Status = run.Status == "cancelled" ? "cancelled" : "failed";
+            foreach (var row in run.DataRows.Where(r => r.Status is "running" or "queued")) row.Status = row.Status == "queued" ? "not_run" : run.Status == "cancelled" ? "cancelled" : "interrupted";
             run.CurrentStepId = null; run.CurrentStepName = null;
             run.Variables = variables.ToDictionary(
                 item => item.Key,
-                item => SensitiveNames.Contains(item.Key) || snapshot.Plan.Parameters.Any(p => p.Name.Equals(item.Key, StringComparison.OrdinalIgnoreCase)) ? "***" : Truncate(item.Value, 2048),
+                item => SensitiveNames.Contains(item.Key) || snapshot.Plan.Parameters.Any(p => p.Name.Equals(item.Key, StringComparison.OrdinalIgnoreCase)) ? "***" : Truncate(Mask(item.Value, secrets), 2048),
                 StringComparer.OrdinalIgnoreCase);
 
             if (!deferSave)

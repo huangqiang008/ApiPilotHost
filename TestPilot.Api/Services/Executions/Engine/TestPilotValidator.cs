@@ -29,25 +29,72 @@ public sealed partial class TestPilotRunner
     private static List<string> Validate(TestPilotPlan plan, TestPilotWorkspace workspace, bool forExecution = true) =>
         Validate(plan, workspace, out _, forExecution);
 
-    private static List<string> Validate(TestPilotPlan plan, TestPilotWorkspace workspace, out TestPilotPlan boundPlan, bool forExecution = true)
+    internal sealed record BoundGroup(TestPilotDataRow? Row, TestPilotPlan Plan, List<string> Errors);
+
+    private static List<string> Validate(TestPilotPlan plan, TestPilotWorkspace workspace, out List<BoundGroup> groups,
+        bool forExecution = true, List<string>? selected = null)
     {
-        boundPlan = plan;
+        groups = [];
         var errors = TestPilotDataRows.CheckStructure(plan);
         if (forExecution) errors.AddRange(TestPilotCompactPolicy.Unsupported(plan));
+        if (errors.Count == 0 && plan.Checks is { Count: > 0 })
+            foreach (var check in plan.Checks)
+            {
+                var step = plan.Steps?.Find(s => s?.Id == check?.StepId);
+                var row = plan.DataRows.Find(r => r.Id == check?.RowId);
+                if (check == null || step?.Assertions == null || check.AssertionIndex < 0 ||
+                    check.RowId != null && row == null ||
+                    check.AssertionIndex >= step.Assertions.Count + (row?.Assertions.GetValueOrDefault(step.Id)?.Count ?? 0))
+                    errors.Add("测试点映射须关联有效的数据组、步骤和断言序号。");
+            }
         if (errors.Count > 0) return errors;
-        if (plan.DataRows.Count == 0) return ValidateSingle(plan, workspace, out boundPlan, forExecution);
-        if (plan.Parameters is null || plan.Steps is null || plan.Parameters.Any(p => p is null) || plan.Steps.Any(s => s is null))
-            return new() { "参数和步骤不能为 null。" };
-        if (forExecution && !plan.DataRows.Any(r => r.Enabled)) errors.Add("请至少启用一行测试数据。");
+        if (selected != null && (selected.Count == 0 || selected.Distinct().Count() != selected.Count ||
+            selected.Any(id => !plan.DataRows.Any(r => r.Enabled && r.Id == id))))
+            return ["请选择非空、不重复且已启用的数据组。"];
+        if (plan.DataRows.Count == 0)
+        {
+            errors = ValidateSingle(plan, workspace, out var single, forExecution);
+            groups.Add(new(null, single, errors));
+            return errors;
+        }
+        if (plan.Parameters is null || plan.Steps is null || plan.Parameters.Any(p => p?.Name is null) ||
+            plan.Steps.Any(s => s?.Id is null || s.Assertions is null || s.Assertions.Any(a => a is null)))
+            return ["参数、步骤和断言不能为 null。"];
         foreach (var row in plan.DataRows)
-            errors.AddRange(ValidateSingle(TestPilotDataRows.Materialize(plan, row), workspace, out _, forExecution && row.Enabled).Select(e => $"数据行 {row.Name}：{e}"));
+        {
+            if (forExecution && (!row.Enabled || selected != null && !selected.Contains(row.Id))) continue;
+            var expanded = TestPilotDataRows.Materialize(plan, row);
+            var rowErrors = ValidateSingle(expanded, workspace, out var bound, forExecution, row);
+            if (forExecution) rowErrors.AddRange(row.PendingConfirmations.Select(p => "业务预期待确认：" + p));
+            var located = rowErrors.Select(e => $"数据组 {row.Name}（{row.Id}）：{e}").ToList();
+            errors.AddRange(located);
+            groups.Add(new(row, bound, located));
+        }
+        if (forExecution && groups.Count == 0) errors.Add("请至少启用一组测试数据。");
         return errors;
     }
 
-    /// <summary>校验一组参数下的步骤依赖。forExecution 控制是否还要检查执行所需的真实输入与复查状态。</summary>
-    private static List<string> ValidateSingle(TestPilotPlan plan, TestPilotWorkspace workspace, out TestPilotPlan boundPlan, bool forExecution)
+    private static bool Conflicting(TestPilotAssertion a, TestPilotAssertion b, TestPilotPlan plan)
     {
-        boundPlan = BindEnvironmentInputs(plan, workspace.Environments.FirstOrDefault(e => e.Id == plan.EnvironmentId));
+        if (a.Kind != b.Kind || a.Kind == "jsonPath" && a.Path != b.Path ||
+            a.Operator is not ("equals" or "notEquals" or "arrayLength") ||
+            b.Operator is not ("equals" or "notEquals" or "arrayLength")) return false;
+        var left = JsonNode.Parse(a.Expected.GetRawText());
+        var right = JsonNode.Parse(b.Expected.GetRawText());
+        if (left != null) left = ResolveParameters(left, plan);
+        if (right != null) right = ResolveParameters(right, plan);
+        if (FindVariables(left).Any() || FindVariables(right).Any()) return false;
+        var same = TestPilotJson.DeepEquals(left, right);
+        if (a.Operator == "arrayLength" || b.Operator == "arrayLength") return a.Operator == b.Operator && !same;
+        if (a.Kind == "contains" && !same) return false;
+        if (a.Operator != b.Operator) return same;
+        return a.Operator == "equals" && !same;
+    }
+
+    /// <summary>校验一组参数下的步骤依赖。forExecution 控制是否还要检查执行所需的真实输入与复查状态。</summary>
+    private static List<string> ValidateSingle(TestPilotPlan plan, TestPilotWorkspace workspace, out TestPilotPlan boundPlan, bool forExecution, TestPilotDataRow? row = null)
+    {
+        boundPlan = BindEnvironmentInputs(plan, workspace.Environments.FirstOrDefault(e => e.Id == plan.EnvironmentId), row);
         plan = boundPlan;
         var errors = new List<string>();
         // 草稿允许保留待复查的接口和待确认的业务预期，真正执行前必须解决这些问题。
@@ -68,6 +115,7 @@ public sealed partial class TestPilotRunner
         if (plan.Steps.Count == 0) errors.Add("执行计划至少要包含一个步骤。");
         if (plan.Steps.Count > 100) errors.Add("执行计划最多包含 100 个步骤。");
         var environment = workspace.Environments.FirstOrDefault(item => item.Id == plan.EnvironmentId);
+        errors.AddRange(CheckResources(plan, workspace, environment));
         if (environment is not null) errors.AddRange(TestPilotRoleCredentials.CheckConfiguration(environment));
         if (environment is null) errors.Add($"未找到环境 {plan.EnvironmentId}。");
         else if (!Uri.TryCreate(environment.BaseUrl, UriKind.Absolute, out var baseUri) ||
@@ -83,6 +131,11 @@ public sealed partial class TestPilotRunner
         var parameterNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var p in plan.Parameters)
         {
+            if (string.IsNullOrEmpty(p.Name)) { errors.Add("参数名不能为空。"); continue; }
+            if (row?.Values.ContainsKey(p.Name) == true && plan.Steps.Any(s =>
+                s.Input["headers"] is JsonObject fields && fields.Any(h => SensitiveHeaders.Contains(h.Key) &&
+                    FindVariables(h.Value).Contains(p.Name, StringComparer.OrdinalIgnoreCase))))
+                errors.Add($"认证参数 {p.Name} 请由环境或公共输入提供。");
             if (p.Type is not ("auto" or "string" or "integer" or "number" or "boolean" or "object" or "array" or "file")) errors.Add("不支持的参数类型：" + p.Name);
             if (p.Type == "file" && p.Value is not null && (p.Value is not JsonObject file || file["fileName"] is null || file["base64"] is null)) errors.Add("文件参数需要 fileName、base64 和可选 contentType：" + p.Name);
             if (p.Value is not null && p.Type is not ("auto" or "file") && !ValidateJsonSchema(p.Value,
@@ -94,8 +147,9 @@ public sealed partial class TestPilotRunner
                 p.Value is not JsonValue value || !value.TryGetValue<string>(out _)))
                 errors.Add("场景参数仅允许字符串值引用 {{runKey}}：" + p.Name);
             var uses = plan.Steps.Where(s => FindVariables(s.Input).Contains(p.Name, StringComparer.OrdinalIgnoreCase)).ToList();
-            // null 表示缺值。空字符串可用于专门验证空输入的负例，但不能同时用作正常步骤的输入或断言预期。
-            var deliberateEmpty = uses.Count > 0 && uses.All(s => s.AllowInvalidInput) &&
+            // 数据组可显式传空字符串进行查询。普通计划仍沿用原有的负例规则。
+            var deliberateEmpty = row?.Values.ContainsKey(p.Name) == true && p.Type == "string" && p.Value?.ToString() == "" ||
+                uses.Count > 0 && uses.All(s => s.AllowInvalidInput) &&
                 !plan.Steps.Any(s => s.Assertions.Any(a => FindVariables(JsonNode.Parse(a.Expected.GetRawText())).Contains(p.Name, StringComparer.OrdinalIgnoreCase)));
             if (forExecution && (p.Value is null || !deliberateEmpty && p.Value is JsonValue scalar && scalar.TryGetValue<string>(out var text) && string.IsNullOrWhiteSpace(text)))
                 errors.Add($"待补参数 {p.Name}：{p.Description}");
@@ -198,6 +252,12 @@ public sealed partial class TestPilotRunner
                     if (!pathVariables.Contains(match.Groups["name"].Value))
                         errors.Add($"步骤 {step.Name} 的数组筛选须引用计划参数或前序提取值：{match.Value}");
 
+            if (row != null && row.Assertions.TryGetValue(step.Id, out var extras) && parameterNames.Count == plan.Parameters.Count)
+            {
+                for (var i = step.Assertions.Count - extras.Count; i < step.Assertions.Count; i++)
+                    if (step.Assertions.Take(i).Any(a => Conflicting(a, step.Assertions[i], plan)))
+                        errors.Add($"步骤 {step.Id}（{step.Name}）断言冲突：{step.Assertions[i].Path ?? step.Assertions[i].Kind}。");
+            }
             foreach (var assertion in step.Assertions)
             {
                 if (assertion.Kind == "jsonPath" && !ValidPath(assertion.Path))
@@ -205,9 +265,14 @@ public sealed partial class TestPilotRunner
                 if (assertion.Kind == "contains" && (assertion.Operator is not ("equals" or "contains" or "notEquals") ||
                     assertion.Expected.ValueKind != JsonValueKind.String || string.IsNullOrEmpty(assertion.Expected.GetString())))
                     errors.Add($"步骤 {step.Name} 全文包含须使用 equals、contains 或 notEquals，且提供非空字符串。");
-                if (assertion.Operator == "arrayLength" && (assertion.Kind != "jsonPath" || assertion.Expected.ValueKind != JsonValueKind.Number ||
-                    !assertion.Expected.TryGetInt32(out var length) || length < 0))
-                    errors.Add($"步骤 {step.Name} 的 arrayLength 仅用于 JSON 路径，期望值必须是非负整数。");
+                if (assertion.Operator == "arrayLength" && parameterNames.Count == plan.Parameters.Count)
+                {
+                    var raw = JsonNode.Parse(assertion.Expected.GetRawText());
+                    var lengthValue = raw is null ? null : ResolveParameters(raw, plan);
+                    if (assertion.Kind != "jsonPath" || !(lengthValue is JsonValue number && number.TryGetValue<int>(out var length) && length >= 0
+                        || !forExecution && FindVariables(lengthValue).Any()))
+                        errors.Add($"步骤 {step.Name} 的 arrayLength 仅用于 JSON 路径，期望值必须是非负整数。");
+                }
                 if (assertion.Kind is not ("jsonPath" or "httpStatus" or "contains") || assertion.Operator is not ("equals" or "notEquals" or "contains" or "exists" or "greaterThan" or "arrayLength"))
                     errors.Add($"步骤 {step.Name} 使用不支持的断言类型或操作符。");
             }

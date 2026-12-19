@@ -5,5 +5,9 @@ export interface Execution extends Named {
   status: string
   error?: string
   run?: Run
-  suiteRun?: { items: { name: string; status: string; runId?: string }[] }
+  suiteRun?: {
+    id: string
+    coverage: { status: string; diagnostic?: string }
+    items: { name: string; status: string; runId?: string }[]
+  }
 }

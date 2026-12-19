@@ -3,6 +3,11 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using TestPilot.Api;
 
+if (args is ["--coverage-batch", var profile])
+{
+    await CoverageBatchChecks.RunAsync(profile);
+    return;
+}
 if (args is ["--directory-fixture"])
 {
     Console.WriteLine(await DirectoryChecks.CreateFixtureAsync());
@@ -83,6 +88,9 @@ await RoleCredentialChecks.RunAsync();
 UploadLimitChecks.Run();
 await GenerationChecks.RunAsync();
 await BatchExecutionChecks.RunAsync();
+await RegressionChecks.RunAsync();
+CoverageBatchChecks.CheckMetrics();
+await DataGroupChecks.RunAsync();
 await PreparationChecks.RunAsync();
 await ResultOverviewChecks.RunAsync();
 await CleanupChecks.RunAsync();

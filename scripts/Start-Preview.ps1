@@ -23,7 +23,9 @@ $previousData = $env:TESTPILOT_DATA_DIR
 try {
     $env:TESTPILOT_DATA_DIR = Join-Path $previewRoot 'preview-data'
     Write-Host "Vue preview http://127.0.0.1:17882  |  Data $env:TESTPILOT_DATA_DIR"
-    & dotnet $dll --contentRoot (Join-Path $repo 'TestPilot.Api') --webroot $webRoot --ListenAddress 127.0.0.1 --Port 17882
+    # Keep the database and its attachments together, even when the main host uses MySQL.
+    & dotnet $dll --contentRoot (Join-Path $repo 'TestPilot.Api') --webroot $webRoot --ListenAddress 127.0.0.1 --Port 17882 `
+        --Database:Provider Sqlite --Database:ConnectionString 'Pooling=False' --Database:AutoCreateTables true
     if ($LASTEXITCODE) { throw 'Preview host stopped with an error.' }
 }
 finally {

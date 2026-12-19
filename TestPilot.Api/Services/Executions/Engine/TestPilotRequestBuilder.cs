@@ -10,7 +10,7 @@ namespace TestPilot.Api.Services.Executions.Engine;
 public sealed partial class TestPilotRunner
 {
     /// <summary>构造并发送一次请求，按入步变量解析预期并计算断言。重试次数和间隔由 ExecuteStepAsync 管理。</summary>
-    /// <remarks>请求超时和普通异常转成步骤失败。调用方取消则继续抛出，由轮询或计划层判断取消来源。</remarks>
+    /// <remarks>请求超时和普通异常转成步骤失败。已提交给 HTTP 客户端的请求在取消时也保留执行记录。</remarks>
     private async Task<TestPilotStepResult> SendStepAsync(
         TestPilotStep step,
         TestPilotOperation api,
@@ -114,6 +114,8 @@ public sealed partial class TestPilotRunner
             using var responseTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             if (client.Timeout != Timeout.InfiniteTimeSpan) responseTimeout.CancelAfter(client.Timeout);
             var responseToken = responseTimeout.Token;
+            responseToken.ThrowIfCancellationRequested();
+            result.RequestSent = true;
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, responseToken);
             await using var responseStream = await response.Content.ReadAsStreamAsync(responseToken);
             using var responseBuffer = new MemoryStream();
@@ -153,7 +155,12 @@ public sealed partial class TestPilotRunner
                     Expected = RenderNode(JsonNode.Parse(assertion.Expected.GetRawText()), variables, parameterValues)?.AsJsonElement() ?? JsonSerializer.SerializeToElement<object?>(null)
                 };
                 resolvedAssertions.Add(resolved);
-                result.Assertions.Add(EvaluateAssertion(resolved, response.StatusCode, responseJson, responseText, parameterValues));
+                var check = EvaluateAssertion(resolved, response.StatusCode, responseJson, responseText, parameterValues);
+                check.Kind = resolved.Kind;
+                check.Path = resolved.Path;
+                check.Operator = resolved.Operator;
+                check.Expected = resolved.Expected;
+                result.Assertions.Add(check);
             }
 
             // 非 2xx 响应只有命中明确的 httpStatus 等值断言才有机会通过。业务断言和其他检查项仍须全部通过。
@@ -172,6 +179,11 @@ public sealed partial class TestPilotRunner
         {
             errorLogger?.LogError(ex, "步骤 {StepId} 请求超时", step.Id);
             result.Error = "请求超时，当前步骤失败。";
+            result.Passed = false;
+        }
+        catch (OperationCanceledException) when (!debug && result.RequestSent && cancellationToken.IsCancellationRequested)
+        {
+            result.Error = "请求已发出，等待响应时取消，可能残留测试数据。";
             result.Passed = false;
         }
         catch (Exception exception) when (exception is not OperationCanceledException)

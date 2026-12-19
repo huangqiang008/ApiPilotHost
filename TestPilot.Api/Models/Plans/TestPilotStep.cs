@@ -7,6 +7,16 @@ namespace TestPilot.Api.Models.Plans;
 /// </summary>
 public sealed class TestPilotStep
 {
+    public ResourceSetup? Resource { get; set; }
+
+    internal TestPilotStep ForRow(TestPilotDataRow row)
+    {
+        var copy = (TestPilotStep)MemberwiseClone();
+        copy.AllowInvalidInput |= row.AllowInvalidInputSteps.Contains(Id);
+        if (row.Assertions.TryGetValue(Id, out var extra)) copy.Assertions = [.. Assertions, .. extra];
+        return copy;
+    }
+
     /// <summary>环境角色名；anonymous 不发送认证，空值沿用原请求配置。</summary>
     public string AuthRole { get; set; } = "";
     /// <summary>步骤标识。</summary>

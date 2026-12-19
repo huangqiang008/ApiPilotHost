@@ -295,3 +295,16 @@ CREATE TABLE `av_latest_result` (
   CONSTRAINT `fk_latest_result_project_id` FOREIGN KEY (`project_id`) REFERENCES `av_project` (`project_id`) ON DELETE RESTRICT,
   CONSTRAINT `fk_latest_result_plan_id` FOREIGN KEY (`project_id`, `plan_id`) REFERENCES `av_plan` (`project_id`, `plan_id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin ROW_FORMAT=DYNAMIC COMMENT='最近执行结果';
+
+-- 16 执行范围与批次采集摘要
+CREATE TABLE `av_execution_scope` (
+  `project_id` BIGINT UNSIGNED NOT NULL COMMENT '所属项目',
+  `scope_id` VARCHAR(160) NOT NULL COMMENT '运行、任务、检查点、最近完整结果、批次或批次条目标识',
+  `scope_json` LONGTEXT NOT NULL COMMENT '冻结的版本和选择范围、组状态或采集摘要',
+  `coverage_file` VARCHAR(384) CHARACTER SET ascii COLLATE ascii_bin NULL COMMENT '批次原始报告与源码行详情的相对路径',
+  `expires_at` DATETIME(6) NULL COMMENT '采集详情到期时间',
+  PRIMARY KEY (`project_id`, `scope_id`),
+  KEY `ix_scope_coverage_file` (`project_id`, `coverage_file`),
+  CONSTRAINT `fk_scope_project_id` FOREIGN KEY (`project_id`) REFERENCES `av_project` (`project_id`) ON DELETE RESTRICT,
+  CONSTRAINT `fk_scope_coverage_file` FOREIGN KEY (`project_id`, `coverage_file`) REFERENCES `av_attachment` (`project_id`, `storage_key`) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin ROW_FORMAT=DYNAMIC COMMENT='执行范围与批次采集摘要';

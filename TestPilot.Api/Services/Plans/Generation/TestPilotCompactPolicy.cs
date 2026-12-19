@@ -6,7 +6,8 @@ internal static partial class TestPilotCompactPolicy
     internal static List<string> Unsupported(TestPilotPlan plan)
     {
         var errors = new List<string>();
-        if (plan.DataRows?.Count > 0) errors.Add("此旧计划包含数据驱动配置，请让智能体拆分为独立计划；原数据已保留。");
+        if (plan.DataRowsVersion is not (null or 1) || plan.DataRows?.Count > 0 && plan.DataRowsVersion is null)
+            errors.Add("数据组版本不受支持。旧数据已保留，请预览并确认转换后再运行。");
         if (plan.Steps is null || plan.Steps.Any(s => s is null)) return errors;
         if (plan.Steps.Any(s => s.Kind == "manual")) errors.Add("此旧计划包含人工衔接，不能自动执行。请让智能体将无法自动完成的场景列为待补测试项，并保留原计划。");
         if (plan.Steps.Select(s => s.Scenario ?? "").Distinct(StringComparer.Ordinal).Count() > 1)

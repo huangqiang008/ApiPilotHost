@@ -56,8 +56,8 @@ internal sealed class PlanGenerationService(IProjectRepository store)
             goal = args.TryGetProperty("goal", out var userGoal) ? userGoal.GetString() : null,
             generation,
             generations = w.Generations.Select(g => new { g.Id, g.Mode, g.Goal, g.Summary, gaps = g.Gaps.Count, g.CreatedAt }),
-            plans = w.Plans.Where(x => string.IsNullOrWhiteSpace(keyword) || (x.Name + x.Description).Contains(keyword, StringComparison.OrdinalIgnoreCase)).Select(x => new { x.Id, x.Name, x.Category, steps = x.Steps.Count, x.UpdatedAt }),
-            plan,
+            plans = w.Plans.Where(x => string.IsNullOrWhiteSpace(keyword) || (x.Name + x.Description).Contains(keyword, StringComparison.OrdinalIgnoreCase)).Select(x => new { x.Id, x.Name, x.Category, steps = x.Steps.Count, x.DataRowsVersion, groups = x.DataRows.Count, x.UpdatedAt }),
+            plan = plan?.WithoutFileContents(),
             environments = w.Environments.Select(x => new { x.Id, x.Name, x.BaseUrl, variableNames = x.Variables.Keys, headerNames = x.Headers.Keys, roles = TestPilotRoleCredentials.Describe(x) }),
             definitions,
             context,
@@ -79,19 +79,38 @@ internal sealed class PlanGenerationService(IProjectRepository store)
         if (plans.Count > 50 || plans.Count == 0 && generation is null || plans.Any(p => p is null || p.Steps is null || p.Parameters is null || p.Coverage is null || p.DataRows is null || p.Parameters.Any(x => x is null) || p.Coverage.Any(x => x is null) || p.Steps.Any(s => s is null)) || plans.Sum(p => p.Steps.Count) > 500) throw new ArgumentException("每批最多50条有效计划，总计最多500步；无计划时须保存生成范围摘要及来源。");
         // 普通编辑沿用已有快照和复查状态。显式采纳最新接口时，才按当前目录重新建立整份计划的快照。
         var adopt = args.TryGetProperty("adopt_latest_apis", out var a) && a.ValueKind == JsonValueKind.True;
-        return await store.WriteAsync(state =>
+        var preview = args.TryGetProperty("preview_only",out var dryRun) && dryRun.ValueKind==JsonValueKind.True;
+        return await store.WriteAsync<object>(state =>
         {
             var project = state.Projects.FirstOrDefault(p => p.Id == projectId) ?? throw new KeyNotFoundException("项目不存在。");
             var workspace = project.Workspace;
             // 在写锁内核对版本，保证读取上下文后发生的变更会被检测到。冲突后需要重新取得上下文。
             if (revision != WorkspaceRevision(workspace, project.SourcePath)) throw new InvalidOperationException("项目或计划已变化，请重新获取上下文再保存。");
             var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var plan in plans)
+            var planInputs = args.GetProperty("plans");
+            foreach (var (plan, index) in plans.Select((p, index) => (p, index)))
             {
                 if (string.IsNullOrWhiteSpace(plan.Id)) plan.Id = "plan_" + Guid.NewGuid().ToString("N");
                 if (!ContractJson.IsSafeId(plan.Id) || !ids.Add(plan.Id)) throw new ArgumentException("计划ID非法或重复。");
                 TestPilotCompactPolicy.Prepare(plan);
                 var existing = workspace.Plans.FirstOrDefault(p => p.Id == plan.Id);
+                if (existing?.Checks.Count > 0 && !planInputs[index].TryGetProperty("checks", out _))
+                    throw new ArgumentException("请显式保留或更新测试点映射 checks。");
+                if (existing?.Steps.Any(s => s.Resource != null && !plan.Steps.Any(t=>t.Id==s.Id && t.Resource!=null)) == true)
+                    throw new ArgumentException("更新计划时须保留测试资源声明及清理策略。");
+                if (existing?.DataRows.Count > 0 && (plan.DataRowsVersion != 1 || !planInputs[index].TryGetProperty("dataRows", out _)))
+                    throw new ArgumentException("已有数据组须显式提交版本和数据，避免丢失原配置。");
+                if (existing?.DataRows.Count > 0 && existing.DataRowsVersion == null &&
+                    (!args.TryGetProperty("confirm_conversion", out var confirmed) || confirmed.ValueKind != JsonValueKind.True))
+                    throw new ArgumentException("请先预览并确认旧数据转换。");
+                if (existing != null)
+                    foreach (var parameter in plan.Parameters.Where(p => p.Type == "file" && p.Value is System.Text.Json.Nodes.JsonObject marker && marker["storedFile"]?.GetValue<bool>() == true))
+                    {
+                        var original = existing.Parameters.FirstOrDefault(p => p.Type == "file" && p.Name == parameter.Name);
+                        if (original?.Value?["fileName"]?.ToString() != parameter.Value!["fileName"]?.ToString())
+                            throw new ArgumentException("文件引用不匹配，请在页面重新选择。");
+                        parameter.Value = original?.Value;
+                    }
                 if (generation is not null) plan.GenerationId = generation.Id;
                 else if (existing is not null && plan.GenerationId is null) { plan.GenerationId = existing.GenerationId; plan.Design ??= existing.Design; }
                 // 优先用本轮来源。若是维护原计划，则从同一工作区找到原生成记录，再校验设计引用的来源编号。
@@ -110,6 +129,11 @@ internal sealed class PlanGenerationService(IProjectRepository store)
                 if (plan.Steps.Any(s => s.Assertions.Count == 0)) errors.Add("每个步骤须有明确检查项。");
                 if (errors.Count > 0) throw new ArgumentException(plan.Name + "：" + string.Join("；", errors));
             }
+            if (preview || args.TryGetProperty("supplement_batch_id",out _) || args.TryGetProperty("preview_revision",out _))
+            {
+                var proposal = PlanSupplement.Preview(workspace,plans,args,preview);
+                if (preview) return proposal;
+            }
             // 已有计划原位更新，新增计划按提交顺序整体置顶。
             var additions = new List<TestPilotPlan>();
             foreach (var plan in plans)
@@ -120,7 +144,7 @@ internal sealed class PlanGenerationService(IProjectRepository store)
             }
             workspace.Plans.InsertRange(0, additions);
             if (generation is not null) workspace.Generations.Insert(0, generation);
-            return new { projectId, saved = plans.Count, plans, generation, revision = WorkspaceRevision(workspace, project.SourcePath) };
-        }, ct, projectId: projectId);
+            return new { projectId, saved = plans.Count, plans = plans.Select(p => p.WithoutFileContents()), generation, revision = WorkspaceRevision(workspace, project.SourcePath) };
+        }, ct, projectId: projectId, preview: preview);
     }
 }

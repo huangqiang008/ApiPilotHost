@@ -12,9 +12,10 @@ public sealed class TestPilotRun
     internal TestPilotRun Summary()
     {
         var view = (TestPilotRun)MemberwiseClone();
+        view.Resources = new(Resources);
         view.SummaryOnly = true;
         view.Steps = new();
-        view.DataRows = new();
+        view.DataRows = DataRows.Select(r => r.Snapshot(true)).ToList();
         view.Variables = new();
         return view;
     }
@@ -23,11 +24,17 @@ public sealed class TestPilotRun
     internal TestPilotRun Progress()
     {
         var view = (TestPilotRun)MemberwiseClone();
+        view.Resources = new(Resources);
         view.Steps = new(Steps);
+        view.DataRows = DataRows.Select(r => r.Snapshot()).ToList();
         view.ElapsedMs = (long)(DateTimeOffset.UtcNow - StartedAt).TotalMilliseconds;
         return view;
     }
 
+    public List<CreatedResource> Resources { get; set; } = [];
+    public Diagnosis? Diagnosis { get; set; }
+    public RunScope? Scope { get; set; }
+    public Dictionary<string, int> RowCounts => DataRows.GroupBy(r => r.Status).ToDictionary(g => g.Key, g => g.Count());
     public List<TestPilotDataRowResult> DataRows { get; set; } = new();
     /// <summary>运行标识。</summary>
     public string Id { get; set; } = "";

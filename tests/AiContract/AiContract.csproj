@@ -6,6 +6,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <Reference Include="Microsoft.CodeAnalysis" HintPath="$(RoslynCoreAssembliesPath)/Microsoft.CodeAnalysis.dll" />
+    <Reference Include="Microsoft.CodeAnalysis.CSharp" HintPath="$(RoslynCoreAssembliesPath)/Microsoft.CodeAnalysis.CSharp.dll" />
     <ProjectReference Include="../../TestPilot.Api/TestPilot.Api.csproj" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <Compile Include="../legacy/TestPilotBackups.cs;../legacy/TestPilotLegacyPlanContext.cs" />

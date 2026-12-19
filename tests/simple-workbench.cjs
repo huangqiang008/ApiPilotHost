@@ -8,8 +8,11 @@ const state=fs.mkdtempSync(path.join(process.env.TESTPILOT_TEST_STATE_ROOT||out,
 const source=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'testpilot-simple-source-'));
 let selectedProject='local';
 let host,browser,base,log='',cookie='';let writes=0,uploads=0,reads=0,largeUploadBytes=0;const roleRequests=[];
+let createdSeed=false, removedSeeds=0;
 const fixture=http.createServer(async(req,res)=>{let body='';for await(const chunk of req)body+=chunk;res.setHeader('content-type','application/json');
  const url=new URL(req.url,'http://fixture');if(url.pathname==='/Test/create'){assert.equal(req.headers.token,'SECRET-TOKEN');writes++;const input=JSON.parse(body);assert.equal(typeof input.count,'number');assert.equal(typeof input.enabled,'boolean');res.end(JSON.stringify({id:42,count:input.count}));}
+ else if(url.pathname==='/Seed/fixture' && req.method==='POST'){assert.equal(createdSeed,false);createdSeed=true;res.end('{"id":87}');}
+ else if(url.pathname==='/Seed/fixture' && req.method==='DELETE'){assert.ok(createdSeed);assert.equal(url.search,'?id=87');removedSeeds++;createdSeed=false;res.end('{"ok":true}');}
  else if(url.pathname==='/Test/read'){reads++;assert.equal(url.searchParams.get('id'),'42');res.end('{"id":42}');}
  else if(url.pathname==='/Test/upload'){uploads++;assert.ok(req.headers['content-type'].includes('multipart/form-data'));assert.ok(body.includes('sample.txt'));assert.ok(body.includes('file-fixture'));largeUploadBytes=Buffer.byteLength(body);res.end('{"uploaded":true}');}
  else if(url.pathname==='/Test/slow'){setTimeout(()=>res.end('{"ok":true}'),2000);}
@@ -102,13 +105,14 @@ async function batchChecks(page,id,uploadId){
  await confirmClick(page,'#start-batch',true,'2 条计划','127.0.0.1');
  await page.waitForFunction(()=>document.querySelector('#execution-progress h2')?.textContent.includes('失败'));
  assert.ok((await page.locator('#execution-progress').innerText()).includes('1 条通过 · 1 条失败'));
+ assert.equal((await api('results/batches'))[0].coverage.status,'not_collected');
  assert.equal(await page.locator('[data-execution-run]').count(),2);assert.equal(writes,before.writes+1);assert.equal(reads,before.reads+2);assert.equal(uploads,before.uploads);
  await page.screenshot({path:path.join(out,'batch-plan.png'),fullPage:true});
  await page.locator('[data-execution-run]').first().click();await page.getByRole('link',{name:'导出HTML报告'}).waitFor();await page.locator('#close-progress').click();
  await page.locator('nav [data-view="plans"]').click();await page.locator('#prepare-batch').click();await page.locator('#start-batch').waitFor();await page.locator(`[data-batch-plan="${id}"]`).click();
  // A plan changed after review must not run with the old confirmation context.
  const c=await context({plan_id:id});c.plan.description+=' 更新批次版本';await save([c.plan],c);
- const unchanged={writes,reads,uploads};await confirmClick(page,'#start-batch',true);await page.getByText('项目、计划或环境已变化，请重新打开批量执行页面确认。',{exact:true}).waitFor();assert.deepEqual({writes,reads,uploads},unchanged);
+ const unchanged={writes,reads,uploads};await page.locator('#start-batch').click();await page.getByText('计划或环境已变化，请重新检查。',{exact:true}).waitFor();assert.deepEqual({writes,reads,uploads},unchanged);
  await page.locator('#batch-recheck').click();await page.locator('#batch-count').getByText('已选 0 条 · 每批最多 100 条',{exact:true}).waitFor();
  console.log('PASS: batch category selection, readiness exclusions, confirmation cancellation, sequential results/reports and stale revision rejection.');
 }
@@ -193,7 +197,7 @@ async function main(){
  assert.equal(bridge.status,0,bridge.stderr);assert.equal(JSON.parse(bridge.stdout).result.tools.length,9);
  const tools=(await api('mcp','POST',{jsonrpc:'2.0',id:1,method:'tools/list'})).result.tools;
  assert.deepEqual(tools.map(t=>t.name),['testpilot_list_projects','testpilot_scan_apis','testpilot_get_apis','testpilot_complete_descriptions','testpilot_get_plan_context','testpilot_save_plans','testpilot_validate_plan','testpilot_execute_plan','testpilot_execution']);
- const schema=tools.find(t=>t.name==='testpilot_save_plans').inputSchema.properties.plans.items.properties;assert.ok(!schema.dataRows&&!schema.coverage&&!schema.steps.items.properties.scenario);assert.deepEqual(schema.steps.items.properties.kind.enum,['api','download']);
+ const schema=tools.find(t=>t.name==='testpilot_save_plans').inputSchema.properties.plans.items.properties;assert.ok(schema.dataRows&&schema.dataRowsVersion&&!schema.coverage&&!schema.steps.items.properties.scenario);assert.deepEqual(schema.steps.items.properties.kind.enum,['api','download']);
  for(const name of ['testpilot_generate_plan','testpilot_create_plan','testpilot_get_plan','testpilot_get_overview','testpilot_generate_data','testpilot_compare_runs','testpilot_start_execution'])await rpc(name,{},true);
  const foreign=await fetch(base+'/api/testpilot/workspace',{headers:{Origin:'https://external.invalid'}});assert.equal(foreign.status,403);
  await api('ai/config','GET',undefined,410);await api('ai/generate-plan','POST',{},410);await api('plans/old','PUT',{steps:[]},410);await api('apis/import','POST',{},410);await api('backups/preview','POST',{},410);
@@ -289,9 +293,22 @@ async function main(){
  await require('./cleanup-workbench.cjs')({page,api,rpc,save,plan,step,finished,out,path});
  assert.deepEqual(errors,[]);
  // Removed operations must not make the old plan unreadable to the agent repairing it.
+ // Build a repository only inside the temporary scanner fixture.
+ const git=(...args)=>{const cmd=spawnSync('git',['-c','user.name=fixture','-c','user.email=fixture@example.invalid','-c','commit.gpgsign=false',...args],{cwd:source,encoding:'utf8'});assert.equal(cmd.status,0,cmd.stderr)}
+ git('init','-q');git('add','TestController.cs');git('commit','-qm','fixture')
+ fs.appendFileSync(controller,'\n// changed controller\n')
+ await require('./groups-workbench.cjs')({page,api,rpc,context,save,plan,step,finished,out,path,reads:()=>reads,removedSeeds:()=>removedSeeds,addSeed:async()=>{
+   fs.appendFileSync(controller,`
+[ApiController][Route("Seed")] public class SeedController:ControllerBase {
+     [HttpPost("fixture")] public object Seed()=>new { id=87 };
+     [HttpDelete("fixture")] public object Remove(int id)=>new { ok=true };
+   }`)
+   const preview=await rpc('testpilot_scan_apis',{action:'preview',source_path:source})
+   await rpc('testpilot_scan_apis',{action:'apply',preview_id:preview.previewId})
+ }});
  await require('./role-credentials.cjs')({page,api,rpc,context,save,plan,step,finished,out,path,roleRequests});
  assert.deepEqual(errors,[]);
  fs.writeFileSync(controller,fs.readFileSync(controller,'utf8').replace('[HttpGet("read")]','[HttpGet("renamed-read")]'));const removal=await rpc('testpilot_scan_apis',{action:'preview',source_path:source});await rpc('testpilot_scan_apis',{action:'apply',preview_id:removal.previewId});assert.equal((await context({plan_id:id})).plan.needsReview,true);
- const result={passed:true,tools:9,menus:6,checks:['workspace tabs, drafts, independent searches, scrolling, closing and project isolation','source scan preview/apply and explicit plan review','stdio nine-tool schema and foreign-origin rejection','description context and evidence-backed save','atomic create/update and stale revision rejection','removed tools and HTTP entry rejection','single-plan variable transfer','typed execution preparation and concurrency','parameter-only HTTP cannot edit steps','read-only interface definitions and plan UI with local deletion','file selection/oversize guard and multipart upload','background execution/stop/report','HTML export','environment settings and MCP config','old plans readable after route removal','no-case self-test and case-first source context','atomic generation/source/gap persistence and revision conflicts','pending business expectation execution block','generation prompt and browser provenance/gaps','centralized preparation with explicit input reuse, atomic saves and no business requests','latest result per plan, grouped filters and selected retry handoff','API single/batch/search/all deletion, retained plan snapshots and rescan restoration'],businessRequests:0,liveAiTested:false};fs.writeFileSync(path.join(out,'simple-result.json'),JSON.stringify(result,null,2));console.log(JSON.stringify(result,null,2));
+ const result={passed:true,tools:9,menus:6,checks:['diagnosis and business comparison, functional point traceability, resource panel','group save/edit, failed group retry, complete vs partial history','workspace tabs, drafts, independent searches, scrolling, closing and project isolation','source scan preview/apply and explicit plan review','stdio nine-tool schema and foreign-origin rejection','description context and evidence-backed save','atomic create/update and stale revision rejection','removed tools and HTTP entry rejection','single-plan variable transfer','typed execution preparation and concurrency','parameter-only HTTP cannot edit steps','read-only interface definitions and plan UI with local deletion','file selection/oversize guard and multipart upload','background execution/stop/report','HTML export','environment settings and MCP config','old plans readable after route removal','no-case self-test and case-first source context','atomic generation/source/gap persistence and revision conflicts','pending business expectation execution block','generation prompt and browser provenance/gaps','centralized preparation with explicit input reuse, atomic saves and no business requests','latest result per plan, grouped filters and selected retry handoff','API single/batch/search/all deletion, retained plan snapshots and rescan restoration'],businessRequests:0,liveAiTested:false};fs.writeFileSync(path.join(out,'simple-result.json'),JSON.stringify(result,null,2));console.log(JSON.stringify(result,null,2));
 }
 main().catch(e=>{console.error(e);process.exitCode=1;}).finally(async()=>{if(browser)await browser.close();if(host){host.kill();await new Promise(r=>host.once('exit',r));}fixture.closeAllConnections();fixture.close();fs.writeFileSync(path.join(out,'simple-host.log'),log);});

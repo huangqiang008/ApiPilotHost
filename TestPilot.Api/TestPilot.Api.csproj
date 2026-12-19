@@ -11,6 +11,8 @@
     <PackageReference Include="Serilog.Extensions.Logging" Version="8.0.0" />
     <PackageReference Include="Serilog.Sinks.File" Version="7.0.0" />
     <ProjectReference Include="../TestPilot.Database/TestPilot.Database.csproj" />
+    <Reference Include="Microsoft.CodeAnalysis" HintPath="$(RoslynCoreAssembliesPath)/Microsoft.CodeAnalysis.dll" />
+    <Reference Include="Microsoft.CodeAnalysis.CSharp" HintPath="$(RoslynCoreAssembliesPath)/Microsoft.CodeAnalysis.CSharp.dll" />
     <InternalsVisibleTo Include="AiContract" />
   </ItemGroup>
   <PropertyGroup>

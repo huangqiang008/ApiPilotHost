@@ -22,6 +22,7 @@ public sealed class TestPilotDatabase
         typeof(BatchRunRow),
         typeof(BatchItemRow),
         typeof(RunRow),
+        typeof(ExecutionScopeRow),
         typeof(LatestResultRow),
     ]);
 

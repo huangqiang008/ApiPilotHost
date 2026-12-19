@@ -1,6 +1,10 @@
 # TestPilot 功能规划
 
-更新日期：2026-12-16
+更新日期：2026-12-18
+
+> **四阶段交付**已在源码中实现运行和批次对比、智能体诊断回写、Git 回归推荐、前置数据准备与清理、功能测试点映射和补测预览。入口、存储、统计口径与隔离验证见[智能回归与测试数据管理](TestPilot智能回归与测试数据管理.md)。本轮不含定时任务、CI/CD 和质量趋势。
+
+> **前期开发顺序**见 [多组数据测试与代码分支覆盖率开发计划](TestPilot下一阶段开发计划.md)。本轮优先交付同一流程的多组输入、独立断言、批次实测覆盖率和 AI 补测建议。下文 M1–M3 保留为长期路线。多组执行、失败组重跑、受控批次采集和比较已在隔离样例验证，旧数据行须确认转换。中机实测待隔离环境就绪。详见[验收记录](TestPilot多组数据与覆盖率验收.md)。
 
 产品边界补充：只生成和维护公开HTTP接口集成测试，不生成单元测试。开发自测/已有用例转换共用此规则，按真实集成交互而非接口数划分；纯局部逻辑及字段穷举不单独入库，集成契约、权限、持久数据保护代表负例仍可纳入。排除范围及依据写入generation.summary，不伪列集成缺口；允许仅保存带来源的范围摘要和空计划。历史数据不自动删除，语义筛选由智能体完成。详见README“测试范围边界”。
 
@@ -14,7 +18,7 @@
 
 ## 本轮范围调整：开发自测与已有用例自动化（2026-12-10）
 
-追加交付“当前自测结果”：按每条当前计划最新一次执行状态统计，按当前分类展示，支持状态/名称筛选、最新报告及选择计划重跑；复用现有批量预检和执行确认。不引入版本失效、修复轮次或AI判断。最新失败/取消/中断覆盖旧通过，编辑计划不抹除结果，未执行独立展示。最近状态摘要与完整历史报告分开保留，升级前已裁剪数据无法恢复；不作为F05完整验证基线或F07正式需求覆盖的完成证据。实现 `TestPilot.Api/Services/Results/TestPilotResultOverview.cs`、`TestPilot.Web/src/views/Overview.vue`，验证 `tests/AiContract/ResultOverviewChecks.cs`、`tests/result-overview.cjs`。
+追加交付“当前自测结果”：按每条当前计划最近一次完整范围的执行状态统计，局部重跑独立保存，按当前分类展示，支持状态/名称筛选、最新报告及选择计划重跑；复用现有批量预检和执行确认。版本变化时提示，保留原结论。最新失败/取消/中断覆盖旧通过，编辑计划不抹除结果，未执行独立展示。最近状态摘要与完整历史报告分开保留，升级前已裁剪数据无法恢复；不作为F05完整验证基线或F07正式需求覆盖的完成证据。实现 `TestPilot.Api/Services/Results/TestPilotResultOverview.cs`、`TestPilot.Web/src/views/Overview.vue`，验证 `tests/AiContract/ResultOverviewChecks.cs`、`tests/result-overview.cjs`。
 
 追加交付“执行准备集中处理”：网页“AI计划 → 集中准备输入”按计划及分类展示就绪状态，支持类型化参数、文件、单条环境选择、显式选定目标参数的输入复用及多计划原子保存。公共认证继续继承，业务预期待确认和生成缺口单列。只修改输入，不引入新用例库或日志诊断。实现位于 `TestPilot.Api/Services/Preparations/PreparationService.cs`、`TestPilot.Web/src/views/Preparation.vue`；契约检查 `tests/AiContract/PreparationChecks.cs`，浏览器检查 `tests/preparation-workbench.cjs`（由当前集成回归调用）。单文件50MB、一次集中保存100MB、每次1–50条；计划/环境版本变化拒绝整批覆盖，保存不执行业务请求。真实业务试点仍需单独验证。
 
@@ -25,13 +29,13 @@
 3. 共用现有计划和执行器；新生成计划保存场景、前置条件、关键业务操作、预期及来源。通过当前智能体维护计划，不增加强制审批流程。
 4. 生成范围及不能自动覆盖的项目持久保存。业务规则不明确时保留待确认并阻止执行；只有实现依据时披露局限。
 
-下文F01–F12及M1–M3保留为长期设计，不代表首期必须建设独立用例库或已完成。F01/F03完整台账、F04正式测试点到断言映射、F05跨对象验证基线及后续批次闭环仍未交付。本轮generation/design仅记录生成依据和计划摘要，不能代替完整需求覆盖与结果有效性证明。
+下文F01–F12及M1–M3保留为长期设计，不代表首期必须建设独立用例库或已完成。已支持 generation.points、计划 checks 与当前版本完整执行证据。F01/F03 的独立资料和用例台账、F04 跨生成记录的追踪及 F05 完整跨对象验证基线仍属长期设计。
 
 | 交付项 | 状态 | 实现位置 | 验证与边界 |
 |---|---|---|---|
 | 双入口、生成依据和缺口保存 | 已实现，真实智能体质量待试点 | TestPilot.Api/Services/Plans/Generation/TestPilotGenerationPolicy.cs、TestPilot.Api/Services/Plans/Generation/PlanGenerationService.cs、TestPilot.Api/Services/Plans/Generation/TestPilotPlanContext.cs | 契约及隔离集成检查；来源语义由智能体/人工核对 |
 | 场景摘要、依据、待确认执行阻止 | 已实现 | TestPilot.Api/Models/Plans/TestPilotPlan.cs、TestPilot.Api/Services/Executions/Engine/TestPilotValidator.cs、TestPilot.Web/src/views/PlanEditor.vue | 未知预期可保存但不可执行；旧计划兼容 |
-| 网页任务准备、生成记录查看 | 已实现 | TestPilot.Web/src/views/Generation.vue | 仍使用六菜单、八工具；网页复制任务交给当前智能体 |
+| 网页任务准备、生成记录查看 | 已实现 | TestPilot.Web/src/views/Generation.vue | 使用六菜单、九工具；网页复制任务交给当前智能体 |
 
 验证入口：`tests/AiContract/GenerationChecks.cs`、`tests/simple-workbench.cjs`新增生成模式/MCP/网页回归。仅使用本地替身和独立数据目录，未调用真实业务或验证真实AI生成质量。运行中的工作台需重新启动并刷新MCP schema后使用。
 
@@ -75,7 +79,7 @@ flowchart LR
 
 ## 2. 当前能力基线
 
-以下依据 2026-12-10 的本地源码静态核对，不代表已经更新运行中的服务，也不代表真实业务或完整修复闭环已经验证。
+以下按本地源码与隔离样例记录，真实业务环境和外部模型效果尚待验证。
 
 | 能力 | 当前状态 | 后续处理 |
 |---|---|---|
@@ -84,13 +88,13 @@ flowchart LR
 | 使用调用智能体设计、保存和修改计划 | 已有基础 | 增加正式的需求、测试点与用例关系 |
 | 计划参数、响应提取、业务断言、清理与有界 GET 轮询 | 已有基础 | 复用执行器；不能自动验证的业务规则保留缺口 |
 | 网页选择环境、填写参数、选择文件和保存输入 | 已有基础 | 保持便捷准备流程；当前步骤与断言由智能体维护 |
-| 单条计划后台执行、进度、停止、逐步记录与 HTML 导出 | 已有基础 | 增加批次管理和面向功能点的结果汇总 |
+| 单条计划后台执行、进度、停止、逐步记录与 HTML 导出 | 已有基础 | 已有批次与测试点结果汇总 |
 | 需求和设计资料的阅读 | 由调用智能体完成 | 缺少正式资料清单、版本、需求条目和测试点追踪 |
-| 独立功能测试点管理及生成结果持久化 | 未实现 | 第一优先级 |
-| 测试点与需求、用例、断言、结果的正式关联 | 未实现 | 第一优先级 |
-| 面向当前产品的批量执行 | 未开放，存在旧实现 | 重新设计并验证后开放，不直接恢复旧入口 |
-| 功能覆盖状态与需求变更影响分析 | 未实现 | 不能用接口数或已有计划数替代 |
-| 问题证据包、修复轮次和关联回归 | 未实现 | 当前可读报告，但缺少正式闭环 |
+| 功能测试点生成与持久化 | 已随生成记录保存 | 跨版本独立管理待扩展 |
+| 测试点与来源、断言、结果关联 | 已支持计划、组、步骤、断言定位 | 独立需求和用例台账待扩展 |
+| 面向当前产品的批量执行 | 已支持临时批次、组选择、预检与采集 | 保持独立的用户确认步骤 |
+| 功能覆盖状态与需求变更影响分析 | 已支持生成范围内的测试点统计与 Git 源码影响分析 | 待扩展需求版本差异 |
+| 问题证据包、修复轮次和关联回归 | 可比较报告和保存诊断 | 待扩展跨轮修复跟踪 |
 | 人工验证记录与验收结论管理 | 未实现 | 需要与自动结果共同构成验收依据 |
 
 ### 2.1 旧实现的复用边界
@@ -98,7 +102,7 @@ flowchart LR
 - `TestPilot.Api/Models/Plans/TestPilotPlan.cs` 有 `Coverage` 字段，但其结构围绕接口和场景；当前 MCP 计划 schema 移除了该字段，不能将其当成正式功能测试点台账。
 - `TestPilot.Api/Services/Executions/TestPilotSuites.cs` 及 `Suite`、`SuiteRun` 类型保留了旧批量逻辑，但测试集 HTTP 入口由 `TestPilotLocalOnlyAttribute` 返回 410，当前 MCP 仅提供单计划执行。
 - `TestPilot.Api/Services/Executions/TestPilotExecutions.cs` 通过 `batch` 支持网页临时批量执行，复用顺序调度。MCP 仍按单计划启动任务。
-- 当前不支持执行旧 `dataRows`、人工步骤、多场景混排和脚本计划。第一阶段继续使用独立场景计划，不以恢复数据行作为测试点建设的前提。
+- 同一流程可使用 `dataRowsVersion=1` 维护组内差异参数和追加断言。旧 `dataRows` 不自动升级。身份、步骤或清理流程不同仍拆为独立计划。人工步骤、多场景混排和脚本计划继续受限。
 - 当前源码以更新时间和 `NeedsReview` 判断部分结果是否过期，缺少需求、测试点、用例、代码构建及环境的完整验证基线。
 
 ## 3. 优先级与待开发功能总表
@@ -354,7 +358,7 @@ flowchart LR
 开发范围：
 
 - 随模块提供上下文读取、查询、版本校验保存和必要执行入口；网页与 MCP 使用相同业务校验。
-- 扩展当前八工具契约时，更新 schema、提示、客户端说明和回归，不能只在页面加菜单。
+- 扩展当前九工具契约时，更新 schema、提示、客户端说明和回归，不能只在页面加菜单。
 - 新入口按模块逐步开放，不因复用旧 `Suite` 或 `Coverage` 就无检查恢复所有历史能力。
 - 新实体保持项目隔离、引用完整性和原子保存。查询分页，跨项目 ID 不得读写其他项目数据。
 - 语义生成交给智能体，工具负责结构、关系、权限、版本和状态合法性；不能只靠提示词约束。
@@ -540,7 +544,7 @@ flowchart LR
 
 ## 11. 当前源码依据
 
-- [项目说明](../README.md)：当前产品范围、六个网页菜单、八个 MCP 工具、执行规则与文件限制。
+- [项目说明](../README.md)：当前产品范围、六个网页菜单、九个 MCP 工具、执行规则与文件限制。
 - [MCP 工具清单](../TestPilot.Api/Services/Mcp/Tools/ToolCatalog.cs)、[计划结构](../TestPilot.Api/Services/Mcp/Tools/PlanSchema.cs) 和[计划上下文与保存](../TestPilot.Api/Services/Plans/Generation/PlanGenerationService.cs)。
 - [当前计划策略](../TestPilot.Api/Services/Plans/Generation/TestPilotCompactPolicy.cs)：独立场景、未知输入、业务预期和不支持结构。
 - [HTTP 入口策略](../TestPilot.Api/Filters/WorkspaceAccessFilter.cs)：`TestPilotLocalOnlyAttribute` 对旧测试集、报告比较等入口的限制。

@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 namespace TestPilot.Api.Dtos.Results;
 
 public sealed record RunDto(
+    List<CreatedResource> Resources, Diagnosis? Diagnosis, RunScope? Scope, Dictionary<string, int> RowCounts,
     string DetailState,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool SummaryOnly,
     List<TestPilotDataRowResult> DataRows,
@@ -24,6 +25,7 @@ public sealed record RunDto(
     Dictionary<string, string> Variables)
 {
     internal static RunDto From(TestPilotRun source) => new(
+        source.Resources, source.Diagnosis, source.Scope, source.RowCounts,
         source.DetailState,
         source.SummaryOnly,
         source.DataRows,

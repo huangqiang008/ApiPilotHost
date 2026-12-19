@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import RegressionPanel from '../components/RegressionPanel.vue'
 import Disclosure from '../components/Disclosure.vue'
 import { getOverview } from '../api/results'
 import { ref, shallowRef, computed, onActivated, onDeactivated, watch } from 'vue'
@@ -88,8 +89,9 @@ onDeactivated(() => {
 </script>
 <template>
   <h1>当前自测结果</h1>
+  <RegressionPanel />
   <template v-if="result">
-    <p class="subline">{{ wb.project?.name }} · 每条计划显示最近一次执行结果，修改计划或环境后仍保留该结果</p>
+    <p class="subline">{{ wb.project?.name }} · 每条计划显示最近一次完整范围的执行结果，修改计划或环境后仍保留该结果</p>
     <div class="metric-grid result-metrics">
       <div class="card">
         <p>测试计划</p>
@@ -172,6 +174,12 @@ onDeactivated(() => {
               <span :data-result-plan="i.planId">
                 {{ i.name }}
               </span>
+              <Disclosure v-if="i.dataRows?.length">
+                <template #title>数据组结果</template>
+                <p v-for="r in i.dataRows" :key="r.id">
+                  {{ r.name }} · {{ statusText(r.status) }} · {{ r.elapsedMs }} ms
+                </p>
+              </Disclosure>
               <Disclosure v-if="i.errors.length">
                 <template #title><span class="fail">当前未就绪</span></template>
                 <ul>
@@ -192,6 +200,15 @@ onDeactivated(() => {
           </el-table-column>
           <el-table-column label="时间 / 环境" min-width="180">
             <template #default="{ row: i }">
+              <small v-if="i.scope">
+                版本 {{ i.scope.planRevision.slice(0, 8) }} {{ i.stale ? '· 配置已变化' : '' }}
+                <span v-if="i.dataRows?.length">
+                  · {{ i.dataRows.filter((r: { status: string }) => r.status === 'passed').length }}/{{
+                    i.dataRows.length
+                  }}
+                  组通过
+                </span>
+              </small>
               {{ i.startedAt ? dateText(i.startedAt) : '—' }}
               <br />
               <small>

@@ -8,6 +8,7 @@ export interface Parameter {
   value: unknown
 }
 export interface Step extends Named {
+  resource?: { name: string; idVariable: string; policy: string; cleanupStepId?: string }
   apiId: string
   apiSnapshot?: Api
   input: Record<string, unknown>
@@ -22,6 +23,15 @@ export interface Step extends Named {
   extract: { name: string; jsonPath: string }[]
   assertions: { message?: string; kind: string; path?: string; operator: string; expected: unknown }[]
 }
+export interface DataRow extends Named {
+  enabled: boolean
+  goal: string
+  evidence: string
+  values: Record<string, unknown>
+  assertions: Record<string, Step['assertions']>
+  pendingConfirmations: string[]
+  allowInvalidInputSteps: string[]
+}
 export interface Plan extends Named {
   category: string
   description: string
@@ -29,7 +39,8 @@ export interface Plan extends Named {
   environmentId: string
   steps: Step[]
   generationId?: string
-  dataRows?: unknown[]
+  dataRowsVersion?: number
+  dataRows: DataRow[]
   design?: {
     scenario: string
     preconditions: string

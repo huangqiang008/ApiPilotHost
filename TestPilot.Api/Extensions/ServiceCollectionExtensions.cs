@@ -103,6 +103,7 @@ internal static class ServiceCollectionExtensions
         services.AddScoped<IPreparationService, PreparationService>();
         services.AddScoped<IProjectService, ProjectService>();
         services.AddScoped<IResultService, ResultService>();
+        services.AddScoped<IRegressionService, RegressionService>();
         services.AddScoped<PlanGenerationService>();
         services.AddScoped<McpToolDispatcher>();
         services.AddScoped<ScanTool>();

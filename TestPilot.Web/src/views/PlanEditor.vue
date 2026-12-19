@@ -2,6 +2,7 @@
 import { Document, Box, Setting, List, VideoPlay, CircleCheck } from '@element-plus/icons-vue'
 import DetailHeader from '../components/DetailHeader.vue'
 import Disclosure from '../components/Disclosure.vue'
+import GroupEditor from '../components/GroupEditor.vue'
 import { startExecution } from '../api/executions'
 import { getPreparation, savePreparation } from '../api/preparations'
 import { computed, ref, shallowRef, onMounted, nextTick } from 'vue'
@@ -47,7 +48,20 @@ function toggleInfo(panel: 'description' | 'design') {
 const ready = computed(
   () => !notice.value && !baseline.value?.errors.length && !baseline.value?.unsupported.length,
 )
-const locked = computed(() => !!baseline.value?.unsupported.length || busy.value)
+const converting = ref(false)
+const legacy = computed(
+  () =>
+    !!baseline.value?.plan.dataRows.length &&
+    baseline.value.plan.dataRowsVersion == null &&
+    baseline.value.unsupported.length === 1,
+)
+const locked = computed(() => (!!baseline.value?.unsupported.length && !converting.value) || busy.value)
+function preview() {
+  if (!plan.value) return
+  converting.value = true
+  for (const row of plan.value.dataRows) row.goal ||= row.name
+  notice.value = '转换预览。请核对目标、依据、启用状态和输入。保存后更新原计划。'
+}
 const env = computed(() => baseline.value?.environments.find((e) => e.id === plan.value?.environmentId))
 const steps = computed(() =>
   plan.value?.steps.map((step) => ({
@@ -85,6 +99,7 @@ function accept(result: Preparation) {
   if (result.projectId !== wb.workspace.projectId || result.plan.id !== id)
     throw Error('项目或计划已切换，请刷新后重试')
   baseline.value = result
+  converting.value = false
   plan.value = clone(result.plan)
   notice.value = ''
   version.value++
@@ -107,7 +122,15 @@ async function save(execute = false) {
   const authRoles = Object.fromEntries(
     draft.steps.filter((s) => previous.get(s.id) !== (s.authRole || '')).map((s) => [s.id, s.authRole || '']),
   )
+  if (
+    converting.value &&
+    (execute || !(await confirmAction('确认将预览中的数据组更新到原计划？保存不会发起请求。', '确认转换')))
+  )
+    return
   const payload = {
+    ...(draft.dataRows.length || before.plan.dataRows.length
+      ? { dataRows: draft.dataRows, dataRowsVersion: 1, confirmConversion: converting.value }
+      : {}),
     projectId,
     revision,
     environmentRevision,
@@ -134,7 +157,7 @@ async function save(execute = false) {
     if (!env.value) throw Error('请选择执行环境')
     if (
       !(await confirmAction(
-        `向 ${env.value.baseUrl} 执行“${result.plan.name}”？\n可能创建、修改或删除测试数据。`,
+        `向 ${env.value.baseUrl} 执行“${result.plan.name}”？\n计划 1 条 · ${result.plan.dataRows.filter((r) => r.enabled).length} 组 · ${(result.plan.dataRows.filter((r) => r.enabled).length || 1) * result.plan.steps.length} 步。轮询可能追加请求，可能创建、修改或删除测试数据。`,
         '确认执行',
       ))
     )
@@ -181,7 +204,13 @@ function updateRole(step: Step, value: string) {
     >
       <template #actions>
         <el-button id="save-inputs" :disabled="locked" @click="save()">保存输入</el-button>
-        <el-button id="execute-plan" :icon="VideoPlay" type="primary" :disabled="locked" @click="save(true)">
+        <el-button
+          id="execute-plan"
+          :icon="VideoPlay"
+          type="primary"
+          :disabled="locked || converting"
+          @click="save(true)"
+        >
           {{ baseline.unsupported.length ? '需整理后执行' : '执行测试' }}
         </el-button>
       </template>
@@ -269,6 +298,17 @@ function updateRole(step: Step, value: string) {
       </div>
       <p class="muted">可填写输入、修改每步执行角色。执行前自动检查角色 token 及其他条件。</p>
     </el-card>
+    <el-button v-if="legacy && !converting" @click="preview">预览旧数据转换</el-button>
+    <GroupEditor
+      v-if="!baseline.unsupported.length || converting"
+      :rows="plan.dataRows"
+      :parameters="plan.parameters"
+      :steps="plan.steps"
+      prefix="dataRows"
+      :inherited="baseline.inheritedHeaders"
+      :disabled="locked"
+      @change="notice = '测试数据已修改，请保存并检查。'"
+    />
     <section class="card step-list">
       <h2 class="card-heading">
         <el-icon><List /></el-icon>
@@ -279,9 +319,25 @@ function updateRole(step: Step, value: string) {
         <template #title>
           <span class="step-number">{{ i + 1 }}</span>
           <b>{{ step.name }}</b>
+          <el-tag v-if="step.resource" type="warning">
+            准备 {{ step.resource.name }} ·
+            {{
+              step.resource.policy === 'keep'
+                ? '保留'
+                : step.resource.policy === 'manual'
+                  ? '手动清理'
+                  : '自动清理'
+            }}
+          </el-tag>
           <el-tag disable-transitions>{{ api?.method }} {{ api?.path || step.apiId }}</el-tag>
           <span :data-step-role-badge="i"><RoleBadge :role="step.authRole" /></span>
-          <el-tag disable-transitions v-if="step.alwaysRun">失败后清理</el-tag>
+          <el-tag disable-transitions v-if="step.alwaysRun">
+            {{
+              plan.steps.some((s) => s.resource?.cleanupStepId === step.id && s.resource.policy === 'manual')
+                ? '仅手动清理'
+                : '失败后清理'
+            }}
+          </el-tag>
           <el-tag disable-transitions v-if="step.poll">等待完成</el-tag>
           <el-tag disable-transitions v-if="step.kind === 'download'">下载校验</el-tag>
         </template>

@@ -4,7 +4,7 @@ Vue 3、TypeScript、Pinia、Vue Router、Element Plus 和 Vite 构成默认工�
 
 ## 登录与布局
 
-预览数据与正式工作区隔离。首次在本机打开页面时创建账号，已配置访问密码时按根目录 README 的说明使用 admin 登录。登录页和应用入口都通过 `/access/session` 读取会话，工作台 API 返回 401 时重新登录。
+自动启动的预览后端有独立的工作区和账号。复用已运行的后端时，使用该服务的工作区和账号。首次在本机打开页面时创建账号，已配置访问密码时按根目录 README 的说明使用 admin 登录。登录页和应用入口都通过 `/access/session` 读取会话，工作台 API 返回 401 时重新登录。
 
 主菜单、顶部导航和右侧内容区位于 `src/layouts/WorkspaceLayout.vue`。接口、计划和记录的二级目录由 `src/layouts/Sidebar.vue` 渲染。桌面可以折叠主菜单，窄屏下二级目录改为抽屉。
 
@@ -38,7 +38,9 @@ Vue 3、TypeScript、Pinia、Vue Router、Element Plus 和 Vite 构成默认工�
 
 ## 开发和验收
 
-在仓库根目录执行下列命令。`npm run dev` 会启动或复用本机预览后端，默认使用 17882 端口和 `test-output/vue-sidecar/preview-data` 下的隔离数据。Vite 在 5173 端口代理 `/api` 与 `/access`，保留 Host 和 Origin。预览后端只监听回环地址。
+在仓库根目录执行下列命令。`npm run dev` 优先复用 `.env.development` 中 `VITE_MCP_ORIGIN` 指向的 TestPilot 后端（默认 `127.0.0.1:8001`）。此时页面上的修改会写入该服务的工作区。若端口空闲，则在该地址启动仅监听回环地址的隔离预览后端。Vite 在 5173 端口代理 `/api` 与 `/access`，保留 Host 和 Origin。
+
+自动启动的预览后端与 `scripts/Start-Preview.ps1`（端口 17882）共用 `test-output/vue-sidecar/preview-data/data` 下的 SQLite 数据库 `apiverify.db` 和附件目录 `objects`。两种启动方式均覆盖主服务的数据库连接设置。要在 8001 服务运行时单独预览，可在当前终端设置 `$env:VITE_MCP_ORIGIN = 'http://127.0.0.1:17882'` 后运行开发命令。
 
 ```powershell
 npm.cmd --prefix TestPilot.Web ci

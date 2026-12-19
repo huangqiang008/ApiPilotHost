@@ -1,4 +1,5 @@
 using TestPilot.Database;
+using System.Text.Json;
 
 namespace TestPilot.Api.Repositories.Storage;
 
@@ -6,6 +7,22 @@ public sealed partial class TestPilotStore
 {
     private sealed partial class Session
     {
+        private sealed record GroupSummary(RunScope? Scope, List<TestPilotDataRowResult> DataRows, List<CreatedResource>? Resources = null, Diagnosis? Diagnosis = null);
+        private static GroupSummary? ReadGroups(ExecutionScopeRow? row) => row == null ? null :
+            JsonSerializer.Deserialize<GroupSummary>(row.ScopeJson, JsonOptions);
+
+        public CoverageDetails? FindCoverage(string batchId, string projectId)
+        {
+            var project = FindProject(projectId);
+            if (project == null) return null;
+            var id = project.ProjectId;
+            var record = db.Queryable<ExecutionScopeRow>().Where(x => x.ProjectId == id && x.ScopeId == batchId).First();
+            if (record?.CoverageFile == null || record.ExpiresAt <= DateTime.UtcNow) return null;
+            try { return Files(id, true).Get<CoverageDetails>(record.CoverageFile, "coverage"); }
+            catch (Exception e) when (e is IOException or InvalidDataException or JsonException or KeyNotFoundException)
+            { throw new BusinessException(FailureKind.Invalid, "覆盖率附件损坏或缺失，无法读取。"); }
+        }
+
         public TestPilotExecution? FindExecution(string executionId, string projectId)
         {
             var project = FindProject(projectId);
@@ -23,21 +40,29 @@ public sealed partial class TestPilotStore
             if (project == null) return null;
             var id = project.ProjectId;
             var row = db.Queryable<RunRow>().Where(r => r.ProjectId == id && r.RunId == runId).First();
-            return row == null ? null : Report(row, Files(id, onDemand: true), true);
+            return row == null ? null : Report(row, Files(id, onDemand: true), true,
+                ReadGroups(db.Queryable<ExecutionScopeRow>().Where(r => r.ProjectId == id && r.ScopeId == runId).First()));
         }
 
-        private static TestPilotRun Report(RunRow row, Attachments files, bool details)
+        private static TestPilotRun Report(RunRow row, Attachments files, bool details, GroupSummary? summary)
         {
             var state = row.DetailState;
             if (row.ExpiresAt <= DateTime.UtcNow) state = "expired";
             if (details && row.DetailFile != null && state is "ready" or "partial")
             {
-                try { return files.Get<TestPilotRun>(row.DetailFile, "report"); }
+                try
+                {
+                    var report = files.Get<TestPilotRun>(row.DetailFile, "report");
+                    report.Resources = summary?.Resources ?? report.Resources;
+                    report.Diagnosis = summary?.Diagnosis;
+                    return report;
+                }
                 catch (Exception ex) when (ex is IOException or InvalidDataException or KeyNotFoundException)
                 { state = "missing"; }
             }
             return new()
             {
+                Scope = summary?.Scope, DataRows = summary?.DataRows ?? [], Resources = summary?.Resources ?? [], Diagnosis = summary?.Diagnosis,
                 SummaryOnly = true, DetailState = state, Id = row.RunId, PlanId = row.PlanId, PlanName = row.PlanName,
                 PlanCategory = row.PlanCategory, EnvironmentId = row.EnvironmentId, EnvironmentName = row.EnvironmentName,
                 StartedAt = new DateTimeOffset(row.StartTicks, TimeSpan.Zero), FinishedAt = Utc(row.FinishedAt) ?? default,
@@ -47,13 +72,20 @@ public sealed partial class TestPilotStore
 
         private void ReadHistory(TestPilotWorkspace w, long id, Attachments files, bool details)
         {
+            var scopes = db.Queryable<ExecutionScopeRow>().Where(r => r.ProjectId == id).ToList().ToDictionary(r => r.ScopeId);
             w.Runs = db.Queryable<RunRow>().Where(r => r.ProjectId == id).OrderByDescending(r => r.StartTicks)
-                .ToList().Select(r => Report(r, files, details)).ToList();
+                .ToList().Select(r => Report(r, files, details, ReadGroups(scopes.GetValueOrDefault(r.RunId)))).ToList();
             var runs = w.Runs.ToDictionary(r => r.Id);
             w.LatestResults = db.Queryable<LatestResultRow>().Where(r => r.ProjectId == id).ToList()
                 .Select(r => new TestPilotLatestResult { PlanId = r.PlanId, RunId = r.RunId, Status = r.Status,
                     StartedAt = new DateTimeOffset(r.StartTicks, TimeSpan.Zero), EnvironmentId = r.EnvironmentId,
                     EnvironmentName = r.EnvironmentName }).ToList();
+            foreach (var result in w.LatestResults)
+                if (ReadGroups(scopes.GetValueOrDefault("latest/" + result.PlanId)) is { } group)
+                {
+                    result.Scope = group.Scope;
+                    result.DataRows = group.DataRows;
+                }
             var items = db.Queryable<BatchItemRow>().Where(r => r.ProjectId == id).OrderBy(r => r.Seq).ToList().ToLookup(x => x.BatchId);
             w.SuiteRuns = db.Queryable<BatchRunRow>().Where(r => r.ProjectId == id).OrderByDescending(r => r.StartedAt)
                 .ToList().Select(b => new TestPilotSuiteRun
@@ -63,10 +95,26 @@ public sealed partial class TestPilotStore
                     Items = items[b.BatchId].Select(i => new TestPilotSuiteItem { PlanId = i.PlanId, Name = i.Name,
                         Status = i.Status, RunId = i.RunId, Errors = i.ErrorsFile == null ? [] : files.Get<List<string>>(i.ErrorsFile, "errors") }).ToList()
                 }).ToList();
+            foreach (var batch in w.SuiteRuns)
+                foreach (var (item, seq) in batch.Items.Select((item, seq) => (item, seq)))
+                    if (ReadGroups(scopes.GetValueOrDefault($"{batch.Id}/{seq}")) is { } group)
+                    {
+                        item.Scope = group.Scope;
+                        item.DataRows = group.DataRows;
+                    }
+            foreach (var batch in w.SuiteRuns)
+                if (scopes.TryGetValue(batch.Id, out var meta))
+                {
+                    batch.Coverage = JsonSerializer.Deserialize<BatchCoverage>(meta.ScopeJson, JsonOptions)!;
+                    if (meta.ExpiresAt <= DateTime.UtcNow) batch.Coverage.DetailState = "expired";
+                }
             var batches = w.SuiteRuns.ToDictionary(b => b.Id);
             w.Executions = db.Queryable<ExecutionRow>().Where(r => r.ProjectId == id).OrderByDescending(r => r.StartedAt)
                 .ToList().Select(e => new TestPilotExecution
                 {
+                    Checkpoint = scopes.TryGetValue("active/" + e.ExecutionId, out var pending)
+                        ? JsonSerializer.Deserialize<TestPilotRun>(pending.ScopeJson, JsonOptions) : null,
+                    Scope = ReadGroups(scopes.GetValueOrDefault(e.ExecutionId))?.Scope,
                     Id = e.ExecutionId, ProjectId = w.ProjectId, Kind = e.Kind, Name = e.Name, TargetId = e.TargetId ?? "",
                     Status = e.Status, StartedAt = Utc(e.StartedAt), FinishedAt = Utc(e.FinishedAt), Error = e.ErrorBrief,
                     Run = e.RunId == null ? null : runs.GetValueOrDefault(e.RunId),
@@ -76,6 +124,14 @@ public sealed partial class TestPilotStore
 
         private void SaveHistory(TestPilotWorkspace w, long id, Attachments files)
         {
+            var scopes = new RowSet<ExecutionScopeRow,string>(db, db.Queryable<ExecutionScopeRow>()
+                .Where(x => x.ProjectId == id).ToList(), x => x.ScopeId);
+            void SaveGroups(string key, RunScope? scope, List<TestPilotDataRowResult> rows, TestPilotRun? report = null)
+            {
+                if (scope == null && rows.Count == 0 && report?.Diagnosis == null && report?.Resources.Count is not > 0) return;
+                scopes.Put(new() { ProjectId = id, ScopeId = key,
+                    ScopeJson = JsonSerializer.Serialize(new GroupSummary(scope, rows, report?.Resources, report?.Diagnosis), JsonOptions) });
+            }
             var plans = db.Queryable<PlanRow>().Where(r => r.ProjectId == id).ToList().ToDictionary(p => p.PlanId);
             foreach (var p in plans.Values) files.Keep(p.PlanFile);
             var executions = new RowSet<ExecutionRow,string>(db, db.Queryable<ExecutionRow>().Where(x => x.ProjectId == id).ToList(), x => x.ExecutionId);
@@ -92,6 +148,9 @@ public sealed partial class TestPilotStore
                 files.Keep(file);
                 if (e.SuiteRun != null) batchTasks[e.SuiteRun.Id] = e.Id;
                 if (e.Run != null && version != null) sources[e.Run.Id] = (e.Id, version.Value);
+                if (e.Status == "running" && e.Checkpoint != null)
+                    scopes.Put(new() { ProjectId = id, ScopeId = "active/" + e.Id, ScopeJson = JsonSerializer.Serialize(e.Checkpoint, JsonOptions) });
+                SaveGroups(e.Id, e.Scope, []);
                 executions.Put(new() { ProjectId = id, ExecutionId = e.Id, Kind = e.Kind, Name = e.Name,
                     Status = e.Status, TargetId = e.Kind == "plan" ? e.TargetId : null, PlanVersion = version,
                     PinnedFile = file, RunId = e.Run?.Id, BatchId = e.SuiteRun?.Id ?? old?.BatchId,
@@ -99,9 +158,33 @@ public sealed partial class TestPilotStore
                     FinishedAt = e.FinishedAt?.UtcDateTime });
             }
             var all = w.SuiteRuns.Concat(w.Executions.Where(e => e.Status == "running" && e.SuiteRun != null).Select(e => e.SuiteRun!));
-            foreach (var batch in all.DistinctBy(b => b.Id))
+            var now = DateTime.UtcNow;
+            var budget = store.Settings.DetailBudget;
+            foreach (var batch in all.DistinctBy(b => b.Id).OrderByDescending(b => b.StartedAt))
             {
                 var source = batchTasks.GetValueOrDefault(batch.Id) ?? batches.Existing.GetValueOrDefault(batch.Id)?.ExecutionId ?? batch.Id;
+                var previous = scopes.Existing.GetValueOrDefault(batch.Id);
+                var coverage = batch.Coverage;
+                var path = previous?.CoverageFile;
+                var expiry = previous?.ExpiresAt;
+                if (coverage.Details is { } details && path == null && expiry == null)
+                {
+                    path = files.PutJson("coverage", details);
+                    expiry = now.AddDays(batch.Status == "passed" ? store.Settings.PassedDetailDays : store.Settings.FailedDetailDays);
+                }
+                if (path != null)
+                {
+                    var size = files.Size(path);
+                    if (expiry <= now || size > budget)
+                    {
+                        files.Release(path);
+                        path = null;
+                        coverage.DetailState = "expired";
+                    }
+                    else { files.Keep(path); budget -= size; }
+                }
+                scopes.Put(new() { ProjectId = id, ScopeId = batch.Id, CoverageFile = path, ExpiresAt = expiry,
+                    ScopeJson = JsonSerializer.Serialize(coverage, JsonOptions) });
                 batches.Put(new() { ProjectId = id, BatchId = batch.Id, ExecutionId = source, Name = batch.Name,
                     Status = batch.Status, StartedAt = batch.StartedAt.UtcDateTime, FinishedAt = batch.FinishedAt?.UtcDateTime });
                 for (int seq = 0; seq < batch.Items.Count; seq++)
@@ -113,6 +196,7 @@ public sealed partial class TestPilotStore
                     var file = batch.Status == "running" && i.Status is "running" or "queued" ? old?.PinnedFile ?? p?.PlanFile : null;
                     files.Keep(file);
                     if (i.RunId != null) sources[i.RunId] = (source, version);
+                    SaveGroups($"{batch.Id}/{seq}", i.Scope, i.DataRows);
                     items.Put(new() { ProjectId = id, BatchId = batch.Id, Seq = seq, PlanId = i.PlanId, PlanVersion = version,
                         PinnedFile = file, Status = i.Status, Name = i.Name, RunId = i.RunId,
                         ErrorsFile = i.Errors.Count == 0 ? null : files.PutJson("errors", i.Errors, old?.ErrorsFile) });
@@ -124,14 +208,15 @@ public sealed partial class TestPilotStore
 
             var latest = new RowSet<LatestResultRow,string>(db, db.Queryable<LatestResultRow>().Where(x => x.ProjectId == id).ToList(), x => x.PlanId);
             foreach (var r in w.LatestResults.Where(r => plans.ContainsKey(r.PlanId)))
+            {
+                SaveGroups("latest/" + r.PlanId, r.Scope, r.DataRows);
                 latest.Put(new() { ProjectId = id, PlanId = r.PlanId, Status = r.Status, RunId = r.RunId,
                     StartedAt = r.StartedAt.UtcDateTime, StartTicks = r.StartedAt.UtcTicks,
                     EnvironmentId = r.EnvironmentId ?? "", EnvironmentName = r.EnvironmentName ?? "" });
+            }
             latest.RemoveUnused();
 
             var reports = new RowSet<RunRow,string>(db, db.Queryable<RunRow>().Where(x => x.ProjectId == id).ToList(), x => x.RunId);
-            var now = DateTime.UtcNow;
-            var budget = store.Settings.DetailBudget;
             foreach (var r in w.Runs.Where(r => r.StartedAt.UtcDateTime >= now.AddDays(-store.Settings.SummaryDays))
                          .OrderBy(r => r.Passed).ThenByDescending(r => r.StartedAt))
             {
@@ -154,9 +239,11 @@ public sealed partial class TestPilotStore
                     }
                     else { files.Keep(row.DetailFile); budget -= size; }
                 }
+                SaveGroups(r.Id, r.Scope, r.Summary().DataRows, r);
                 reports.Put(row);
             }
             reports.RemoveUnused();
+            scopes.RemoveUnused();
         }
 
         private RunRow CreateReport(TestPilotRun r, long id, Attachments files, long version)
@@ -171,7 +258,7 @@ public sealed partial class TestPilotStore
             try
             {
                 row.DetailFile = files.PutJson("report", r);
-                row.DetailState = "ready";
+                row.DetailState = r.Status == "interrupted" ? "partial" : "ready";
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {

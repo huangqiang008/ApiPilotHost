@@ -239,6 +239,7 @@ public sealed partial class TestPilotStore
             db.Deleteable<BatchItemRow>().Where(x => x.ProjectId == id).ExecuteCommand();
             db.Deleteable<BatchRunRow>().Where(x => x.ProjectId == id).ExecuteCommand();
             db.Deleteable<ExecutionRow>().Where(x => x.ProjectId == id).ExecuteCommand();
+            db.Deleteable<ExecutionScopeRow>().Where(x => x.ProjectId == id).ExecuteCommand();
             db.Deleteable<RunRow>().Where(x => x.ProjectId == id).ExecuteCommand();
             db.Deleteable<PlanApiRow>().Where(x => x.ProjectId == id).ExecuteCommand();
             db.Deleteable<PlanRow>().Where(x => x.ProjectId == id).ExecuteCommand();
