@@ -55,6 +55,7 @@ internal sealed partial class RegressionService(TestPilotStore store, TestPilotR
         var w = await store.ReadResultsAsync(ct, q.ProjectId);
         switch (q.Action)
         {
+            case "audit": return Audit(w, q, ct);
             case "history":
                 return new
                 {
@@ -93,6 +94,7 @@ internal sealed partial class RegressionService(TestPilotStore store, TestPilotR
                 {
                     items = w.Runs.SelectMany(r => r.Resources.Select(item =>
                         ResourceView(w, r, item, plans.GetValueOrDefault(r.PlanId), environmentRevision))),
+                    templates = SetupTemplates.List(w),
                     setups = w.Plans.SelectMany(p => p.Steps.Where(s => s.Resource != null)
                         .Select(s => new { plan = p.Name, step = s.Name, s.ApiId, s.Resource }))
                 };
@@ -202,12 +204,12 @@ internal sealed partial class RegressionService(TestPilotStore store, TestPilotR
             var target = steps.Single(s => s.Id == source.CleanupStepId);
             if (target.ApiSnapshot == null || source.Policy == "keep" || item.CleanupStepId != target.Id) throw Invalid("无已授权的清理步骤快照。");
             run.Resources[index] = item with { Status = "cleaning", Detail = "清理结果尚未确认，请勿重复发送。" };
-            return (target, env: w.Environments.Single(e => e.Id == run.EnvironmentId), source.IdVariable, item.Key);
+            return (target, env: w.Environments.Single(e => e.Id == run.EnvironmentId), source.IdVariable, item.Key, plan.SchemasSnapshot);
         }, ct);
         string status = "unknown", detail = "清理中断，请核对远端状态。";
         try
         {
-            var step = await runner.CleanAsync(claim.target, claim.target.ApiSnapshot!, claim.env, claim.IdVariable, claim.Key, ct);
+            var step = await runner.CleanAsync(claim.target, claim.target.ApiSnapshot!, claim.env, claim.IdVariable, claim.Key, ct, claim.SchemasSnapshot);
             status = step.Passed && step.StatusCode is >= 200 and < 300 ? "cleaned" :
                 step.StatusCode == null && step.RequestSent ? "unknown" : "failed";
             detail = step.Error ?? $"HTTP {step.StatusCode}，断言{(step.Passed ? "通过" : "失败")}";

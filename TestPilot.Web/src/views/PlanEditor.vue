@@ -26,6 +26,7 @@ import { clone, json } from '../utils/display'
 import { inputRows, validateFields, validateSize } from '../utils/parameters'
 import type { Plan, Preparation, Parameter, Step } from '../types'
 import RoleBadge from '../components/RoleBadge.vue'
+import WorkflowTasks from '../components/WorkflowTasks.vue'
 import PlanDesign from '../components/PlanDesign.vue'
 import ParameterField from '../components/ParameterField.vue'
 import EnvironmentOptions from '../components/EnvironmentOptions.vue'
@@ -309,6 +310,7 @@ function updateRole(step: Step, value: string) {
       :disabled="locked"
       @change="notice = '测试数据已修改，请保存并检查。'"
     />
+    <WorkflowTasks :key="plan.id" :project-id="wb.workspace.projectId" :plan="plan" />
     <section class="card step-list">
       <h2 class="card-heading">
         <el-icon><List /></el-icon>
@@ -338,6 +340,16 @@ function updateRole(step: Step, value: string) {
                 : '失败后清理'
             }}
           </el-tag>
+          <el-tag v-if="step.validateResponse">响应结构</el-tag>
+          <el-tag v-if="step.attachment">
+            {{ step.attachment.format.toUpperCase() }} 内容 {{ step.attachment.sheet }}
+          </el-tag>
+          <el-tag v-if="step.lookup" type="warning">查找并复用</el-tag>
+          <el-tag v-if="step.onlyWhenCreated">仅新建时执行</el-tag>
+          <el-tag v-if="step.transition">
+            {{ step.transition.rejected ? '拒绝后状态不变' : '状态流转' }} · {{ step.transition.from }} →
+            {{ step.transition.to }}
+          </el-tag>
           <el-tag disable-transitions v-if="step.poll">等待完成</el-tag>
           <el-tag disable-transitions v-if="step.kind === 'download'">下载校验</el-tag>
         </template>
@@ -360,6 +372,15 @@ function updateRole(step: Step, value: string) {
           </el-select>
           <small class="muted">可手动更正 AI 选择的角色，保存后按所选环境的角色 token 执行。</small>
         </el-form-item>
+        <p v-if="step.lookup">
+          在 {{ step.lookup.matchesPath }} 唯一匹配时读取 {{ step.lookup.idPath }}，仅空数组执行
+          {{ step.lookup.createStepId }}。复用时跳过对应清理。
+        </p>
+        <p v-if="step.onlyWhenCreated">仅在 {{ step.onlyWhenCreated }} 新建成功后执行。</p>
+        <p v-if="step.transition">
+          在 {{ step.transition.beforeStepId }} 和 {{ step.transition.afterStepId }} 分别校验
+          {{ step.transition.path }} 的操作前后状态。
+        </p>
         <h4>请求参数</h4>
         <el-table v-if="rows.length" :data="rows" size="small">
           <el-table-column label="参数路径" prop="path" min-width="120" />

@@ -3,6 +3,7 @@ bin/
 obj/
 test-output/
 publish/
+.env
 .vs/
 *.user
 *.suo

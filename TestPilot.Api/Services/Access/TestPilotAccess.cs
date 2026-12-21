@@ -21,6 +21,7 @@ internal sealed class TestPilotAccess : IAccessService
     private readonly HashSet<string> loginAssets = new(StringComparer.Ordinal);
     internal IPAddress ListenAddress { get; }
     internal int Port { get; }
+    internal Uri? PublishedUrl { get; }
     internal bool LanEnabled => !IPAddress.IsLoopback(ListenAddress);
 
     internal TestPilotAccess(IConfiguration configuration, TestPilotRuntimeSettings? settings = null, string? webRoot = null)
@@ -33,6 +34,16 @@ internal sealed class TestPilotAccess : IAccessService
         if (Port is < 1 or > 65535) throw new ArgumentException("Port须为1–65535。");
         if (!IPAddress.IsLoopback(ListenAddress) && !ListenAddress.Equals(IPAddress.Any) && !ListenAddress.Equals(IPAddress.IPv6Any) && !IsLanAddress(ListenAddress))
             throw new ArgumentException("仅支持本机或局域网监听地址。");
+        // Docker 端口映射保留浏览器的 Host，连接的本地地址则是容器 IP。
+        if (configuration["PublishedUrl"] is { Length: > 0 } url)
+        {
+            if (!LanEnabled || !Uri.TryCreate(url, UriKind.Absolute, out var uri) ||
+                uri.Scheme != Uri.UriSchemeHttp || uri.Port < 1 || uri.AbsolutePath != "/" ||
+                uri.UserInfo.Length != 0 || uri.Query.Length != 0 || uri.Fragment.Length != 0 ||
+                !IPAddress.TryParse(uri.IdnHost, out var ip) || !IsLanAddress(ip))
+                throw new ArgumentException("PublishedUrl 需要开启局域网监听并填写宿主机内网 HTTP 地址，例如 http://192.168.1.10:8001。");
+            PublishedUrl = uri;
+        }
         var password = configuration["TESTPILOT_ACCESS_PASSWORD"] ?? configuration["APIVERIFY_ACCESS_PASSWORD"];
         accountPath = Path.Combine(this.settings.ProjectDataRoot, "workspace-account.json");
         if (!string.IsNullOrEmpty(password))
@@ -121,6 +132,8 @@ internal sealed class TestPilotAccess : IAccessService
         if (!IPAddress.TryParse(host, out var address)) return false;
         address = Normalize(address);
         if (IPAddress.IsLoopback(address)) return IsLoopback(context.Connection.RemoteIpAddress);
+        if (PublishedUrl is { } url && address.Equals(IPAddress.Parse(url.IdnHost)))
+            return context.Request.Scheme == url.Scheme && (context.Request.Host.Port ?? 80) == url.Port;
         return LanEnabled && context.Connection.LocalIpAddress is { } local && address.Equals(Normalize(local)) && IsLanAddress(address);
     }
 
@@ -128,7 +141,7 @@ internal sealed class TestPilotAccess : IAccessService
     internal void ConfigureCookie(CookieAuthenticationOptions options)
     {
         // 不同端口的预览和正式工作台可同时登录，浏览器默认会跨端口共享同名 Cookie。
-        options.Cookie.Name = $"TestPilot.Access.{Port}";
+        options.Cookie.Name = $"TestPilot.Access.{PublishedUrl?.Port ?? Port}";
         options.Cookie.HttpOnly = true;
         options.Cookie.SameSite = SameSiteMode.Strict;
         options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;

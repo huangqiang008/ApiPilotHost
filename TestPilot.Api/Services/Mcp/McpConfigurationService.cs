@@ -7,6 +7,7 @@ internal sealed class McpConfigurationService(IMcpRepository repository, TestPil
     // 多网卡服务器优先返回浏览器实际访问的网卡，回环访问时沿用监听地址推断。
     public string GetEndpoint(ConnectionInfo connection)
     {
+        if (access.PublishedUrl is { } url) return new Uri(url, "/api/testpilot/mcp").AbsoluteUri;
         var ip = connection.LocalIpAddress;
         if (ip?.IsIPv4MappedToIPv6 == true) ip = ip.MapToIPv4();
         return McpEndpoint.Resolve(ip is not null && TestPilotAccess.IsLanAddress(ip) ? ip : access.ListenAddress, access.Port);

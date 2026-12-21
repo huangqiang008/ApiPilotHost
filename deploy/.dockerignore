@@ -1,0 +1,14 @@
+**
+!/*.dll
+!/TestPilot.Api.deps.json
+!/TestPilot.Api.runtimeconfig.json
+!/runtimes/
+!/wwwroot/
+!/tools/
+tools/*
+!tools/TestPilot.Export/
+**/*.exe
+**/*.pdb
+**/web.config
+**/appsettings*.json
+**/.env*

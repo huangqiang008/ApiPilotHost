@@ -27,6 +27,8 @@ public sealed partial class TestPilotRunner
                         headers.Add(field.Key);
                     }
                 }
+                if (step.Transition is { } rule && FindVariables(rule.From).Concat(FindVariables(rule.To))
+                    .Contains(parameter.Name, StringComparer.OrdinalIgnoreCase)) invalid = true;
                 if (step.Assertions.Any(a => a is null || FindVariables(JsonNode.Parse(a.Expected.GetRawText())).Contains(parameter.Name, StringComparer.OrdinalIgnoreCase))) invalid = true;
             }
             if (invalid || headers.Count == 0) continue;

@@ -61,10 +61,10 @@ public sealed partial class TestPilotRunner
     }
 
     internal async Task<TestPilotStepResult> CleanAsync(TestPilotStep step, TestPilotOperation api, TestPilotEnvironment env,
-        string variable, string key, CancellationToken ct)
+        string variable, string key, CancellationToken ct, JsonElement schemas = default)
     {
         var values = new Dictionary<string, JsonNode>(StringComparer.OrdinalIgnoreCase) { [variable] = JsonNode.Parse(key)! };
-        var result = await ExecuteStepAsync(step, api, env, PlanVariables(env, values), ct, values);
+        var result = await ExecuteStepAsync(step, api, env, PlanVariables(env, values), ct, values, schemas);
         RedactStep(result, Secrets(env));
         return result;
     }

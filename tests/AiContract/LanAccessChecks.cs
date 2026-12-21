@@ -8,8 +8,8 @@ internal static class LanAccessChecks
     internal static async Task RunAsync()
     {
         static void Check(bool ok, string error) { if (!ok) throw new Exception(error); }
-        TestPilotAccess Access(string address = "0.0.0.0", string? password = "fixture-password") => new(new ConfigurationBuilder().AddInMemoryCollection(
-            new Dictionary<string, string?> { ["ListenAddress"] = address, ["Port"] = "18080", ["TESTPILOT_ACCESS_PASSWORD"] = password }).Build());
+        TestPilotAccess Access(string address = "0.0.0.0", string? password = "fixture-password", string? published = null) => new(new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?> { ["ListenAddress"] = address, ["Port"] = "18080", ["TESTPILOT_ACCESS_PASSWORD"] = password, ["PublishedUrl"] = published }).Build());
         var access = Access();
         var settings = new TestPilotRuntimeSettings(new ConfigurationBuilder().Build());
         var token = new McpLanToken(settings);
@@ -108,6 +108,25 @@ internal static class LanAccessChecks
         Check(McpEndpoint.Resolve(IPAddress.Loopback, 18080) == "http://127.0.0.1:18080/api/testpilot/mcp", "回环监听地址错误");
         var localOnly = Context();await new WorkspaceAccessMiddleware(_ => throw new Exception("本机模式放行LAN"), Access("127.0.0.1", null), token).InvokeAsync(localOnly);
         Check(localOnly.Response.StatusCode == 403, "本机模式未拒绝LAN");
+        const string published = "http://192.168.1.99:8001";
+        foreach (var invalid in new[] { "http://8.8.8.8", "http://localhost", "https://192.168.1.99", published + "/path", published + "?q=1" })
+        {
+            try { Access(published: invalid); throw new Exception("无效的宿主机地址未拒绝"); } catch (ArgumentException) { }
+        }
+        access = Access(published: published);
+        var mapped = Context(host: "192.168.1.99:8001", authenticated: true);
+        mapped.Connection.LocalIpAddress = IPAddress.Parse("172.18.0.2");
+        mapped.Request.Headers.Origin = published;
+        Check(await Allowed(mapped), "容器映射地址无法访问");
+        var config = new McpConfigurationService(new McpRepository(new TestPilotStore(settings)), access, token);
+        Check(config.GetEndpoint(mapped.Connection) == published + "/api/testpilot/mcp", "容器 MCP 地址未使用映射端口");
+        mapped.Request.Headers.Origin = "http://192.168.1.99:18080";
+        Check(!await Allowed(mapped), "容器映射未检查来源");
+        Check(!await Allowed(Context(host: "192.168.1.99:18080", authenticated: true)), "错误映射端口被接受");
+        Check(!await Allowed(Context(remote: "8.8.8.8", host: "192.168.1.99:8001", authenticated: true)), "映射地址放行公网客户端");
+        var mappedMcp = Context(host: "192.168.1.99:8001", path: "/api/testpilot/mcp", authenticated: true);
+        mappedMcp.Request.Method = "POST";
+        Check(!await Allowed(mappedMcp) && mappedMcp.Response.StatusCode == 401, "容器映射绕过了 MCP 密钥");
         Console.WriteLine("PASS: LAN sign-in, local compatibility, remote MCP authentication, revocation and private-network/Host/origin checks. No network requests.");
     }
 }

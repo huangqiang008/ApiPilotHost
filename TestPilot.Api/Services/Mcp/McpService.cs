@@ -4,6 +4,12 @@ namespace TestPilot.Api.Services.Mcp;
 
 internal sealed class McpService(McpToolDispatcher dispatcher, ILogger<McpService> logger) : IMcpService
 {
+    // MCP initialize 版本协商规则见 https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle#version-negotiation
+    // 默认值由 TestPilot 选择。客户端请求已支持的版本时原样返回。
+    private const string DefaultProtocolVersion = "2025-11-25";
+    private static readonly string[] SupportedProtocolVersions =
+        ["2024-11-05", "2025-03-26", "2025-06-18", DefaultProtocolVersion];
+
     public async Task<JsonRpcResponse?> HandleAsync(JsonElement request, CancellationToken cancellationToken)
     {
         if (request.ValueKind != JsonValueKind.Object) return JsonRpcError(null, -32600, "JSON-RPC 请求必须是对象。");
@@ -50,7 +56,8 @@ internal sealed class McpService(McpToolDispatcher dispatcher, ILogger<McpServic
         var version = parameters.ValueKind == JsonValueKind.Object &&
             parameters.TryGetProperty("protocolVersion", out var value) && value.ValueKind == JsonValueKind.String
                 ? value.GetString() : null;
-        return version is "2024-11-05" or "2025-03-26" or "2025-06-18" ? version : "2025-11-25";
+        return version != null && SupportedProtocolVersions.Contains(version, StringComparer.Ordinal)
+            ? version : DefaultProtocolVersion;
     }
 
     /// <summary>从 tools/call 提取名称和参数，统一生成文本与结构化两种结果，兼容不同 MCP 客户端。</summary>

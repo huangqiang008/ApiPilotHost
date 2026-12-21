@@ -8,6 +8,18 @@ export interface Parameter {
   value: unknown
 }
 export interface Step extends Named {
+  validateResponse?: boolean
+  attachment?: { format: string; sheet?: string }
+  lookup?: { matchesPath: string; idPath: string; createStepId: string }
+  onlyWhenCreated?: string
+  transition?: {
+    beforeStepId: string
+    afterStepId: string
+    path: string
+    from: unknown
+    to: unknown
+    rejected: boolean
+  }
   resource?: { name: string; idVariable: string; policy: string; cleanupStepId?: string }
   apiId: string
   apiSnapshot?: Api
@@ -33,6 +45,7 @@ export interface DataRow extends Named {
   allowInvalidInputSteps: string[]
 }
 export interface Plan extends Named {
+  setupTemplate?: { name: string; lastStepId: string }
   category: string
   description: string
   parameters: Parameter[]

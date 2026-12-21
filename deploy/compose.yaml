@@ -1,0 +1,21 @@
+name: testpilot
+services:
+  testpilot:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "${TESTPILOT_HOST_IP:?Set the server LAN IPv4 address}:${TESTPILOT_PORT:-8001}:8001"
+    environment:
+      PublishedUrl: "http://${TESTPILOT_HOST_IP:?Set the server LAN IPv4 address}:${TESTPILOT_PORT:-8001}"
+      TESTPILOT_ACCESS_PASSWORD: "${TESTPILOT_ACCESS_PASSWORD:?Set an admin password}"
+    volumes:
+      - testpilot-state:/state
+      - type: bind
+        source: ./appsettings.json
+        target: /app/appsettings.json
+        read_only: true
+        bind:
+          create_host_path: false
+
+volumes:
+  testpilot-state:

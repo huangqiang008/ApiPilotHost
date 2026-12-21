@@ -7,6 +7,24 @@ namespace TestPilot.Api.Models.Plans;
 /// </summary>
 public sealed class TestPilotStep
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public bool? ValidateResponse { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public AttachmentSpec? Attachment { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public SetupLookup? Lookup { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? OnlyWhenCreated { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public StateTransition? Transition { get; set; }
+
+    internal TestPilotStep WithAssertions()
+    {
+        var copy = (TestPilotStep)MemberwiseClone();
+        copy.Assertions = [.. Assertions];
+        return copy;
+    }
+
     public ResourceSetup? Resource { get; set; }
 
     internal TestPilotStep ForRow(TestPilotDataRow row)

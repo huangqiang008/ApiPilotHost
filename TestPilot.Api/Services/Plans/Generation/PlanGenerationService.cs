@@ -56,6 +56,7 @@ internal sealed class PlanGenerationService(IProjectRepository store)
             goal = args.TryGetProperty("goal", out var userGoal) ? userGoal.GetString() : null,
             generation,
             generations = w.Generations.Select(g => new { g.Id, g.Mode, g.Goal, g.Summary, gaps = g.Gaps.Count, g.CreatedAt }),
+            setupTemplates = SetupTemplates.List(w),
             plans = w.Plans.Where(x => string.IsNullOrWhiteSpace(keyword) || (x.Name + x.Description).Contains(keyword, StringComparison.OrdinalIgnoreCase)).Select(x => new { x.Id, x.Name, x.Category, steps = x.Steps.Count, x.DataRowsVersion, groups = x.DataRows.Count, x.UpdatedAt }),
             plan = plan?.WithoutFileContents(),
             environments = w.Environments.Select(x => new { x.Id, x.Name, x.BaseUrl, variableNames = x.Variables.Keys, headerNames = x.Headers.Keys, roles = TestPilotRoleCredentials.Describe(x) }),
@@ -76,7 +77,11 @@ internal sealed class PlanGenerationService(IProjectRepository store)
         var plans = args.GetProperty("plans").Deserialize<List<TestPilotPlan>>(ContractJson.Options) ?? throw new ArgumentException("plans不能为null。");
         var generation = args.TryGetProperty("generation", out var gen) ? gen.Deserialize<TestPilotGeneration>(ContractJson.Options) ?? throw new ArgumentException("generation不能为null。") : null;
         if (generation is not null) { TestPilotGenerationPolicy.Validate(generation); generation.Id = "gen_" + Guid.NewGuid().ToString("N"); generation.CreatedAt = DateTimeOffset.UtcNow; }
-        if (plans.Count > 50 || plans.Count == 0 && generation is null || plans.Any(p => p is null || p.Steps is null || p.Parameters is null || p.Coverage is null || p.DataRows is null || p.Parameters.Any(x => x is null) || p.Coverage.Any(x => x is null) || p.Steps.Any(s => s is null)) || plans.Sum(p => p.Steps.Count) > 500) throw new ArgumentException("每批最多50条有效计划，总计最多500步；无计划时须保存生成范围摘要及来源。");
+        var append = args.TryGetProperty("append_assertions", out var supplement);
+        if (append && (plans.Count != 0 || generation != null || args.TryGetProperty("supplement_batch_id", out _) ||
+            args.TryGetProperty("adopt_latest_apis", out _)))
+            throw new ArgumentException("追加断言时仅传 plans=[] 和 append_assertions，不能同时修改其他内容。");
+        if (plans.Count > 50 || plans.Count == 0 && generation is null && !append || plans.Any(p => p is null || p.Steps is null || p.Parameters is null || p.Coverage is null || p.DataRows is null || p.Parameters.Any(x => x is null) || p.Coverage.Any(x => x is null) || p.Steps.Any(s => s is null)) || plans.Sum(p => p.Steps.Count) > 500) throw new ArgumentException("每批最多50条有效计划，总计最多500步；无计划时须保存生成范围摘要及来源。");
         // 普通编辑沿用已有快照和复查状态。显式采纳最新接口时，才按当前目录重新建立整份计划的快照。
         var adopt = args.TryGetProperty("adopt_latest_apis", out var a) && a.ValueKind == JsonValueKind.True;
         var preview = args.TryGetProperty("preview_only",out var dryRun) && dryRun.ValueKind==JsonValueKind.True;
@@ -94,6 +99,15 @@ internal sealed class PlanGenerationService(IProjectRepository store)
                 if (!ContractJson.IsSafeId(plan.Id) || !ids.Add(plan.Id)) throw new ArgumentException("计划ID非法或重复。");
                 TestPilotCompactPolicy.Prepare(plan);
                 var existing = workspace.Plans.FirstOrDefault(p => p.Id == plan.Id);
+                if (planInputs[index].TryGetProperty("useSetupFrom", out var template))
+                {
+                    if (existing != null || !preview && !args.TryGetProperty("preview_revision", out _))
+                        throw new ArgumentException("复用模板仅用于新计划，请先预览并确认。");
+                    SetupTemplates.Apply(workspace, plan, template.GetString());
+                    if (plans.Sum(p => p.Steps.Count) > 500) throw new ArgumentException("展开模板后总计最多500步。");
+                }
+                if (existing?.SetupTemplate != null && !planInputs[index].TryGetProperty("setupTemplate", out _))
+                    plan.SetupTemplate = existing.SetupTemplate;
                 if (existing?.Checks.Count > 0 && !planInputs[index].TryGetProperty("checks", out _))
                     throw new ArgumentException("请显式保留或更新测试点映射 checks。");
                 if (existing?.Steps.Any(s => s.Resource != null && !plan.Steps.Any(t=>t.Id==s.Id && t.Resource!=null)) == true)
@@ -128,8 +142,10 @@ internal sealed class PlanGenerationService(IProjectRepository store)
                 var errors = TestPilotRunner.ValidateForStorage(plan, workspace);
                 if (plan.Steps.Any(s => s.Assertions.Count == 0)) errors.Add("每个步骤须有明确检查项。");
                 if (errors.Count > 0) throw new ArgumentException(plan.Name + "：" + string.Join("；", errors));
+                SetupTemplates.Validate(plan);
             }
-            if (preview || args.TryGetProperty("supplement_batch_id",out _) || args.TryGetProperty("preview_revision",out _))
+            if (append) plans.Add(AssertionSupplement.Apply(workspace, supplement));
+            if (append || preview || args.TryGetProperty("supplement_batch_id",out _) || args.TryGetProperty("preview_revision",out _))
             {
                 var proposal = PlanSupplement.Preview(workspace,plans,args,preview);
                 if (preview) return proposal;

@@ -21,8 +21,9 @@ import ReportDiff from './ReportDiff.vue'
 const props = defineProps<{ runId?: string }>()
 const wb = useWorkbench()
 const projectId = wb.workspace.projectId
-type View = 'impact' | 'compare' | 'quality' | 'resources' | 'diagnose'
+type View = 'audit' | 'impact' | 'compare' | 'quality' | 'resources' | 'diagnose'
 const labels: Record<View, string> = {
+  audit: '测试有效性审查',
   impact: '变更影响',
   compare: '版本对比',
   quality: '功能测试点',
@@ -30,7 +31,7 @@ const labels: Record<View, string> = {
   diagnose: '失败分析',
 }
 const modes = computed<View[]>(() =>
-  props.runId ? ['compare', 'diagnose'] : ['impact', 'compare', 'quality', 'resources'],
+  props.runId ? ['compare', 'diagnose'] : ['impact', 'compare', 'quality', 'audit', 'resources'],
 )
 type Plan = { id: string; name: string; apis: string[]; errors: string[] }
 type Impact = {
@@ -83,7 +84,34 @@ type Asset = {
     detail?: string
   }
 }
+type Audit = {
+  total: number
+  offset: number
+  plans: number
+  steps: number
+  affected: number
+  instruction: string
+  items: {
+    planId: string
+    plan: string
+    step: string
+    stepId: string
+    row?: string
+    category: string
+    recommendation: string
+    runId?: string
+    runStatus?: string
+  }[]
+}
+const audit = shallowRef<Audit>()
 type Assets = {
+  templates: {
+    id: string
+    name: string
+    environmentId: string
+    needsReview: boolean
+    setupTemplate: { name: string; lastStepId: string }
+  }[]
   items: Asset[]
   setups: {
     plan: string
@@ -170,6 +198,7 @@ async function load(target?: string, offset = 0) {
       impact.value = data as Impact
       selected.value = impact.value.plans.filter((p) => !p.errors.length).map((p) => p.id)
     }
+    if (action === 'audit') audit.value = data as Audit
     if (action === 'quality') quality.value = data as Quality
     if (action === 'resources') assets.value = data as Assets
     if (action === 'diagnose') diagnosis.value = data as Diagnosis
@@ -184,6 +213,7 @@ function show(tab: View) {
   open.value = true
   error.value = ''
   impact.value = undefined
+  audit.value = undefined
   diagnosis.value = undefined
   quality.value = undefined
   assets.value = undefined
@@ -192,6 +222,10 @@ function show(tab: View) {
 function batch() {
   open.value = false
   void wb.batch(selected.value)
+}
+function openFinding(id: string) {
+  open.value = false
+  void wb.openPlan(id)
 }
 function report(id: string) {
   open.value = false
@@ -259,10 +293,16 @@ const task = computed(() => {
       }) +
       '，阅读变更源码并复核推荐计划，重点列出未关联接口、影响原因和须补的用例。'
     )
+  if (view.value === 'audit')
+    return (
+      head +
+      '调用 testpilot_execution action=audit，按 offset 每页 50 条读取。' +
+      (audit.value?.instruction ?? '')
+    )
   if (view.value === 'resources')
     return (
       head +
-      '用 testpilot_execution 的 resources 和 testpilot_get_plan_context 核对已有流程。为缺少真实 ID 的用例设计前置创建步骤并 extract，使用 {{runKey}} 区分数据。仅明确新建的资源用 resource 声明保留或清理策略。先呈现步骤、写入影响和清理范围，等待确认。'
+      '用 testpilot_execution 的 resources 和 testpilot_get_plan_context 核对已有流程。先查 setupTemplates。可复用时用 useSetupFrom 预览展开，允许使用已有记录时用 lookup 先查后建，配置用 onlyWhenCreated。为缺少真实 ID 的用例设计前置创建步骤并 extract，使用 {{runKey}} 区分数据。仅明确新建的资源用 resource 声明保留或清理策略。先呈现步骤、写入影响和清理范围，等待确认。'
     )
   return (
     head +
@@ -408,7 +448,64 @@ const task = computed(() => {
           </Disclosure>
         </template>
       </template>
+      <template v-if="view === 'audit' && audit">
+        <h3>
+          {{ audit.plans }} 条计划 · {{ audit.steps }} 个启用步骤 · {{ audit.affected }} 条计划有
+          {{ audit.total }} 条待核对事项
+        </h3>
+        <p class="muted">
+          按启用数据组初筛，排除清理步骤。提示需结合业务依据复核，不改变执行结论。报告仅关联同版本、同环境的完整运行。
+        </p>
+        <el-empty v-if="!audit.total" description="暂未发现规则命中的问题，仍需核实业务预期" />
+        <div class="reg-actions" v-if="audit.total > 50">
+          <el-button :disabled="busy || !audit.offset" @click="load(undefined, audit.offset - 50)">
+            上一页
+          </el-button>
+          {{ audit.offset + 1 }} – {{ audit.offset + audit.items.length }} / {{ audit.total }}
+          <el-button
+            :disabled="busy || audit.offset + 50 >= audit.total"
+            @click="load(undefined, audit.offset + 50)"
+          >
+            下一页
+          </el-button>
+        </div>
+        <div v-for="(item, i) in audit.items" :key="i" class="reg-item">
+          <el-tag disable-transitions type="warning">{{ item.category }}</el-tag>
+          <el-button link type="primary" @click="openFinding(item.planId)">
+            {{ item.plan }}
+          </el-button>
+          {{ item.row }} · {{ item.step || item.stepId }}
+          <el-button link v-if="item.runId" @click="report(item.runId)">
+            查看报告 · {{ statusText(item.runStatus || '') }}
+          </el-button>
+          <div>{{ item.recommendation }}</div>
+        </div>
+      </template>
       <template v-if="view === 'resources' && assets">
+        <Disclosure>
+          <template #title>数据准备模板 · {{ assets.templates.length }}</template>
+          <p v-if="!assets.templates.length">
+            在计划的「智能体任务」中选择「准备数据和模板」，定义可复用的前置步骤。
+          </p>
+          <div v-for="t in assets.templates" :key="t.id" class="reg-item">
+            <b>{{ t.setupTemplate.name }}</b>
+            · {{ t.name }} · 环境 {{ t.environmentId }} · 截至 {{ t.setupTemplate.lastStepId }}
+            <p v-if="t.needsReview">接口已变更，请先复查。</p>
+            <el-input
+              v-else
+              readonly
+              type="textarea"
+              :rows="2"
+              :model-value="
+                '在 TestPilot 项目 ' +
+                projectId +
+                ' 中，为同环境新计划设置 useSetupFrom=' +
+                t.id +
+                '，仅提交业务步骤和目标参数，预览完整步骤及清理范围，确认后保存，不执行。'
+              "
+            />
+          </div>
+        </Disclosure>
         <Disclosure>
           <template #title>自动准备步骤 · {{ assets.setups.length }}</template>
           <p v-for="(s, i) in assets.setups" :key="i">

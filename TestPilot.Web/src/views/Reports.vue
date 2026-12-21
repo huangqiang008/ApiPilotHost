@@ -188,8 +188,13 @@ const summary = computed(() => {
           <p v-if="s.error" class="fail step-error">{{ s.error }}</p>
           <p v-for="(a, j) in s.assertions" :key="j" :class="a.passed ? 'pass' : 'fail'">
             {{ a.passed ? '✓' : '×' }} {{ a.message || '响应检查' }} ·
-            <span v-if="a.kind">{{ a.path || a.kind }} {{ a.operator }} · 预期 {{ json(a.expected) }} ·</span>
-            {{ a.error || '实际值：' + json(a.actual) }}
+            <span v-if="a.kind === 'responseSchema'">{{ a.error || '结构符合声明' }}</span>
+            <template v-else>
+              <span v-if="a.kind">
+                {{ a.path || a.kind }} {{ a.operator }} · 预期 {{ json(a.expected) }} ·
+              </span>
+              {{ a.error || '实际值：' + json(a.actual) }}
+            </template>
           </p>
           <pre>{{ json(s.responseBody) }}</pre>
         </Disclosure>

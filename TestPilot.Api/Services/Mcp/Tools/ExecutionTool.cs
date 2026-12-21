@@ -21,7 +21,7 @@ internal sealed class ExecutionTool(IExecutionService executions, IResultService
         if (executionAction != "get")
         {
             string? Optional(string key) => args.TryGetProperty(key,out var field) ? field.GetString() : null;
-            return await regression.QueryAsync(new(projectId,executionAction,Optional("run_id") ?? Optional("batch_id") ?? Optional("generation_id"),
+            return await regression.QueryAsync(new(projectId,executionAction,executionAction == "audit" ? Optional("plan_id") : Optional("run_id") ?? Optional("batch_id") ?? Optional("generation_id"),
                 Optional("baseline_id"),args.TryGetProperty("ignore",out var fields) ? fields.Deserialize<string[]>() : null,
                 Optional("mode"),Optional("from"),Optional("to"),args.TryGetProperty("offset",out var start) ? start.GetInt32() : 0),ct);
         }

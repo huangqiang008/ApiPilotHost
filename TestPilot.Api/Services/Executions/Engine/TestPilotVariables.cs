@@ -41,7 +41,7 @@ public sealed partial class TestPilotRunner
         path[2..].Split('.').All(part => JsonPathSegment().Match(part) is { Success: true } match &&
             (!match.Groups["index"].Success || int.TryParse(match.Groups["index"].Value, out _)));
 
-    private static bool TryReadJsonPath(JsonNode? root, string path, out JsonNode? value, Dictionary<string, JsonNode>? values)
+    private static bool TryReadJsonPath(JsonNode? root, string path, out JsonNode? value, Dictionary<string, JsonNode>? values, bool strictFilter = false)
     {
         value = root;
         if (path == "$") return true;
@@ -56,6 +56,8 @@ public sealed partial class TestPilotRunner
                 if (value is not JsonArray items || values is null ||
                     !values.TryGetValue(match.Groups["variable"].Value, out var target)) return false;
                 var field = match.Groups["field"].Value;
+                // 自动准备不能把缺少筛选字段的响应当成零匹配，否则会误触发创建。
+                if (strictFilter && items.Any(i => i is not JsonObject entry || !entry.ContainsKey(field))) return false;
                 var matches = items.OfType<JsonObject>().Where(item =>
                     item.TryGetPropertyValue(field, out var actual) && TestPilotJson.DeepEquals(actual, target));
                 if (match.Groups["index"].Success)

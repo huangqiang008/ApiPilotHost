@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace TestPilot.Api.Services.Executions.Engine;
@@ -8,12 +9,12 @@ public sealed partial class TestPilotRunner
     /// <summary>无轮询配置时只执行一次。轮询时保留最后一次结果，并把耗时改为包含重试间隔的总耗时。</summary>
     private async Task<TestPilotStepResult> ExecuteStepAsync(TestPilotStep step, TestPilotOperation api,
         TestPilotEnvironment environment, Dictionary<string, string> variables, CancellationToken ct,
-        Dictionary<string, JsonNode>? parameterValues = null)
+        Dictionary<string, JsonNode>? parameterValues = null, JsonElement schemas = default)
     {
         // 每次发送只读取入步变量。全部断言完成后才发布提取值，中间轮询结果不能进入后续请求。
         var (result, publish) = step.Poll is { } poll
-            ? await PollAsync(step, api, environment, variables, ct, parameterValues, poll)
-            : (await SendStepAsync(step, api, environment, variables, ct, parameterValues), true);
+            ? await PollAsync(step, api, environment, variables, ct, parameterValues, poll, schemas)
+            : (await SendStepAsync(step, api, environment, variables, ct, parameterValues, schemas: schemas), true);
         if (ct.IsCancellationRequested || step.Extract.Count == 0) return result;
         var response = publish && result.ResponseBody is { } body ? JsonNode.Parse(body.GetRawText()) : null;
         var inputs = step.Extract.Any(e => e.JsonPath.Contains("[?", StringComparison.Ordinal)) && parameterValues is not null
@@ -36,7 +37,7 @@ public sealed partial class TestPilotRunner
 
     private async Task<(TestPilotStepResult, bool)> PollAsync(TestPilotStep step, TestPilotOperation api,
         TestPilotEnvironment environment, Dictionary<string, string> variables, CancellationToken ct,
-        Dictionary<string, JsonNode>? parameterValues, TestPilotPoll poll)
+        Dictionary<string, JsonNode>? parameterValues, TestPilotPoll poll, JsonElement schemas)
     {
         var clock = Stopwatch.StartNew();
         // 所有尝试和间隔共用轮询总时限。单次请求仍受 SendStepAsync 的请求超时限制。
@@ -47,7 +48,7 @@ public sealed partial class TestPilotRunner
         {
             for (var attempt = 1; attempt <= poll.MaxAttempts; attempt++)
             {
-                result = await SendStepAsync(step, api, environment, variables, timeout.Token, parameterValues);
+                result = await SendStepAsync(step, api, environment, variables, timeout.Token, parameterValues, schemas: schemas);
                 result.Attempts = attempt;
                 timeout.Token.ThrowIfCancellationRequested();
                 // 传输失败或非 2xx 响应直接结束。只有成功收到 2xx 响应才读取任务状态并判断是否继续。

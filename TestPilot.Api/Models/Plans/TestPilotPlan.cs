@@ -7,6 +7,9 @@ namespace TestPilot.Api.Models.Plans;
 /// </summary>
 public sealed class TestPilotPlan
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public SetupTemplate? SetupTemplate { get; set; }
+
     internal TestPilotPlan WithParameters(List<TestPilotPlanParameter> parameters)
     {
         var copy = (TestPilotPlan)MemberwiseClone();

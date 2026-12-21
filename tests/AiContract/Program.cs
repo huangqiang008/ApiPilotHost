@@ -71,6 +71,24 @@ handler.OnCall = null;
 Console.WriteLine("PASS: one plan one scope; extraction; failure skip/cleanup; timeout; cancellation; legacy data/manual/multi-scenario blocked without altering saved data.");
 // These checks use their own isolated stores and scan delegates.
 ArchitectureChecks.Run(store);
+using (var host = ControllerFixture.Create(store))
+using (var scope = host.Services.CreateScope())
+{
+    var mcp = scope.ServiceProvider.GetRequiredService<IMcpService>();
+    async Task CheckVersion(object parameters, string expected)
+    {
+        var request = JsonSerializer.SerializeToElement(new { jsonrpc = "2.0", id = 1, method = "initialize", @params = parameters });
+        var response = await mcp.HandleAsync(request, default);
+        var result = JsonSerializer.SerializeToElement(response?.Result);
+        Check(result.GetProperty("protocolVersion").GetString() == expected, $"MCP 协议版本协商失败，输入 {parameters}，预期 {expected}");
+    }
+    foreach (var protocolVersion in new[] { "2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25" })
+        await CheckVersion(new { protocolVersion }, protocolVersion);
+    await CheckVersion(new { protocolVersion = "unknown" }, "2025-11-25");
+    await CheckVersion(new { }, "2025-11-25");
+    await CheckVersion(new { protocolVersion = 123 }, "2025-11-25");
+    Console.WriteLine("PASS: MCP initialize negotiates four supported versions and defaults for unknown, missing or non-string versions.");
+}
 await ErrorLogChecks.RunAsync(store);
 await StoreLockChecks.RunAsync(store);
 await ProjectStorageChecks.RunAsync();
@@ -89,6 +107,7 @@ UploadLimitChecks.Run();
 await GenerationChecks.RunAsync();
 await BatchExecutionChecks.RunAsync();
 await RegressionChecks.RunAsync();
+await WorkflowChecks.RunAsync(store);
 CoverageBatchChecks.CheckMetrics();
 await DataGroupChecks.RunAsync();
 await PreparationChecks.RunAsync();

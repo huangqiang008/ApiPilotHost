@@ -1087,7 +1087,9 @@ $initializeRequest = @{
 Invoke-RestMethod -Uri $rpcEndpoint -Method Post -ContentType 'application/json' -Body $initializeRequest
 ```
 
-当前初始化返回 `protocolVersion: "2024-11-05"`、`serverInfo.name: "testpilot"`、工具能力及说明。此处记录的是当前源码实现，未宣称它是 MCP 最新协议版本。
+上例请求 `2024-11-05`，服务端返回同一协议版本、`serverInfo.name: "testpilot"`、工具能力及说明。
+
+TestPilot 的 `initialize` 支持协商 `2024-11-05`、`2025-03-26`、`2025-06-18` 和 `2025-11-25`。请求其中任一版本时原样返回。版本未知、缺失或类型错误时，TestPilot 默认返回 `2025-11-25`。客户端应先确认能使用返回的版本，再继续调用工具。
 
 查看服务实际工具名及 schema：
 

@@ -17,6 +17,10 @@ internal static partial class TestPilotCompactPolicy
 
     // 字段、枚举和单项限制由 testpilot_save_plans 的 Schema 提供。这里保留设计取舍及跨字段规则。
     internal const string Instructions = IntegrationScope + Safety + """
+        有 JSON 响应定义时用 validateResponse=true 校验响应结构。下载可声明 attachment.format=csv/xlsx/zip，xlsx 可指定 sheet。表格断言 $.content.headers.A、$.content.rows[0].B（原始文本）、$.content.rowCount，ZIP 用 $.content.count、$.content.entries[0].name/size/sha256。保留业务预期。
+        自动准备时仅在允许复用、查询条件明确时用 GET lookup={matchesPath:"$.data",idPath:"$.id",createStepId:"seed"}，断言查询成功，紧接带 resource 的 POST seed 只提取 ID。匹配一条时沿用 ID，空数组才创建，配置步骤紧随并标 onlyWhenCreated="seed"。禁止删除已有数据，需隔离的写入直接新建。setupTemplate={name,lastStepId} 发布公共准备前缀，useSetupFrom 填同环境来源计划 ID，新计划仅传业务步骤和自己参数，预览确认后复制。
+        从需求和源码列出起始状态、操作、目标、拒绝条件、证据，按有依据的合法和非法路径分别生成计划。用相邻同对象 GET、操作、同 GET，操作带 transition={beforeStepId,afterStepId,path,from,to,rejected}。拒绝时明确断言失败且 from=to，保持业务状态；未知规则记缺口。
+        用 testpilot_execution action=audit 审查计划有效性，结合原需求、实现和报告核实规则提示。仅追加断言用 plans=[]、append_assertions={planId,additions:[{stepId,rowId可选,evidence,assertions}]}，展示新增检查的依据，preview_only 预览后确认再提交 preview_revision。
 
         selfTest 按目标、需求、设计、源码和 changes 推导冒烟场景。testCases 保留原条件、操作和预期，源码仅辅助编排，每条计划关联 testCase。自行阅读 Word/PDF/Excel 和外部平台，摘录到 reference_material 或 test_cases。
         需求和明确契约优先于实现，记录冲突，不从响应倒推预期。仅有源码时 design.basis=implementation，关联 sourceCode，只验证流程、契约和明确的一致性，说明局限。业务预期未知记 pendingConfirmations，阻止执行。
@@ -34,7 +38,7 @@ internal static partial class TestPilotCompactPolicy
         默认复用环境公共认证头，不重复声明 token。旧计划仅用于认证头的 null 参数可继承，显式失效值、空串和业务输入不替换。省略头仍可能携带认证。
         多角色按需求、用例或源码逐步指定实际调用者 authRole，越权场景保留被拒角色。角色 token 只在环境配置，换环境同名绑定，缺配置可保存但不能执行。维护时移除已改用角色的旧 token 引用，不按参数名猜角色，身份不明记 pendingConfirmations。
         公开、登录和未登录步骤用 authRole="anonymous" 排除公共认证。缺必填认证头也按非法输入处理。失效凭据或前序登录提取的凭据用显式 input，留空 authRole。
-        仅 GET api 可 poll。multipart 用 file 参数供页面选择文件（fileName/contentType/base64，单文件 50MB）。GET download 最多读取 2MB，仅验 size/sha256/contentType/fileName，不能证明几何正确。安全清理用 alwaysRun=true，失败仍尝试，取消后停止。
+        仅 GET api 可 poll。multipart 用 file 参数供页面选择文件（fileName/contentType/base64，单文件 50MB）。GET download 最多读取 2MB，默认验 size/sha256/contentType/fileName，按需验附件内容，不能证明几何正确。安全清理用 alwaysRun=true，失败仍尝试，取消后停止。
 
         先展示场景摘要，按授权直接调用 testpilot_save_plans，无需额外审批。每批共最多 500 步。新计划省略 id，修改保留原 id 和接口快照，复查变更后才用 adopt_latest_apis=true 并重新校验。保存后汇总已保存计划、待补参数和未覆盖项。
         """;

@@ -106,6 +106,9 @@ public sealed partial class TestPilotRunner
             plan.Steps.Any(s => s is null || s.Input is null || s.Extract is null || s.Assertions is null ||
                 s.Extract.Any(e => e is null) || s.Assertions.Any(a => a is null) || s.Poll?.FailureValues is null && s.Poll is not null))
             return new List<string> { "步骤、参数选项、覆盖清单、提取或断言结构无效，不能为 null。" };
+        if (plan.Parameters.All(p => !string.IsNullOrWhiteSpace(p.Name)) &&
+            plan.Parameters.Select(p => p.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() == plan.Parameters.Count)
+            boundPlan = plan = BindWorkflow(plan, workspace, errors);
         // 步骤快照中的嵌套 $ref 也要用保存时的模型解析，否则修改目录会改变旧计划的预检结果。
         var schemaSource = plan.SchemasSnapshot.ValueKind == JsonValueKind.Object && plan.SchemasSnapshot.EnumerateObject().Any()
             ? plan.SchemasSnapshot : workspace.Schemas;
@@ -246,15 +249,18 @@ public sealed partial class TestPilotRunner
                     errors.Add($"步骤 {step.Name} 使用的变量 {name} 未在环境或之前步骤中声明。");
 
             var paths = step.Assertions.Where(a => a.Kind == "jsonPath").Select(a => a.Path)
-                .Concat(step.Extract.Select(e => e.JsonPath)).Append(step.Poll?.Path);
+                .Concat(step.Extract.Select(e => e.JsonPath)).Append(step.Poll?.Path).Append(step.Lookup?.MatchesPath);
             foreach (var path in paths)
                 foreach (Match match in VariablePattern().Matches(path ?? ""))
                     if (!pathVariables.Contains(match.Groups["name"].Value))
                         errors.Add($"步骤 {step.Name} 的数组筛选须引用计划参数或前序提取值：{match.Value}");
 
-            if (row != null && row.Assertions.TryGetValue(step.Id, out var extras) && parameterNames.Count == plan.Parameters.Count)
+            var firstExtra = step.Assertions.Count - (row?.Assertions.GetValueOrDefault(step.Id)?.Count ?? 0);
+            if (plan.Steps.Any(s => s.Transition is { } transition &&
+                (transition.BeforeStepId == step.Id || transition.AfterStepId == step.Id))) firstExtra = 1;
+            if (parameterNames.Count == plan.Parameters.Count)
             {
-                for (var i = step.Assertions.Count - extras.Count; i < step.Assertions.Count; i++)
+                for (var i = firstExtra; i < step.Assertions.Count; i++)
                     if (step.Assertions.Take(i).Any(a => Conflicting(a, step.Assertions[i], plan)))
                         errors.Add($"步骤 {step.Id}（{step.Name}）断言冲突：{step.Assertions[i].Path ?? step.Assertions[i].Kind}。");
             }

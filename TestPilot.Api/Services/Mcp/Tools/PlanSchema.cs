@@ -8,9 +8,21 @@ internal static class PlanSchema
                     expected = new { description = "断言期望值，可为任意 JSON 值" }, message = new { type = "string" }
                 }, required = new[] { "kind", "operator" }, additionalProperties = false } };
 
+    internal static object AppendAssertions() => new { type = "object", properties = new {
+        planId = new {type="string"}, additions = new { type="array", minItems=1, maxItems=100,
+            items = new {type="object", properties = new {
+                stepId = new {type="string"}, rowId = new {type="string"}, evidence = new {type="string"},
+                assertions = AssertionList()
+            }, required = new[] {"stepId","evidence","assertions"}, additionalProperties=false }
+        }
+    }, required = new[] {"planId","additions"}, additionalProperties=false };
+
     /// <summary>定义保存计划时可提交的字段。新增字段要同时核对模型、工具说明和保存校验。</summary>
     /// <remarks>只列出现用字段，避免历史数据行、人工步骤等兼容模型进入工具契约。</remarks>
     internal static object CompactPlanSchema() => new { type = "object", properties = new { id = new { type = "string" }, name = new { type = "string" }, category = new { type = "string", minLength = 1, maxLength = 60, description = "根据当前项目代码及风险确定的测试大分类，自由命名，不限固定目录" }, description = new { type = "string" }, environmentId = new { type = "string" }, source = new { type = "string" },
+            useSetupFrom = new { type = "string", description = "新计划复用本环境来源计划 ID。仅提交业务步骤，预览后确认展开；同名参数在目标中赋值" },
+            setupTemplate = new { type = "object", properties = new { name = new {type="string"}, lastStepId = new {type="string"} },
+                required = new[] {"name","lastStepId"}, additionalProperties = false },
             parameters = new { type = "array", items = new { type = "object", properties = new {
                 name = new { type = "string", pattern = "^[A-Za-z_][A-Za-z0-9_]*$" }, description = new { type = "string" }, type = new { type = "string", @enum = new[] { "auto", "string", "integer", "number", "boolean", "object", "array", "file" } }, choices = new { type = "array", items = new { } }, value = new { description = "用户待填写的 JSON 值，null 表示待补；可以保存但不能执行。string 参数值可嵌入 {{runKey}}，每次运行替换为同一组12位十六进制字符" }
             }, required = new[] { "name", "description" }, additionalProperties = false } },
@@ -29,6 +41,18 @@ internal static class PlanSchema
             }, required = new[] { "id", "name", "goal", "evidence" }, additionalProperties = false } },
             steps = new { type = "array", maxItems = 100, items = new { type = "object", properties = new {
                 id = new { type = "string", description = "计划内唯一的步骤 ID" },
+                validateResponse = new { type="boolean", description="按实际状态码和媒体类型检查快照 JSON 响应结构" },
+                attachment = new { type="object", properties = new {
+                    format = new { type="string", @enum = new[] {"csv","xlsx","zip"} }, sheet = new {type="string"}
+                }, required = new[] {"format"}, additionalProperties=false },
+                lookup = new { type="object", properties = new {
+                    matchesPath = new {type="string"}, idPath = new {type="string"}, createStepId = new {type="string"}
+                }, required = new[] {"matchesPath","idPath","createStepId"}, additionalProperties=false },
+                onlyWhenCreated = new { type="string", description="仅新建时执行，填紧邻的创建步骤 ID" },
+                transition = new { type="object", properties = new {
+                    beforeStepId = new {type="string"}, afterStepId = new {type="string"}, path = new {type="string"},
+                    from = new {}, to = new {}, rejected = new {type="boolean"}
+                }, required = new[] {"beforeStepId","afterStepId","path","from","to"}, additionalProperties=false },
                 resource = new { type = "object", properties = new {
                     name = new { type = "string" }, idVariable = new { type = "string" }, cleanupStepId = new { type = "string" },
                     policy = new { type = "string", @enum = new[] { "keep", "always", "manual" } }

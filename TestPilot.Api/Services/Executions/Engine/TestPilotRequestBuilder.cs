@@ -18,7 +18,7 @@ public sealed partial class TestPilotRunner
         Dictionary<string, string> variables,
         CancellationToken cancellationToken,
         Dictionary<string, JsonNode>? parameterValues = null,
-        bool debug = false)
+        bool debug = false, JsonElement schemas = default)
     {
         var stopwatch = System.Diagnostics.Stopwatch.StartNew();
         var result = new TestPilotStepResult
@@ -143,6 +143,10 @@ public sealed partial class TestPilotRunner
             if (!string.IsNullOrWhiteSpace(step.PostScript))
                 result.Logs.Add("已读取步骤后置脚本；当前版本使用 Extract 字段完成确定性响应提取。");
 
+            // 附件数据只用于本次断言，报告和变量仅暴露原有下载元数据。
+            if (step.Attachment is { } spec)
+                responseJson!["content"] = AttachmentReader.Read(spec, responseBytes.ToArray());
+
             var resolvedAssertions = new List<TestPilotAssertion>();
             foreach (var assertion in step.Assertions)
             {
@@ -160,8 +164,14 @@ public sealed partial class TestPilotRunner
                 check.Path = resolved.Path;
                 check.Operator = resolved.Operator;
                 check.Expected = resolved.Expected;
+                if (step.Attachment != null && (resolved.Path == "$" || resolved.Path?.StartsWith("$.content", StringComparison.Ordinal) == true))
+                    check.Actual = JsonSerializer.SerializeToElement("附件内容已隐藏");
                 result.Assertions.Add(check);
             }
+
+            if (step.ValidateResponse == true)
+                result.Assertions.Add(ResponseContract.Check(api.Responses, schemas, (int)response.StatusCode,
+                    response.Content.Headers.ContentType?.MediaType, responseText));
 
             // 非 2xx 响应只有命中明确的 httpStatus 等值断言才有机会通过。业务断言和其他检查项仍须全部通过。
             var responseSucceeded = response.StatusCode >= HttpStatusCode.OK && response.StatusCode < HttpStatusCode.MultipleChoices;

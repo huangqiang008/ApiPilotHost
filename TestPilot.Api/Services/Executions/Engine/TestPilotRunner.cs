@@ -177,6 +177,7 @@ public sealed partial class TestPilotRunner
                 try
                 {
                     var scenarioFailed = false;
+                    var reused = new HashSet<string>();
                     foreach (var step in plan.Steps)
                     {
                         cancellationToken.ThrowIfCancellationRequested();
@@ -198,6 +199,13 @@ public sealed partial class TestPilotRunner
                             continue;
                         }
                         var owner = plan.Steps.Find(s => s.Resource?.CleanupStepId == step.Id);
+                        if (reused.Contains(step.OnlyWhenCreated ?? step.Id) || owner != null && reused.Contains(owner.Id))
+                        {
+                            run.Steps.Add(new TestPilotStepResult { StepId = step.Id, ApiId = step.ApiId, Name = step.Name,
+                                DataRowId = row?.Id, DataRowName = row?.Name, Skipped = true,
+                                Error = "使用已有数据，跳过新建、配置或清理。" });
+                            continue;
+                        }
                         var resourceIndex = owner == null ? -1 : run.Resources.FindIndex(r => r.RowId == row?.Id && r.StepId == owner.Id);
                         if (owner != null && (owner.Resource!.Policy == "manual" || resourceIndex < 0 || run.Resources[resourceIndex].Key == null))
                         {
@@ -219,8 +227,12 @@ public sealed partial class TestPilotRunner
                             if (checkpoint != null) await checkpoint(run.Summary());
                             cancellationToken.ThrowIfCancellationRequested();
                         }
-                        var result = await ExecuteStepAsync(step, api, environment, variables, cancellationToken, parameterValues);
+                        var result = await ExecuteStepAsync(step, api, environment, variables, cancellationToken, parameterValues,
+                            plan.SchemasSnapshot.ValueKind == JsonValueKind.Object && plan.SchemasSnapshot.EnumerateObject().Any()
+                                ? plan.SchemasSnapshot : snapshot.Workspace.Schemas);
                         result.DataRowId = row?.Id; result.DataRowName = row?.Name;
+                        if (step.Lookup != null)
+                            ResolveSetup(plan, step.Lookup, result, variables, parameterValues, reused);
                         RedactStep(result, secrets);
                         run.Steps.Add(result);
                         if (step.Resource != null && result.RequestSent)

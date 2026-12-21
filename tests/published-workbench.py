@@ -45,15 +45,18 @@ with tempfile.TemporaryDirectory(prefix="testpilot-publish-") as temp:
     app = shutil.copytree(source, root / "app")
     assert (app / "tools/TestPilot.Export/TestPilot.Export.dll").is_file()
     assert (app / "wwwroot/.vite/manifest.json").is_file()
+    for filename in ("Dockerfile", ".dockerignore", "compose.yaml", ".env.example",
+                     "Install-TestPilotService.ps1", "Microsoft.Extensions.Hosting.WindowsServices.dll"):
+        assert (app / filename).is_file(), filename
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         port = listener.getsockname()[1]
     origin = f"http://127.0.0.1:{port}"
     env = {k: v for k, v in os.environ.items() if not k.lower().startswith(("database__", "connectionstrings__"))}
     env.update(TESTPILOT_DATA_DIR=str(root / "state"), TESTPILOT_ACCESS_PASSWORD="test-only-password",
-               DOTNET_ENVIRONMENT="Production")
+               DOTNET_ENVIRONMENT="Production", PublishedUrl="")
     command = ["dotnet", "TestPilot.Api.dll", "--ListenAddress", "127.0.0.1", "--Port", str(port),
-               "--Database:Provider", "Sqlite", "--Database:AutoCreateTables", "true"]
+               "--Database:Provider", "Sqlite", "--Database:ConnectionString=", "--Database:AutoCreateTables", "true"]
     subprocess.run(command + ["--init-database"], cwd=app, env=env, check=True)
     host = subprocess.Popen(command, cwd=app, env=env)
     try:
@@ -77,12 +80,13 @@ with tempfile.TemporaryDirectory(prefix="testpilot-publish-") as temp:
                 assert call(asset)
         workspace = call("/api/testpilot/workspace")
         assert workspace["projectId"] == call("/api/apiverify/workspace")["projectId"]
-        assert workspace["environments"] and workspace["apis"]
+        assert workspace["environments"] and workspace["apis"] == []
         assert call("/api/testpilot/projects", {"name": " "}, expected=400)["error"]
         assert call("/api/testpilot/projects/" + workspace["projectId"], method="DELETE", expected=409)["error"]
         call("/api/testpilot/mcp/config", {"enabled": True, "baseUrl": origin}, "PUT")
         assert rpc("initialize")["result"]["serverInfo"]["name"] == "testpilot"
-        assert len(rpc("tools/list")["result"]["tools"]) == 8
+        assert len(rpc("tools/list")["result"]["tools"]) == 9
+        assert (root / "state/data/apiverify.db").is_file()
         call("/api/testpilot/mcp", {"jsonrpc": "2.0", "method": "notifications/initialized"}, expected=202)
         assert not (app / "data").exists()
         print("PASS: standalone release, SQLite, Vue assets, compatibility routes, errors and MCP.")

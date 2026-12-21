@@ -87,6 +87,20 @@ module.exports=async function({page,api,rpc,context,save,plan,step,finished,out,
   await modal.getByText(/已关联 1.*2.*验证通过 1.*2/).waitFor()
   await page.screenshot({animations:'disabled',path:path.join(out,'regression-points.png'),fullPage:true})
   await modal.locator('.el-dialog__headerbtn').click()
+  const source=await context({plan_id:id})
+  const patch={append_assertions:{planId:id,additions:[{stepId:'query',evidence:'检查返回记录标识',assertions:[{kind:'jsonPath',path:'$.id',operator:'exists'}]}]}}
+  const proposal=await save([],source,{...patch,preview_only:true})
+  assert.equal(proposal.saved,0)
+  assert.equal((await context({plan_id:id})).plan.steps[0].assertions.length,1)
+  await rpc('testpilot_save_plans',{revision:source.revision,plans:[],...patch},true)
+  const enhanced=(await save([],source,{...patch,preview_revision:proposal.previewRevision})).plans[0]
+  assert.equal(enhanced.steps[0].assertions.length,2)
+  assert.ok(enhanced.checks.every(c=>c.assertionIndex===2))
+  assert.deepEqual(enhanced.dataRows,source.plan.dataRows)
+  await page.locator('[data-regression=audit]').click()
+  await modal.getByText(/启用步骤.*待核对事项/).waitFor()
+  await page.screenshot({animations:'disabled',path:path.join(out,'effectiveness-audit.png')})
+  await modal.locator('.el-dialog__headerbtn').click()
   await page.locator('[data-regression=impact]').click()
   await modal.locator('#analyze-git').click()
   await modal.getByText(/候选接口.*关联计划/).waitFor()
@@ -104,12 +118,28 @@ module.exports=async function({page,api,rpc,context,save,plan,step,finished,out,
       resource:{name:'回收样例',policy:'manual',idVariable:'fixtureId',cleanupStepId:'remove'}}),
     step('remove','DELETE:/Seed/fixture',{alwaysRun:true,input:{query:{id:'{{fixtureId}}'}}})
   ])
+  resourcePlan.setupTemplate={name:'测试资源',lastStepId:'seed'}
   const stored=(await save([resourcePlan])).plans[0]
+  const audit=await review('audit',{plan_id:stored.id})
+  assert.ok(audit.items.some(x=>x.category==='缺少业务结果' && x.planId===stored.id))
+  const reuse=plan('模板复用',[step('check','GET:/Test/read',{input:{query:{id:'{{fixtureId}}'}}})])
+  reuse.useSetupFrom=stored.id
+  const templateContext=await context()
+  assert.ok(templateContext.setupTemplates.some(x=>x.id===stored.id))
+  const setupPreview=await save([reuse],templateContext,{preview_only:true})
+  assert.equal(setupPreview.saved,0)
+  assert.deepEqual(setupPreview.changes[0].steps.map(s=>s.id),['seed','check','remove'])
+  const copy=(await save([reuse],templateContext,{preview_revision:setupPreview.previewRevision})).plans[0]
+  assert.deepEqual(copy.steps.map(s=>s.id),['seed','check','remove'])
   const seeded=await finished((await rpc('testpilot_execute_plan',{plan_id:stored.id})).executionId)
   assert.equal(seeded.status,'passed',JSON.stringify(seeded))
   assert.equal((await review('resources')).items[0].resource.status,'pending')
   await page.locator('[data-regression=resources]').click()
   await modal.getByText('待清理',{exact:true}).waitFor()
+  await modal.getByText(/数据准备模板.*1/).click()
+  await modal.getByText('测试资源',{exact:true}).waitFor()
+  await modal.getByRole('textbox').first().waitFor()
+  await modal.evaluate(async el=>{await Promise.all(el.getAnimations({subtree:true}).filter(a=>a.effect.getTiming().iterations===1).map(a=>a.finished.catch(()=>{})))})
   await page.screenshot({animations:'disabled',path:path.join(out,'regression-resources.png'),fullPage:true})
   const button='.el-dialog:visible button:has-text("清理该资源")'
   await confirmClick(page,button,false,'DELETE:/Seed/fixture','ID 87')
