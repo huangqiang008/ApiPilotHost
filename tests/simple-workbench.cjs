@@ -287,6 +287,28 @@ async function main(){
  await page.locator('input[type="file"]').setInputFiles({name:'sample.txt',mimeType:'text/plain',buffer:largeFile});await page.locator('.parameter-field.is-error').waitFor({state:'hidden'});await confirmClick(page,'#execute-plan',true);await page.waitForFunction(()=>document.querySelector('#execution-progress')?.textContent.includes('通过'),null,{timeout:60000});assert.equal(uploads,1);assert.ok(largeUploadBytes>7000000);assert.ok(largeUploadBytes<7001000);
  await page.locator('nav [data-view="settings"]').click();await page.locator('#env-token').waitFor();assert.equal(await page.locator('#ai-model,#backup-file,#compare-runs').count(),0);await page.locator('#env-token').fill('CHANGED');await page.locator('#save-environment').click();await page.getByText('环境已保存',{exact:true}).waitFor();assert.equal((await api('workspace')).environments[0].headers.token,'CHANGED');
  await page.locator('nav [data-view="mcp"]').click();await page.locator('.el-table__row').first().waitFor();assert.equal(await page.locator('.el-table__row').count(),9);await page.locator('#enable-mcp').click();await page.locator('#mcp-config').waitFor();assert.ok((await page.locator('#mcp-config').inputValue()).includes('--mcp-stdio'));assert.deepEqual(errors,[]);
+ const guide=page.locator('.guide');
+ assert.deepEqual(await guide.locator('.tool code').allTextContents(),tools.map(t=>t.name));
+ const analysisRow=guide.locator('.el-table__row').filter({hasText:'testpilot_execution'});
+ await analysisRow.locator('summary').click();
+ const examples=await analysisRow.innerText();
+ for(const action of tools.find(t=>t.name==='testpilot_execution').inputSchema.properties.action.enum)
+   assert.ok(examples.includes('action='+action),'Missing MCP guide example for '+action);
+ await page.context().grantPermissions(['clipboard-read','clipboard-write'],{origin:base});
+ async function checkGuideCopy(label,expected){
+   await guide.getByRole('button',{name:label,exact:true}).click();
+   await page.waitForFunction(async parts=>{
+     const content=await navigator.clipboard.readText();
+     return parts.every(value=>content.includes(value));
+   },['project_id='+selectedProject,...expected]);
+ }
+ await checkGuideCopy('复制示例 · 有效性审查',['testpilot_execution','action=audit']);
+ await guide.locator('.el-table__row').filter({hasText:'testpilot_save_plans'}).locator('summary').click();
+ await checkGuideCopy('复制示例 · 审查后只追加断言',['testpilot_save_plans','append_assertions','preview_revision']);
+ await guide.getByRole('tab',{name:'完整项目流程'}).click();
+ await checkGuideCopy('复制指令 · 确认执行所选计划',['testpilot_validate_plan','data_row_ids','testpilot_execute_plan']);
+ await checkGuideCopy('复制指令 · 按未命中分支补测',['supplement_batch_id','preview_only=true','不执行']);
+ await page.screenshot({path:path.join(out,'simple-mcp-guide.png'),fullPage:true});
  await generationChecks(page);
  await require('./preparation-workbench.cjs')({page,api,context,save,plan,step,status,out,path,counters:()=>({writes,reads,uploads})});
  await require('./result-overview.cjs')({page,api,rpc,context,save,plan,step,status,finished,out,path});

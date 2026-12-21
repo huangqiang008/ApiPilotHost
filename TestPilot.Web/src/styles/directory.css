@@ -357,8 +357,12 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.schema-table {
+  overflow-x: auto;
+}
 .schema-row {
   display: grid;
+  min-width: 580px;
   grid-template-columns: 24% 20% 14% minmax(0, 1fr);
   border-top: 1px solid #e8ecf3;
   padding: 10px 18px;
@@ -377,11 +381,18 @@
   font-size: 12px;
 }
 .field-name {
-  display: flex;
+  --indent: min(20px, 7%);
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
   align-items: baseline;
-  gap: 4px;
+  padding-inline-start: calc(var(--level) * var(--indent));
+}
+.field-name .el-button {
+  width: 20px;
+  padding: 0;
 }
 .field-name code {
+  grid-column: 2;
   font-weight: 600;
 }
 .field-description {

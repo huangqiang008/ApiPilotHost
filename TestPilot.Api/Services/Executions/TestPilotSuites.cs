@@ -112,7 +112,7 @@ public sealed class TestPilotSuites(TestPilotStore store, TestPilotRunner runner
                     target.SuiteRuns.RemoveAll(b => b.Id == result.Id);
                     target.SuiteRuns.Insert(0, result);
                     return true;
-                }, projectId: result.ProjectId, historyOnly: true);
+                }, projectId: result.ProjectId, scope: WriteScope.History);
                 if (persist is null) await SaveItem();
                 else await persist(SaveItem);
                 progress?.Invoke(result, run);
@@ -131,7 +131,7 @@ public sealed class TestPilotSuites(TestPilotStore store, TestPilotRunner runner
             foreach (var old in target.SuiteRuns.Where(b => b.Status != "running").Skip(retention).ToList())
                 target.SuiteRuns.Remove(old);
             return true;
-        }, projectId: result.ProjectId, historyOnly: true);
+        }, projectId: result.ProjectId, scope: WriteScope.History);
         if (persist is null) await Save();
         else await persist(Save);
         return result;

@@ -18,10 +18,11 @@ internal sealed class ExceptionMiddleware(RequestDelegate next, ILogger<Exceptio
                 BusinessException { Kind: FailureKind.Missing } => (404, ex.Message),
                 BusinessException { Kind: FailureKind.Conflict } => (409, ex.Message),
                 BusinessException { Kind: FailureKind.Gone } => (410, ex.Message),
+                MissingAttachmentException => (503, ex.Message),
                 BadHttpRequestException bad => (bad.StatusCode, "请求格式或大小不符合要求。"),
                 _ => (500, "工作台服务异常，请查阅服务日志。")
             };
-            if (status == 500) logger.LogError(ex, "Request {TraceId} failed", context.TraceIdentifier);
+            if (status >= 500) logger.LogError(ex, "Request {TraceId} failed", context.TraceIdentifier);
             context.Response.StatusCode = status;
             await context.Response.WriteAsJsonAsync(new ErrorDto(message));
         }

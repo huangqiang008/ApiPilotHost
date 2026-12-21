@@ -38,15 +38,16 @@ def rpc(method):
 
 
 with tempfile.TemporaryDirectory(prefix="testpilot-publish-") as temp:
-    root = Path(temp)
+    root = Path(temp).resolve()
     source = Path(sys.argv[1]).resolve()
     assert (source / "TestPilot.Api.dll").is_file()
     assert not (source / "data").exists(), "Use a clean publish directory"
-    app = shutil.copytree(source, root / "app")
+    app = shutil.copytree(source, root / "TestPilot")
     assert (app / "tools/TestPilot.Export/TestPilot.Export.dll").is_file()
     assert (app / "wwwroot/.vite/manifest.json").is_file()
     for filename in ("Dockerfile", ".dockerignore", "compose.yaml", ".env.example",
-                     "Install-TestPilotService.ps1", "Microsoft.Extensions.Hosting.WindowsServices.dll"):
+                     "Install-TestPilotService.ps1", "Install-TestPilotService.cmd", "Check-TestPilotService.ps1",
+                     "Use-TestPilotLocalData.cmd", "Check-TestPilotService.cmd", "Microsoft.Extensions.Hosting.WindowsServices.dll"):
         assert (app / filename).is_file(), filename
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
@@ -55,8 +56,40 @@ with tempfile.TemporaryDirectory(prefix="testpilot-publish-") as temp:
     env = {k: v for k, v in os.environ.items() if not k.lower().startswith(("database__", "connectionstrings__"))}
     env.update(TESTPILOT_DATA_DIR=str(root / "state"), TESTPILOT_ACCESS_PASSWORD="test-only-password",
                DOTNET_ENVIRONMENT="Production", PublishedUrl="")
-    command = ["dotnet", "TestPilot.Api.dll", "--ListenAddress", "127.0.0.1", "--Port", str(port),
+    launch = ["dotnet", "TestPilot.Api.dll"]
+    if os.name == "nt":
+        runtime = json.loads((app / "TestPilot.Api.runtimeconfig.json").read_text("utf-8-sig"))
+        if runtime["runtimeOptions"].get("includedFrameworks"):
+            launch = [str(app / "TestPilot.Api.exe")]
+        def preflight(folder, program_data, expected=0):
+            check = subprocess.run(["cmd.exe", "/d", "/c", "Install-TestPilotService.cmd", "-WhatIf"],
+                                   cwd=folder, env=dict(env, PROGRAMDATA=str(program_data)),
+                                   capture_output=True, timeout=30)
+            assert check.returncode == expected, (folder, check.stdout, check.stderr)
+            if not expected:
+                assert Path(launch[-1]).name.encode() in check.stdout, check.stdout
+                assert check.stdout.count(b"Writable directory:") == 2
+                for subfolder in ("data", "logs"):
+                    assert ("Writable directory: " + str(folder / subfolder)).encode("mbcs") in check.stdout, check.stdout
+            return check.stdout
+
+        # Simulate both separate and shared layouts without modifying machine-wide ProgramData.
+        preflight(app, root / "ProgramData")
+        preflight(app, root)
+        assert not (app / "data").exists() and not (app / "logs").exists()
+        base = root / "ProgramData"
+        for folder in (base, base / "TestPilot/data", base / "TestPilot/logs/app"):
+            folder.mkdir(parents=True, exist_ok=True)
+            for file in ("Install-TestPilotService.cmd", "Install-TestPilotService.ps1"):
+                shutil.copyfile(app / file, folder / file)
+            reason = b"dedicated folder" if folder == base else b"inside writable folder"
+            assert reason in preflight(folder, base, 1)
+    command = launch + ["--ListenAddress", "127.0.0.1", "--Port", str(port),
                "--Database:Provider", "Sqlite", "--Database:ConnectionString=", "--Database:AutoCreateTables", "true"]
+    local_env = {k: v for k, v in env.items() if k.upper() not in {"TESTPILOT_DATA_DIR", "APIVERIFY_DATA_DIR"}}
+    subprocess.run(command + ["--init-database"], cwd=app, env=local_env, check=True)
+    assert (app / "data/apiverify.db").is_file()
+    (app / "data").rename(root / "default-data")
     subprocess.run(command + ["--init-database"], cwd=app, env=env, check=True)
     host = subprocess.Popen(command, cwd=app, env=env)
     try:

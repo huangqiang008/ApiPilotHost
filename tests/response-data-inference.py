@@ -19,7 +19,11 @@ with tempfile.TemporaryDirectory(prefix='testpilot-response-') as temporary:
     stale.write_bytes(b"stale")
     (folder / 'Program.cs').write_text('''using Microsoft.AspNetCore.Mvc;
 public class Program { public static void Main() => throw new Exception("Must not run"); }
-public class Dto { public int Id { get; set; } public string Name { get; set; } }
+public class Dto {
+    /// <summary>Unique record number</summary>
+    public int Id { get; set; }
+    public string Name { get; set; }
+}
 public class Result {
     public int Status { get; set; }
     public object Data { get; set; }
@@ -41,6 +45,13 @@ public class Service {
 }
 [ApiController, Route("fixture")]
 public class FixtureController : ControllerBase {
+    [HttpGet("mapped")] public Result Mapped() => Result.Success(new { externalKey = new Dto().Id });
+    [HttpGet("products")] public Result Products() {
+        var product = new { name = "sample", code = "p1" };
+        var dataGroups = new[] { product }.GroupBy(p => p.code)
+            .Select(g => new { data_code = g.Key, params_data = new Dictionary<string, List<string>>() }).ToList();
+        return Result.Success(new { product_name = product.name, product_code = product.code, data = dataGroups });
+    }
     [HttpGet("direct")] public Result Direct() => Result.Success(new { total = 1, rows = new List<Dto>() });
     [HttpGet("other")] public Result Other() => Result.Success(new { url = "address" });
     [HttpGet("relay")] public Result Relay() => new Service().Relay(new { ready = true });
@@ -95,7 +106,18 @@ public class FixtureController : ControllerBase {
     rows = data('direct')['properties']['rows']
     assert rows['type'] == 'array' and set(resolve(rows['items'])['properties']) == {'id', 'name'}
     assert {tuple(variant['properties']) for variant in data('branch')['anyOf']} == {('count',), ('text',)}
-    assert '部分路径' in data('recursive')['description']
+    assert '部分返回字段' in data('recursive')['description']
+    assert data('mapped')['properties']['externalKey']['description'] == 'Unique record number'
+    product = data('products')['properties']
+    assert product['product_name']['description'] == '产品名称'
+    assert product['product_code']['description'] == '产品编码'
+    assert product['data']['description'] == '数据列表'
+    assert product['data']['x-apiverify-description-source']
+    fields = product['data']['items']['properties']
+    assert fields['data_code']['description'] == '数据编码'
+    assert fields['params_data']['additionalProperties']['items']['type'] == 'string'
+    assert '[代码推断]' not in json.dumps(document, ensure_ascii=False)
+    assert 'description' not in data('service')['properties']['serviceValue']
     for route in ('unknown', 'empty'):
         assert not data(route).get('properties') and not data(route).get('anyOf'), (route, data(route))
     assert not document['components']['schemas']['Result']['properties']['data'].get('properties')

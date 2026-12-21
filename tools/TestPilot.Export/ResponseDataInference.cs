@@ -111,8 +111,7 @@ internal sealed class ResponseDataInference
                         ["anyOf"] = new JsonArray(distinct.Select(s => s.DeepClone()).ToArray())
                     };
                     inferred["nullable"] = true;
-                    inferred["description"] = string.Join("\n", new[] { data["description"]?.ToString(),
-                        "[代码推断] 根据返回值及 data 赋值展开；可能因业务分支返回空值。" + (partial ? " 部分路径或字段无法静态确定，此结构不代表完整覆盖。" : "") }.Where(s => !string.IsNullOrWhiteSpace(s)));
+                    inferred["description"] = TestPilotDescriptionText.ResponseDescription(data["description"]?.ToString(), partial);
                     inferred["x-apiverify-source"] = new JsonArray(evidence.Select(s => (JsonNode?)JsonValue.Create(s)).ToArray());
                     if (partial) inferred["x-apiverify-inference-partial"] = true;
                     specialized["properties"]![dataName] = inferred;
@@ -413,7 +412,7 @@ internal sealed class ResponseDataInference
         return attribute?.ConstructorArguments.FirstOrDefault().Value as string ?? JsonNamingPolicy.CamelCase.ConvertName(property.Name);
     }
 
-    /// <summary>优先使用已有说明和源码文档。缺少文字依据时仅记录代码赋值来源，并标记为可被后续说明替换。</summary>
+    /// <summary>优先使用正式文档。根据赋值推断的说明可以被后续业务说明替换。</summary>
     private void Describe(JsonObject schema, ISymbol symbol)
     {
         if (!string.IsNullOrWhiteSpace(schema["description"]?.ToString()) && !TestPilotDescriptionText.IsReference(schema["description"]?.ToString(), symbol.Name)) return;
@@ -422,21 +421,12 @@ internal sealed class ResponseDataInference
             schema["x-apiverify-description-reference"] = schema["description"]!.ToString();
             schema.Remove("description");
         }
-        var xml = symbol.GetDocumentationCommentXml();
-        if (!string.IsNullOrWhiteSpace(xml))
+        if (Summary(symbol) is { } summary)
         {
-            try
-            {
-                var summary = ReadSummary(symbol, new HashSet<ISymbol>(SymbolEqualityComparer.Default));
-                if (!string.IsNullOrWhiteSpace(summary))
-                {
-                    schema["description"] = string.Join(" ", summary.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-                    schema["x-apiverify-description-origin"] = "source-comment";
-                    DescriptionCount++;
-                    return;
-                }
-            }
-            catch (System.Xml.XmlException) { /* Malformed comments cannot supply a reliable description. */ }
+            schema["description"] = summary;
+            schema["x-apiverify-description-origin"] = "source-comment";
+            DescriptionCount++;
+            return;
         }
         if (symbol is not IPropertySymbol property) return;
         var expressions = new List<ExpressionSyntax>();
@@ -448,28 +438,29 @@ internal sealed class ResponseDataInference
         }
         if (propertyAssignments.TryGetValue(property.OriginalDefinition, out var assignments)) expressions.AddRange(assignments);
         if (expressions.Count == 0) return;
-        var facts = expressions.Select(expression => {
-            var value = expression.ToString();
-            var origin = expression.SyntaxTree.FilePath + ":" + (expression.GetLocation().GetLineSpan().StartLinePosition.Line + 1);
-            var detail = "取值自代码表达式 " + value;
-            if (expression is IdentifierNameSyntax && Model(expression).GetSymbolInfo(expression).Symbol is ILocalSymbol local)
-            {
-                foreach (var declaration in local.DeclaringSyntaxReferences)
-                {
-                    var node = declaration.GetSyntax();
-                    if (node is VariableDeclaratorSyntax variable && variable.Initializer is { } initializer)
-                        detail += "；变量初始化为 " + initializer.Value;
-                    if (node is SingleVariableDesignationSyntax designation && designation.Ancestors().OfType<AssignmentExpressionSyntax>().FirstOrDefault() is { } assignment)
-                        detail += "；变量来自 " + assignment.Right;
-                }
-            }
-            return (Detail: detail, Origin: origin);
-        }).DistinctBy(f => f.Detail).Take(3).ToArray();
-        schema["description"] = "[代码推断] " + string.Join("；其他赋值：", facts.Select(f => f.Detail.Length > 450 ? f.Detail[..450] + "…" : f.Detail)) +
-            (expressions.Count > 3 ? "；仅展示部分赋值来源。" : "。") + "未从代码确认的业务含义不作推测。";
+        // 赋值位置只用于追溯，不把表达式、变量初始值或字面量写进说明。
+        var origins = expressions.Select(e => e.SyntaxTree.FilePath + ":" + (e.GetLocation().GetLineSpan().StartLinePosition.Line + 1))
+            .Distinct().Take(3);
         schema["x-apiverify-description-origin"] = "code-assignment";
-        schema["x-apiverify-description-source"] = new JsonArray(facts.Select(f => (JsonNode?)JsonValue.Create(f.Origin)).ToArray());
+        schema["x-apiverify-description-source"] = new JsonArray(origins.Select(s => (JsonNode?)JsonValue.Create(s)).ToArray());
+        // 直接映射单个属性时沿用它的业务注释。多处赋值不能以其中一处代替全部。
+        var label = expressions is [MemberAccessExpressionSyntax memberAccess] &&
+            Model(memberAccess).GetSymbolInfo(memberAccess).Symbol is IPropertySymbol source
+            ? Summary(source) : null;
+        label ??= TestPilotDescriptionText.FieldLabel(PropertyName(property), schema["type"]?.ToString() == "array");
+        if (label is null) return;
+        schema["description"] = label;
         DescriptionCount++;
+    }
+
+    private string? Summary(ISymbol symbol)
+    {
+        try
+        {
+            var text = ReadSummary(symbol, new HashSet<ISymbol>(SymbolEqualityComparer.Default));
+            return text is not null && !TestPilotDescriptionText.ContainsSource(text) ? text : null;
+        }
+        catch (System.Xml.XmlException) { return null; }
     }
 
     private string? ReadSummary(ISymbol symbol, HashSet<ISymbol> visited)

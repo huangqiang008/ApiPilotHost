@@ -13,8 +13,8 @@ if ((Test-Path -LiteralPath $OutputPath) -and (Get-ChildItem -LiteralPath $Outpu
 if ($LASTEXITCODE) { throw 'TestPilot publish failed.' }
 foreach ($relative in @('TestPilot.Api.dll', 'appsettings.json', 'wwwroot/index.html', 'wwwroot/login.html',
     'wwwroot/.vite/manifest.json', 'tools/TestPilot.Export/TestPilot.Export.dll',
-    'Microsoft.Extensions.Hosting.WindowsServices.dll', 'Install-TestPilotService.ps1',
-    'Dockerfile', '.dockerignore', 'compose.yaml', '.env.example', 'DEPLOY.md')) {
+    'Microsoft.Extensions.Hosting.WindowsServices.dll', 'Install-TestPilotService.ps1', 'Install-TestPilotService.cmd',
+    'Use-TestPilotLocalData.cmd', 'Check-TestPilotService.ps1', 'Check-TestPilotService.cmd', 'Dockerfile', '.dockerignore', 'compose.yaml', '.env.example', 'DEPLOY.md')) {
     if (-not (Test-Path -LiteralPath (Join-Path $OutputPath $relative) -PathType Leaf)) {
         throw "Missing published file $relative"
     }

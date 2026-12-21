@@ -9,6 +9,9 @@ using System.Text.Unicode;
 
 namespace TestPilot.Api.Repositories.Storage;
 
+internal sealed class MissingAttachmentException(string key, IOException cause)
+    : IOException($"缺少工作区附件 data/{key}，请核对数据目录并从对应数据库的备份恢复 data/objects。", cause);
+
 public sealed partial class TestPilotStore
 {
     private static string Sha256Hex(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes));
@@ -69,7 +72,12 @@ public sealed partial class TestPilotStore
             }
             if (row.Kind != kind || row.FormatVersion != 1 || row.State != "ready")
                 throw new InvalidDataException("附件版本、类型或状态不匹配。");
-            var content = File.ReadAllBytes(PathFor(row));
+            byte[] content;
+            try { content = File.ReadAllBytes(PathFor(row)); }
+            catch (IOException ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+            {
+                throw new MissingAttachmentException(row.StorageKey, ex);
+            }
             if (content.LongLength != row.RawBytes || Sha256Hex(content) != row.ContentHash)
                 throw new InvalidDataException("附件内容校验失败。");
             return content;

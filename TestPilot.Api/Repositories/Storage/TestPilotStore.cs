@@ -4,6 +4,8 @@ using SqlSugar;
 
 namespace TestPilot.Api.Repositories.Storage;
 
+internal enum WriteScope { Full, History, Startup }
+
 /// <summary>
 /// 按项目组织工作区，读取和写入都使用独立的数据库会话。
 /// </summary>
@@ -74,8 +76,7 @@ public sealed partial class TestPilotStore
             UpdatedAt = p.UpdatedAt, Workspace = Clone(p.Workspace.PlanningView()) };
     }, ct);
 
-    internal Task<bool> CanImportInitialCatalogAsync() => ReadLockedAsync(state => state.Workspace.ProjectId == "local" &&
-        !state.Workspace.ApiCatalogInitialized && state.Workspace.Apis.Count == 0, default);
+    internal Task<bool> CanImportInitialCatalogAsync() => WithSession(session => session.CanImportInitialCatalog(), default);
 
     internal Task<TestPilotProject> ReadCatalogAsync(string projectId, CancellationToken ct) =>
         WithSession(session => session.Catalog(projectId), ct);
@@ -131,7 +132,7 @@ public sealed partial class TestPilotStore
     }
 
     internal async Task<T> WriteAsync<T>(Func<TestPilotState, T> write, CancellationToken cancellationToken = default,
-        Func<T, bool>? shouldCommit = null, string? projectId = null, bool historyOnly = false, bool touchWorkspace = true)
+        Func<T, bool>? shouldCommit = null, string? projectId = null, WriteScope scope = WriteScope.Full, bool touchWorkspace = true)
     {
         await gate.WaitAsync(cancellationToken);
         try
@@ -144,7 +145,7 @@ public sealed partial class TestPilotStore
             var committing = false;
             try
             {
-                var session = new Session(this, db, cancellationToken, historyOnly, published);
+                var session = new Session(this, db, cancellationToken, scope, published);
                 var state = session.Load(false);
                 var result = write(state);
                 if (shouldCommit is not null && !shouldCommit(result))

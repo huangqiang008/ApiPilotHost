@@ -1,6 +1,7 @@
 namespace TestPilot.Api.Services.Initialization;
 
-internal sealed class WorkspaceInitializer(TestPilotStore store, TestPilotRuntimeSettings settings, ITestPilotOpenApiSource? catalog = null)
+internal sealed class WorkspaceInitializer(TestPilotStore store, TestPilotRuntimeSettings settings,
+    ITestPilotOpenApiSource? catalog = null, ILogger<WorkspaceInitializer>? logger = null)
 {
     public async Task InitializeAsync(CancellationToken ct)
     {
@@ -66,12 +67,19 @@ internal sealed class WorkspaceInitializer(TestPilotStore store, TestPilotRuntim
                 changed = true;
             }
             return changed;
-        }, ct, shouldCommit: changed => changed);
+        }, ct, shouldCommit: changed => changed, scope: WriteScope.Startup);
         // 普通启动保留空目录。只有显式指定 OpenApiPath 时才导入一次。
         if (catalog != null && await store.CanImportInitialCatalogAsync())
         {
             using var doc = await catalog.LoadAsync(ct);
-            await store.WriteAsync(state => TestPilotOpenApiImporter.Import(state.Workspace, doc.RootElement), ct);
+            try
+            {
+                await store.WriteAsync(state => TestPilotOpenApiImporter.Import(state.Workspace, doc.RootElement), ct);
+            }
+            catch (MissingAttachmentException ex)
+            {
+                logger?.LogError(ex, "工作区附件缺失，已回滚初始接口导入。恢复附件后重启服务可重试。");
+            }
         }
     }
 }

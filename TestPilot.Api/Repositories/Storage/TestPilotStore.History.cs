@@ -93,7 +93,8 @@ public sealed partial class TestPilotStore
                     ProjectId = w.ProjectId, Id = b.BatchId, SuiteId = b.BatchId, Name = b.Name, Status = b.Status,
                     StartedAt = Utc(b.StartedAt), FinishedAt = Utc(b.FinishedAt),
                     Items = items[b.BatchId].Select(i => new TestPilotSuiteItem { PlanId = i.PlanId, Name = i.Name,
-                        Status = i.Status, RunId = i.RunId, Errors = i.ErrorsFile == null ? [] : files.Get<List<string>>(i.ErrorsFile, "errors") }).ToList()
+                        Status = i.Status, RunId = i.RunId, Errors = scope == WriteScope.Startup || i.ErrorsFile == null
+                            ? [] : files.Get<List<string>>(i.ErrorsFile, "errors") }).ToList()
                 }).ToList();
             foreach (var batch in w.SuiteRuns)
                 foreach (var (item, seq) in batch.Items.Select((item, seq) => (item, seq)))
@@ -195,11 +196,15 @@ public sealed partial class TestPilotStore
                     var version = old?.PlanVersion ?? p?.Version ?? 1;
                     var file = batch.Status == "running" && i.Status is "running" or "queued" ? old?.PinnedFile ?? p?.PlanFile : null;
                     files.Keep(file);
+                    // 恢复任务状态时未加载错误明细，保留原附件及其引用。
+                    var errors = scope == WriteScope.Startup ? old?.ErrorsFile
+                        : i.Errors.Count == 0 ? null : files.PutJson("errors", i.Errors, old?.ErrorsFile);
+                    files.Keep(errors);
                     if (i.RunId != null) sources[i.RunId] = (source, version);
                     SaveGroups($"{batch.Id}/{seq}", i.Scope, i.DataRows);
                     items.Put(new() { ProjectId = id, BatchId = batch.Id, Seq = seq, PlanId = i.PlanId, PlanVersion = version,
                         PinnedFile = file, Status = i.Status, Name = i.Name, RunId = i.RunId,
-                        ErrorsFile = i.Errors.Count == 0 ? null : files.PutJson("errors", i.Errors, old?.ErrorsFile) });
+                        ErrorsFile = errors });
                 }
             }
             items.RemoveUnused();

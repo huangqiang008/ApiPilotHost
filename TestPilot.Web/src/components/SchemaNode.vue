@@ -44,7 +44,7 @@ const description = computed(
 </script>
 <template>
   <div role="row" class="schema-row">
-    <div role="cell" class="field-name" :style="{ paddingInlineStart: Math.min(level, 5) * 8 + 'px' }">
+    <div role="cell" class="field-name" :style="{ '--level': level }">
       <el-button
         v-if="fields.length"
         link

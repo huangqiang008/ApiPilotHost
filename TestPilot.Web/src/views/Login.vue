@@ -2,7 +2,7 @@
 import { getSession, signIn } from '../api/access'
 import { ElButton, ElInput, ElForm, ElFormItem, ElAlert, type FormInstance } from 'element-plus'
 import { User, Lock } from '@element-plus/icons-vue'
-import { ref, onMounted, reactive } from 'vue'
+import { ref, onMounted, reactive, computed } from 'vue'
 import logo from '../assets/testpilot.svg'
 
 const account = reactive({ username: '', password: '', repeat: '' })
@@ -13,6 +13,21 @@ function checkRepeat(_rule: unknown, value: string, done: (error?: Error) => voi
 const error = ref(''),
   busy = ref(false)
 const mode = ref<'loading' | 'setup' | 'login' | 'remote' | 'offline'>('loading')
+const localAccessUrl = computed(() => {
+  try {
+    const url = new URL(location.href)
+    url.hostname = '127.0.0.1'
+    url.pathname = '/login.html'
+    url.search = ''
+    url.hash = ''
+    return url.toString()
+  } catch {
+    return '/login.html'
+  }
+})
+function openLocalSetup() {
+  location.replace(localAccessUrl.value)
+}
 async function checkSession() {
   mode.value = 'loading'
   error.value = ''
@@ -192,6 +207,9 @@ async function login() {
                 : '请检查服务是否已启动。'
             }}
           </p>
+          <el-button v-if="mode === 'remote'" type="primary" @click="openLocalSetup">
+            在服务所在电脑上打开初始化地址
+          </el-button>
           <el-button @click="checkSession">重试</el-button>
         </template>
       </div>

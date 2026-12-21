@@ -15,7 +15,7 @@ import {
 } from 'element-plus'
 import { CopyDocument } from '@element-plus/icons-vue'
 import { computed, ref } from 'vue'
-import { projectSteps, tools } from './mcpGuide'
+import { followUpSteps, projectSteps, tools } from './mcpGuide'
 import { useNotifications } from '../composables/useNotifications'
 import { useWorkbench } from '../stores/workbench'
 const { toast } = useNotifications()
@@ -27,9 +27,24 @@ const format = ref('codex'),
   busy = ref(false)
 const config = computed(() => (useLan.value ? lanConfig.value : localConfig.value))
 const guideTab = ref('tools')
+const sections = [
+  {
+    title: '从录入接口到验证订单',
+    intro: '把“订单”换成你的业务，在同一段智能体对话中逐步发送。先核对上一步的结果，再发送确认指令。',
+    steps: projectSteps,
+  },
+  {
+    title: '按需执行与分析',
+    intro: '按任务选择一项。涉及历史结果时，请提供对应的运行或批次 ID。',
+    steps: followUpSteps,
+  },
+]
 const projectHint = computed(
-  () => `目标项目为“${wb.project?.name}”，项目相关操作请传 project_id=${wb.workspace.projectId}。`,
+  () => `目标项目为“${wb.project?.name}”，需要项目 ID 时传 project_id=${wb.workspace.projectId}。`,
 )
+function copyExample(name: string, example: string) {
+  return copy(projectHint.value + '请使用 ' + name + ' 工具。' + example, '示例')
+}
 async function toggle(enabled: boolean) {
   busy.value = true
   try {
@@ -126,7 +141,8 @@ async function copy(text: string, label: string) {
     <el-tabs v-model="guideTab" class="card guide">
       <el-tab-pane label="工具使用说明" name="tools">
         <p class="subline">
-          复制示例时会带上工具名和所选项目 ID。将示例中的业务名称换成自己的，再发给已连接的智能体。执行计划会发送真实测试请求。
+          展开更多示例，选择要交给智能体的任务。复制时会带上工具名和当前项目
+          ID。请替换业务名称，核对环境后再发送执行指令。
         </p>
         <el-table :data="tools" :show-header="false" row-key="name">
           <el-table-column>
@@ -140,38 +156,57 @@ async function copy(text: string, label: string) {
                   type="primary"
                   :icon="CopyDocument"
                   :aria-label="'复制示例 · ' + row.title"
-                  @click="copy(projectHint + '请使用 ' + row.name + ' 工具。' + row.example, '示例')"
+                  @click="copyExample(row.name, row.example)"
                 >
                   复制示例
                 </el-button>
               </div>
+              <details v-if="row.more" class="more">
+                <summary>
+                  更多示例（{{ row.more.length }}） ·
+                  {{ row.more.map((item: { title: string }) => item.title).join('、') }}
+                </summary>
+                <div v-for="item in row.more" :key="item.title" class="tool extra">
+                  <strong>{{ item.title }}</strong>
+                  <span>{{ item.example }}</span>
+                  <el-button
+                    link
+                    type="primary"
+                    :icon="CopyDocument"
+                    :aria-label="'复制示例 · ' + item.title"
+                    @click="copyExample(row.name, item.example)"
+                  >
+                    复制示例
+                  </el-button>
+                </div>
+              </details>
             </template>
           </el-table-column>
         </el-table>
       </el-tab-pane>
       <el-tab-pane label="完整项目流程" name="project">
-        <h2>从接口录入到查看报告 · 创建订单后查询</h2>
-        <p class="subline">
-          把“订单”换成你的业务，在同一段智能体对话中逐步发送。每一步都等智能体返回结果，再继续下一步。
-        </p>
-        <ol class="steps">
-          <li v-for="step in projectSteps" :key="step.title">
-            <h3>{{ step.title }}</h3>
-            <p>{{ step.hint }}</p>
-            <div class="prompt">
-              <span>{{ step.prompt }}</span>
-              <el-button
-                link
-                type="primary"
-                :icon="CopyDocument"
-                :aria-label="'复制指令 · ' + step.title"
-                @click="copy(projectHint + step.prompt, '指令')"
-              >
-                复制指令
-              </el-button>
-            </div>
-          </li>
-        </ol>
+        <section v-for="section in sections" :key="section.title">
+          <h2>{{ section.title }}</h2>
+          <p class="subline">{{ section.intro }}</p>
+          <ol class="steps">
+            <li v-for="step in section.steps" :key="step.title">
+              <h3>{{ step.title }}</h3>
+              <p>{{ step.hint }}</p>
+              <div class="prompt">
+                <span>{{ step.prompt }}</span>
+                <el-button
+                  link
+                  type="primary"
+                  :icon="CopyDocument"
+                  :aria-label="'复制指令 · ' + step.title"
+                  @click="copy(projectHint + step.prompt, '指令')"
+                >
+                  复制指令
+                </el-button>
+              </div>
+            </li>
+          </ol>
+        </section>
       </el-tab-pane>
     </el-tabs>
   </template>
@@ -238,6 +273,26 @@ async function copy(text: string, label: string) {
 }
 .tool .el-button {
   grid-area: copy;
+}
+.more summary {
+  cursor: pointer;
+  padding: 4px 0;
+  font-size: 13px;
+  color: var(--accent);
+  word-break: normal;
+}
+.extra {
+  padding: 10px 0;
+  border-top: 1px solid var(--el-border-color-lighter);
+  grid-template-areas: 'title example copy';
+}
+.extra strong {
+  font-size: 13px;
+}
+section + section {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--el-border-color);
 }
 .steps {
   list-style: none;

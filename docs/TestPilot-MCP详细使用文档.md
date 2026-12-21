@@ -1,7 +1,7 @@
 # TestPilot MCP 详细使用文档
 
 适用项目：本仓库的 TestPilot 本地 API 集成测试工作台。  
-文档日期：2026-12-12。  
+最近更新于 2026 年 12 月 21 日。
 核对依据：当前工作区源码中的 MCP 工具定义、扫描、说明补充、计划保存和执行逻辑。实际运行服务可能尚未更新；连接后以该服务返回的 `tools/list` 为准。
 
 本文中的“智能体”指连接 MCP 的 AI 客户端；“工作台”指 TestPilot；“业务服务”指实际被测试的 API 服务。
@@ -177,16 +177,16 @@ TESTPILOT_MCP_URL = "http://127.0.0.1:17881/api/testpilot/mcp"
 
 ## 4. 推荐使用流程
 
-第一次使用时：
+工作台「MCP 连接 → 工具使用说明」提供每个工具的可复制示例。「完整项目流程」以创建订单后查询为例，可以逐步复制指令，自动带上当前项目 ID。
 
 1. 启动工作台，配置项目和业务环境，启用并连接 MCP。
 2. 告诉智能体源码位置、需求或用例位置，以及简短测试目标。
 3. 智能体扫描并读取变更预览，在授权范围内应用扫描结果。
 4. 智能体查询接口，必要时补充请求及响应说明。
-5. 智能体获取计划上下文，阅读依据，设计并保存计划及生成记录。
-6. 网页刷新，在“AI计划”或“集中准备输入”中填写参数、选择文件、核对环境。
-7. 校验就绪；明确要求执行后再运行。
-8. 查询进度、逐步结果及报告，必要时停止任务或修改计划。
+5. 读取计划上下文，按需求或已有用例设计集成测试。相同流程用数据组表达输入差异，把功能测试点关联到断言。预览时核对准备数据、写入和清理范围，确认后保存。
+6. 在「总览 → 测试有效性审查」复核弱断言等提示。结合需求、源码和报告决定是否追加检查，详见第 12.5 节。
+7. 在「AI 计划 → 集中准备输入」填写参数并选择文件。校验计划及所选组，确认环境、地址、版本和数据影响后再执行。批量执行和采集代码覆盖率从网页发起。
+8. 查看执行报告和功能测试点。按需对比历史、诊断失败、核对测试资源，或根据完整采集批次预览补测。代码变更后在「总览 → 变更影响」筛选回归计划并预检。
 
 只生成计划时，一句话即可：
 
@@ -203,10 +203,10 @@ TESTPILOT_MCP_URL = "http://127.0.0.1:17881/api/testpilot/mcp"
 | `testpilot_get_apis` | 搜索接口、读取详情 | 只读 | 否 |
 | `testpilot_complete_descriptions` | 从源码展开响应结构、获取补说明上下文及保存说明 | context 可更新响应目录及计划待复核标记；save 写入说明 | 否 |
 | `testpilot_get_plan_context` | 读取计划、环境、生成记录及源码上下文 | 只读 | 否 |
-| `testpilot_save_plans` | 预览、创建或更新计划，保存生成记录 | 预览不写入，保存时原子写入 | 否 |
+| `testpilot_save_plans` | 预览、创建或更新计划，保存生成记录，追加断言或补测组 | 预览不写入，保存时原子写入 | 否 |
 | `testpilot_validate_plan` | 检查已保存计划是否就绪 | 返回检查结果 | 否 |
 | `testpilot_execute_plan` | 启动单条计划的后台执行 | 创建任务及运行结果 | 是 |
-| `testpilot_execution` | 查询任务、历史分析、诊断、变更与测试点、停止任务 | record_diagnosis 写入结论，stop 请求取消，其余只读 | 否 |
+| `testpilot_execution` | 查询任务、报告对比、诊断、有效性审查、变更影响、测试点、资源与补测线索、停止任务 | record_diagnosis 写入结论，stop 请求取消，其余只读 | 否 |
 
 旧版 `apipilot_*` 名称不属于当前工具集合。客户端仍显示旧工具时，应核对运行版本并重新连接刷新定义。
 
@@ -453,7 +453,11 @@ Word、PDF、Excel 和外部平台内容由智能体通过自身能力读取，�
 |---|---|---|---|
 | `project_id` | string | 必填 | 计划上下文返回的 `projectId` |
 | `revision` | string | 必填 | 最近一次计划上下文返回的版本 |
-| `plans` | array | 必填 | 计划列表；有生成记录时可为空 |
+| `plans` | array | 必填 | 计划列表，仅记录生成缺口或排除项、仅追加断言时传 `[]` |
+| `preview_only` | boolean | 预览时传 true | 校验并返回变更清单和 `previewRevision` |
+| `preview_revision` | string | 确认预览时 | 用预览返回的版本替换 `preview_only`，其余内容保持不变 |
+| `append_assertions` | object | 只追加断言时 | 指定 `planId` 和 `additions`，先预览再确认 |
+| `supplement_batch_id` | string | 基于覆盖率补测时 | 指定采集完整且明细可用的基线批次，先预览再确认 |
 | `generation` | object | 新一轮生成时提交 | 生成目标、范围摘要、来源和缺口 |
 | `adopt_latest_apis` | boolean | 按需 | 明确已复查并采用当前接口定义，默认 false |
 
@@ -555,6 +559,8 @@ Word、PDF、Excel 和外部平台内容由智能体通过自身能力读取，�
 | `steps` | 必填，1–100 个顺序步骤 |
 | `generationId` | 已有关联生成记录；新一轮生成时由服务器设置 |
 | `design` | 场景、操作、预期和来源摘要 |
+| `setupTemplate` | 用 `name` 和 `lastStepId` 指定可复用的前置步骤范围 |
+| `useSetupFrom` | 新计划引用同项目、同环境的来源计划 ID。预览展开的准备和清理步骤，保存后为独立副本，不继承参数值或文件 |
 
 一条计划一个场景。相同步骤、身份和清理流程可复用公共输入和断言。提前终止、切换身份或改变清理方式的分支拆为独立计划。各计划与各组之间均不共享提取变量。
 
@@ -624,7 +630,12 @@ Word、PDF、Excel 和外部平台内容由智能体通过自身能力读取，�
 | `id` | 计划内唯一的步骤 ID |
 | `apiId` | 已导入接口 ID，从接口库读取 |
 | `name` | 步骤名称 |
-| `kind` | `api` 为普通接口请求，默认值；`download` 为 GET 下载元数据检查 |
+| `kind` | 默认 `api` 为普通接口请求，`download` 为 GET 下载检查 |
+| `validateResponse` | 按实际状态码和 OpenAPI 响应定义检查 JSON 结构，业务成功码和关键字段仍需单独断言 |
+| `attachment` | 指定下载内容格式 `csv`、`xlsx` 或 `zip`，见第 13.4 节 |
+| `lookup`、`onlyWhenCreated` | 允许复用时先 GET 查询，唯一匹配才复用，空数组才执行紧邻的 POST 创建，多条匹配阻断。新建专用的配置步骤用 `onlyWhenCreated` 指向创建步骤 |
+| `resource` | 记录创建的资源 ID 和保留或清理策略。不得清理复用的已有数据 |
+| `transition` | 在同一对象的两次 GET 之间声明操作前后状态，拒绝场景还要断言失败且状态不变 |
 | `input` | 请求输入 |
 | `extract` | 从 JSON 响应提取后续变量 |
 | `assertions` | 每步至少一条明确断言 |
@@ -898,6 +909,10 @@ Word、PDF、Excel 和外部平台内容由智能体通过自身能力读取，�
 
 ### 12.5 历史分析、诊断与补测
 
+用 `testpilot_execution` 传 `action=audit` 和 `project_id`，可指定 `plan_id`，按 `offset` 每页读取 50 条。逐组对照需求、源码和可用报告，复核弱断言、写入后未复查等提示。规则初筛不能直接判定业务是否已验证。
+
+仅追加检查时，用 `testpilot_get_plan_context` 获取当前版本，再用 `testpilot_save_plans` 提交 `plans=[]`、`append_assertions` 和 `preview_only=true`。展示新增断言和依据，确认后换用 `preview_revision` 保存。详见[测试有效性与数据准备](TestPilot测试有效性与数据准备.md)中的请求示例、数据准备模板和状态流转规则。
+
 `testpilot_execution` 继续要求 `project_id`。通过 `history` 选择运行或批次，`compare` 传入 `baseline_id` 及目标 `run_id` 或 `batch_id`。失败时用 `diagnose` 取证，再用 `record_diagnosis` 携带诊断版本和结论回写。
 
 `impact` 支持工作区、指定提交和两版本间的变更分析。`resources` 只列出准备步骤与创建记录，手动清理需要到网页确认。`quality` 返回生成范围内的功能测试点和断言证据。`gaps` 按采集批次读取未命中行与分支。详见[动作参数与调用示例](TestPilot智能回归与测试数据管理.md)。
@@ -993,6 +1008,8 @@ GET 下载接口使用 `kind: "download"`。运行器将响应作为字节读取
 | `$.sha256` | SHA-256 摘要 |
 | `$.contentType` | 响应媒体类型 |
 | `$.fileName` | 从 Content-Disposition 取得的文件名；未提供时默认为 `download` |
+| `$.content.headers.A`、`$.content.rowCount`、`$.content.rows[0].A` | 声明 CSV 或 XLSX 附件后检查表头、数据行数和首行关键值。XLSX 可用 `attachment.sheet` 指定工作表 |
+| `$.content.count`、`$.content.entries[0].name` | 声明 ZIP 附件后检查条目数和文件名，也可检查条目的 `size`、`sha256` |
 
 例如 `jsonPath: $.size` 配合 `greaterThan: 0` 可以检查非空。下载和普通响应读取均最多 2,000,000 字节；超限会失败。非空、名称或摘要检查不等于文件业务内容、模型结构或 CAD 几何正确。
 

@@ -49,6 +49,55 @@ internal static class CatalogStorageChecks
                 !Directory.Exists(Path.Combine(store.Settings.ProjectDataRoot, "objects")),
                 "写入目录仍使用附件或未清除扫描结果");
             Console.WriteLine("PASS: database-only API catalog, large schemas, scan changes and reopen without files.");
+
+            await reopened.WriteAsync(s =>
+            {
+                var w = s.Workspace;
+                w.Plans.Add(new() { Id = "p1", Name = "原计划", EnvironmentId = "local", Steps = [new() { ApiId = id, ApiSnapshot = w.Apis[0] }] });
+                w.Generations.Add(new() { Id = "generation1", Goal = "原生成记录", CreatedAt = DateTimeOffset.UtcNow });
+                var batch = new TestPilotSuiteRun { Items = [new() { PlanId = "p1", Errors = ["原错误"] }] };
+                w.SuiteRuns.Add(batch);
+                w.Executions.Add(new() { Kind = "suite", SuiteRun = batch });
+                return true;
+            });
+            var designRevision = db.Queryable<ProjectRow>().Single().DesignRevision;
+            var keys = db.Queryable<AttachmentRow>().ToList().Select(a => a.StorageKey).Order().ToArray();
+            var objects = Path.Combine(store.Settings.ProjectDataRoot, "objects");
+            Directory.Move(objects, objects + ".backup");
+            var recovery = new TestPilotStore();
+            var catalog = new TestPilotOpenApiFileSource("should-not-load.json", root);
+            await new WorkspaceInitializer(recovery, recovery.Settings, catalog).InitializeAsync(default);
+            Check(db.Queryable<ExecutionRow>().Single().Status == "interrupted" &&
+                db.Queryable<BatchRunRow>().Single().Status == "interrupted" &&
+                db.Queryable<BatchItemRow>().Single().Status == "cancelled", "缺少附件时未恢复中断任务");
+            Check(db.Queryable<ProjectRow>().Single().DesignRevision == designRevision &&
+                db.Queryable<AttachmentRow>().ToList().Select(a => a.StorageKey).Order().SequenceEqual(keys) &&
+                db.Queryable<EnvironmentRow>().Count() == 1 && !Directory.Exists(objects), "启动恢复改写了工作区设计或附件");
+            try
+            {
+                await recovery.WriteAsync(s => { s.Workspace.Plans.Clear(); return true; });
+                throw new Exception("缺失计划时允许覆盖设计");
+            }
+            catch (MissingAttachmentException ex) when (ex.Message.Contains("/plan/") && !ex.Message.Contains(root)) { }
+            Directory.Move(objects + ".backup", objects);
+            var planPath = Path.Combine(store.Settings.ProjectDataRoot, db.Queryable<PlanRow>().Single().PlanFile);
+            File.Move(planPath, planPath + ".backup");
+            await new WorkspaceInitializer(recovery, recovery.Settings).InitializeAsync(default);
+            var context = new DefaultHttpContext();
+            context.Response.Body = new MemoryStream();
+            await new ExceptionMiddleware(async _ => { await recovery.ReadPlanningAsync(default, "p1"); },
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<ExceptionMiddleware>.Instance).InvokeAsync(context);
+            context.Response.Body.Position = 0;
+            using var response = await JsonDocument.ParseAsync(context.Response.Body);
+            var message = response.RootElement.GetProperty("error").GetString()!;
+            Check(context.Response.StatusCode == 503 && message.Contains("data/objects/") && !message.Contains(root),
+                "读取缺失的计划时未提示恢复附件或泄漏了服务端绝对路径");
+            File.Move(planPath + ".backup", planPath);
+            var restored = await recovery.ReadAsync(s => s.Workspace);
+            Check(restored.Plans.Single().Steps.Single().ApiSnapshot?.Id == id &&
+                restored.Generations.Single().Goal == "原生成记录" &&
+                restored.SuiteRuns.Single().Items.Single().Errors.Single() == "原错误", "补回附件后原内容无法恢复");
+            Console.WriteLine("PASS: restart without objects, interrupted batch, protected design and recovery after restoring files.");
         }
         finally
         {

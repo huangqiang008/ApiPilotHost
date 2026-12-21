@@ -7,7 +7,7 @@ namespace TestPilot.Api.Repositories.Storage;
 
 public sealed partial class TestPilotStore
 {
-    private sealed partial class Session(TestPilotStore store, SqlSugarClient db, CancellationToken ct, bool historyOnly = false, List<string>? published = null)
+    private sealed partial class Session(TestPilotStore store, SqlSugarClient db, CancellationToken ct, WriteScope scope = WriteScope.Full, List<string>? published = null)
     {
         private readonly WorkspaceRow? config = db.Queryable<WorkspaceRow>().First();
         private readonly Dictionary<string,ProjectRow> projects = db.Queryable<ProjectRow>()
@@ -60,6 +60,10 @@ public sealed partial class TestPilotStore
                 throw new KeyNotFoundException("项目不存在。");
             return row;
         }
+
+        public bool CanImportInitialCatalog() =>
+            FindProject(null) is { ProjectUid: "local", CatalogInitialized: false } row &&
+            !db.Queryable<ApiRow>().Any(a => a.ProjectId == row.ProjectId);
 
         public TestPilotWorkspace Planning(string? projectId, string? planId) =>
             FindProject(projectId) is { } row ? ReadProject(row, false, planId, planning: true) : new();
@@ -114,12 +118,17 @@ public sealed partial class TestPilotStore
             ct.ThrowIfCancellationRequested();
             var id = row.ProjectId;
             var files = Files(id, compact || planning && planId != null);
-            if (historyOnly)
+            if (scope != WriteScope.Full)
             {
-                // 保存执行进度和结果只需要计划标识，不能展开附件或读取整套环境。
-                var history = new TestPilotWorkspace { ProjectId = row.ProjectUid };
+                // 启动恢复和执行进度只依赖计划标识，不能因计划目录尚未迁移而中断。
+                var history = new TestPilotWorkspace { ProjectId = row.ProjectUid, UpdatedAt = Utc(row.WorkspaceUpdatedAt) };
                 history.Plans = db.Queryable<PlanRow>().Where(p => p.ProjectId == id)
                     .Select(p => p.PlanId).ToList().Select(key => new TestPilotPlan { Id = key }).ToList();
+                if (scope == WriteScope.Startup)
+                {
+                    ReadEnvironments(id, history);
+                    environments[id] = Digest(history.Environments);
+                }
                 ReadHistory(history, id, files, false);
                 return history;
             }
@@ -209,12 +218,14 @@ public sealed partial class TestPilotStore
                     w.ProjectId = p.Id;
                     row.WorkspaceUpdatedAt = w.UpdatedAt.UtcDateTime;
                     var files = Files(id);
-                    if (!historyOnly && (!environments.TryGetValue(id, out var env) || !Digest(w.Environments).SequenceEqual(env)))
+                    if (scope != WriteScope.History && (!environments.TryGetValue(id, out var env) || !Digest(w.Environments).SequenceEqual(env)))
                     {
                         SaveEnvironments(id, w);
                         row.EnvironmentRevision++;
                     }
-                    if (!historyOnly && (!design.TryGetValue(id, out var hash) || !Design(w).SequenceEqual(hash)))
+                    // 已有项目在启动时只读了计划 ID。只有首次创建的默认项目需要初始化设计。
+                    var saveDesign = scope == WriteScope.Full || scope == WriteScope.Startup && !projects.ContainsKey(p.Id);
+                    if (saveDesign && (!design.TryGetValue(id, out var hash) || !Design(w).SequenceEqual(hash)))
                         SaveDesign(row, w, files);
                     else
                         foreach (var g in db.Queryable<GenerationRow>().Where(x => x.ProjectId == id).ToList()) files.Keep(g.DetailFile);

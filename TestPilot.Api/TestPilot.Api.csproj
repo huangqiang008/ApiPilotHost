@@ -15,7 +15,7 @@
     <Reference Include="Microsoft.CodeAnalysis" HintPath="$(RoslynCoreAssembliesPath)/Microsoft.CodeAnalysis.dll" />
     <Reference Include="Microsoft.CodeAnalysis.CSharp" HintPath="$(RoslynCoreAssembliesPath)/Microsoft.CodeAnalysis.CSharp.dll" />
     <InternalsVisibleTo Include="AiContract" />
-    <Content Include="../deploy/Install-TestPilotService.ps1;../deploy/DEPLOY.md;../deploy/Dockerfile;../deploy/.dockerignore;../deploy/compose.yaml;../deploy/.env.example"
+    <Content Include="../deploy/Install-TestPilotService.ps1;../deploy/Install-TestPilotService.cmd;../deploy/Use-TestPilotLocalData.cmd;../deploy/Check-TestPilotService.ps1;../deploy/Check-TestPilotService.cmd;../deploy/DEPLOY.md;../deploy/Dockerfile;../deploy/.dockerignore;../deploy/compose.yaml;../deploy/.env.example"
              Link="%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <PropertyGroup>

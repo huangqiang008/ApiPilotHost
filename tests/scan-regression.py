@@ -207,12 +207,12 @@ public class TypedResult {{ public int Status {{ get; set; }} public Dto Data {{
             anonymous = data_schema('anonymous')
             assert set(anonymous['properties']) == {'itemCode', 'detail', 'rows'}, anonymous
             assert anonymous['properties']['itemCode']['type'] == 'string'
-            assert 'code' in anonymous['properties']['itemCode']['description'], anonymous
+            assert anonymous['properties']['itemCode']['description'] == '条目编码', anonymous
             assert anonymous['properties']['detail']['properties']['ok']['type'] == 'boolean'
-            assert 'true' in anonymous['properties']['detail']['properties']['ok']['description'], anonymous
+            assert anonymous['properties']['detail']['properties']['ok']['description'] == '是否成功', anonymous
             assert resolve(anonymous['properties']['rows']['items'])['properties']['id']['type'] == 'integer'
             assert resolve(anonymous['properties']['rows']['items'])['properties']['id']['description'] == '记录编号'
-            assert 'sample' in resolve(anonymous['properties']['rows']['items'])['properties']['name']['description']
+            assert resolve(anonymous['properties']['rows']['items'])['properties']['name']['description'] == '名称'
             assert not resolve(anonymous['properties']['rows']['items'])['properties']['child'].get('description')
             assert '$ref' in resolve(anonymous['properties']['rows']['items'])['properties']['child']
             assert anonymous.get('x-apiverify-source'), anonymous
@@ -239,7 +239,7 @@ public class TypedResult {{ public int Status {{ get; set; }} public Dto Data {{
             assert any(a['id'] == api_id and '测试说明' in json.dumps(a, ensure_ascii=False) for a in request('workspace?projectId=' + project_id)['apis'])
         if fixtures:
             refreshed = request('workspace?projectId=' + project_id)['schemas']['Dto']['properties']['name']['description']
-            assert 'updated' in refreshed and 'sample' not in refreshed, refreshed
+            assert refreshed == '名称', refreshed
             assert len({p['projectId'] for p in second}) == 2
             project_count = len(request('projects'))
             project_file = str(Path(source) / 'Second' / 'Second.csproj')

@@ -119,7 +119,7 @@ public sealed class TestPilotExecutions(TestPilotStore store, IServiceScopeFacto
             var workspace = s.Projects.First(p => p.Id == execution.ProjectId).Workspace;
             workspace.Executions.Single(e => e.Id == execution.Id).Checkpoint = report;
             return true;
-        }, projectId: execution.ProjectId, historyOnly: true));
+        }, projectId: execution.ProjectId, scope: WriteScope.History));
 
         // 磁盘暂时不可写时只重试同一份报告或终态。绝不再次调用业务步骤。
         async Task Persist(Func<Task> save)
@@ -188,7 +188,7 @@ public sealed class TestPilotExecutions(TestPilotStore store, IServiceScopeFacto
                 target.Executions[index] = final;
                 store.Settings.TrimExecutions(target.Executions);
                 return true;
-            }, projectId: final.ProjectId, historyOnly: true));
+            }, projectId: final.ProjectId, scope: WriteScope.History));
         }
         catch (Exception e)
         {
@@ -207,7 +207,7 @@ public sealed class TestPilotExecutions(TestPilotStore store, IServiceScopeFacto
                     if (index < 0) return false;
                     target!.Executions[index] = failure;
                     return true;
-                }, shouldCommit: saved => saved, projectId: failure.ProjectId, historyOnly: true);
+                }, shouldCommit: saved => saved, projectId: failure.ProjectId, scope: WriteScope.History);
             }
             catch (Exception fallback)
             {

@@ -12,6 +12,24 @@ internal static class DescriptionReferenceChecks
         foreach (var text in new[] { "父类目code, 根节点为 0", "1.材料基本性能库", "https://example.com/path", "Node.js", "1.2.3", "参考 Data.Entities.Dto.name，填写实际名称" })
             Check(!TestPilotDescriptionText.IsReference(text), "错误过滤实际说明：" + text);
         Check(TestPilotDescriptionText.IsReference("Dto.name", "name"), "未识别短字段引用");
+        var legacy = JsonNode.Parse("""
+            {"properties":{
+              "product_name":{"description":"[代码推断] 取值自代码表达式 product.name。","x-apiverify-description-origin":"code-assignment"},
+              "opaque":{"description":"[代码推断] 取值自代码表达式 x.Value。","example":{"description":"[代码推断] 取值自原文"}},
+              "data":{"description":"查询结果\n[代码推断] 根据返回值及 data 赋值展开；可能因业务分支返回空值。","properties":{
+                "data":{"type":"array","description":"[代码推断] 取值自代码表达式 dataGroups；变量初始化为 allData\n.Select(g => g.Key)"},
+                "params_data":{"additionalProperties":{"type":"array"},"description":"{\"{params_code}\": [{params_data.data_json}]}"}
+              }}
+            }}
+            """)!;
+        TestPilotDescriptionText.Clean(legacy);
+        var fields = legacy["properties"]!;
+        Check(fields["product_name"]!["description"]!.ToString() == "产品名称" &&
+            fields["product_name"]!["x-apiverify-description-origin"]!.ToString() == "code-assignment", "旧字段说明或来源错误");
+        Check(fields["opaque"]!["description"] == null && fields["opaque"]!["example"]!["description"]!.ToString().Contains("原文"), "未知字段泄漏代码或示例被改写");
+        Check(fields["data"]!["description"]!.ToString() == "查询结果" &&
+            fields["data"]!["properties"]!["data"]!["description"]!.ToString() == "数据列表" &&
+            fields["data"]!["properties"]!["params_data"]!["description"]!.ToString().StartsWith("以参数编码为键"), "嵌套说明仍包含代码");
         var root = Path.Combine(Path.GetTempPath(), "testpilot-description-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         await File.WriteAllTextAsync(Path.Combine(root, "Fixture.csproj"), "<Project Sdk=\"Microsoft.NET.Sdk.Web\" />");
@@ -44,6 +62,9 @@ internal static class DescriptionReferenceChecks
         var original = await File.ReadAllBytesAsync(statePath);
         var result = JsonSerializer.SerializeToElement(await descriptions.SaveAsync(projectId, "POST:/Create", revision, args, default), new JsonSerializerOptions(JsonSerializerDefaults.Web));
         Check(result.GetProperty("added").GetInt32() == 0, "AI又保存了代码引用作为说明");
+        args[0]!["description"] = "取值为 rows.Select(x => x.name)";
+        var code = await descriptions.SaveAsync(projectId, "POST:/Create", revision, args, default);
+        Check(JsonSerializer.SerializeToElement(code).GetProperty("Added").GetInt32() == 0, "AI 保存了代码作为说明");
         args[0]!["description"] = "类目显示名称";
         args[0]!["evidence"] = "name stores the display name";
         await descriptions.SaveAsync(projectId, "POST:/Create", revision, args, default);

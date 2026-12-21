@@ -324,7 +324,7 @@ public sealed partial class TestPilotRunner
                     var workspace = state.Projects.First(p => p.Id == snapshot.Workspace.ProjectId).Workspace;
                     store.RememberRun(workspace, run);
                     return true;
-                }, projectId: snapshot.Workspace.ProjectId, historyOnly: true);
+                }, projectId: snapshot.Workspace.ProjectId, scope: WriteScope.History);
                 if (persist is null) await Save();
                 else await persist(Save);
             }
