@@ -175,6 +175,9 @@ function validate(_rule: unknown, _value: unknown, done: (e?: Error) => void) {
   </section>
 </template>
 <style scoped>
+.group-editor {
+  container-type: inline-size;
+}
 .disclosure {
   border-top: 1px solid var(--el-border-color-lighter);
 }
@@ -183,19 +186,27 @@ function validate(_rule: unknown, _value: unknown, done: (e?: Error) => void) {
   min-width: 0;
   padding: 0 0 12px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
+  overflow-wrap: anywhere;
 }
 .group-field {
   display: grid;
-  grid-template-columns: minmax(80px, 1fr) 2fr auto;
+  grid-template-columns: minmax(80px, 1fr) minmax(0, 2fr) auto;
   gap: 10px;
   align-items: center;
-  overflow-wrap: anywhere;
 }
 .group-label {
   display: grid;
-  grid-template-columns: minmax(80px, 20%) 1fr;
+  grid-template-columns: minmax(80px, 20%) minmax(0, 1fr);
   align-items: center;
+}
+@container (max-width: 360px) {
+  .group-field,
+  .group-label {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
 }
 pre {
   white-space: pre-wrap;

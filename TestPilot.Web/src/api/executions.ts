@@ -23,6 +23,7 @@ export type DebugResponse = Pick<
   'statusCode' | 'url' | 'elapsedMs' | 'passed' | 'responseBody' | 'error'
 >
 export const debugApi = (data: {
+  authRole: string
   projectId: string
   environmentRevision: string
   apiId: string

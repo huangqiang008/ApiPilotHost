@@ -18,7 +18,7 @@ public sealed partial class TestPilotRunner
         Dictionary<string, string> variables,
         CancellationToken cancellationToken,
         Dictionary<string, JsonNode>? parameterValues = null,
-        bool debug = false, JsonElement schemas = default)
+        bool debug = false, JsonElement schemas = default, bool refreshed = false)
     {
         var stopwatch = System.Diagnostics.Stopwatch.StartNew();
         var result = new TestPilotStepResult
@@ -68,13 +68,16 @@ public sealed partial class TestPilotRunner
             result.Url = targetUri.ToString();
 
             using var request = new HttpRequestMessage(new HttpMethod(api.Method), targetUri);
-            var roleErrors = CheckStepRole(step, environment, forExecution: true);
+            var signing = SigningScripts.Applies(environment.Signing, targetUri.AbsolutePath, step.AuthRole) ? environment.Signing : null;
+            var exempt = Exempt(environment, step);
+            var login = AutomaticLogin(environment, step, signing);
+            var roleErrors = CheckStepRole(step, environment, forExecution: true, signing);
             if (roleErrors.Count > 0) throw new InvalidOperationException(string.Join("；", roleErrors));
             // 指定角色时先排除环境的公共凭据，保留其他默认头。anonymous 也走此路径，且后续不会注入角色凭据。
             foreach (var pair in environment.Headers)
-                if (string.IsNullOrEmpty(step.AuthRole) || !IsCredentialHeader(environment, pair.Key))
+                if (!exempt && string.IsNullOrEmpty(step.AuthRole) && login == null || !IsCredentialHeader(environment, pair.Key))
                     AddHeader(request, pair.Key, Render(pair.Value, variables));
-            foreach (var pair in GetInputStrings(FindInput(requestInput, "headers"), variables))
+            foreach (var pair in GetInputStrings(FindInput(requestInput, "headers"), variables, signing))
                 AddHeader(request, pair.Key, pair.Value);
             foreach (var pair in GetInputStrings(FindInput(requestInput, "cookies"), variables))
                 AddCookie(request, pair.Key, pair.Value);
@@ -83,7 +86,7 @@ public sealed partial class TestPilotRunner
             {
                 ApplyAuth(request, auth, variables);
             }
-            if (!string.IsNullOrEmpty(step.AuthRole) && !TestPilotRoleCredentials.IsAnonymous(step.AuthRole))
+            if (!exempt && login == null && !string.IsNullOrEmpty(step.AuthRole) && !TestPilotRoleCredentials.IsAnonymous(step.AuthRole))
             {
                 var credential = TestPilotRoleCredentials.Find(environment, step.AuthRole)!;
                 AddHeader(request, credential.HeaderName, credential.Prefix + credential.Token);
@@ -109,14 +112,41 @@ public sealed partial class TestPilotRunner
                     request.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, contentType);
             }
 
+            LoginTokenCache.Token? session = null;
+            if (login != null)
+            {
+                var account = login.Account(step.AuthRole)!;
+                session = await loginCache.GetAsync(environment, login, account,
+                    () => LoginAsync(environment, login, account, cancellationToken), cancellationToken);
+                AddHeader(request, login.HeaderName, login.Prefix + session.Value);
+                result.LoginToken = session.Value;
+            }
             stopwatch.Restart();
             // ResponseHeadersRead只让HttpClient约束响应头等待，正文读取也须遵守同一超时。
             using var responseTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             if (client.Timeout != Timeout.InfiniteTimeSpan) responseTimeout.CancelAfter(client.Timeout);
             var responseToken = responseTimeout.Token;
             responseToken.ThrowIfCancellationRequested();
+            if (signing != null) result.SigningValues = await SignRequestAsync(request, environment, responseToken);
             result.RequestSent = true;
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, responseToken);
+            if (session != null && response.StatusCode == HttpStatusCode.Unauthorized)
+            {
+                loginCache.Invalidate(session);
+                // 只重试一次安全读请求。写入、接口调试和明确断言 401 的场景保留首次响应。
+                if (!refreshed && !debug && api.Method is "GET" or "HEAD" or "OPTIONS" &&
+                    !step.Assertions.Any(a => a.Kind == "httpStatus" && a.Operator == "equals" &&
+                        RenderNode(JsonNode.Parse(a.Expected.GetRawText()), variables, parameterValues)?.ToString() == "401"))
+                {
+                    response.Dispose();
+                    var retry = await SendStepAsync(step, api, environment, variables, cancellationToken, parameterValues,
+                        debug, schemas, refreshed: true);
+                    retry.Logs.Add("首次请求返回 HTTP 401，已清除令牌并尝试重新登录。");
+                    retry.RequestSent = true;
+                    return retry;
+                }
+                result.Logs.Add("HTTP 401 已清除缓存令牌，下次请求将重新登录。");
+            }
             await using var responseStream = await response.Content.ReadAsStreamAsync(responseToken);
             using var responseBuffer = new MemoryStream();
             var chunk = new byte[8192];
@@ -139,6 +169,11 @@ public sealed partial class TestPilotRunner
             }) : ParseJson(responseText);
             result.StatusCode = (int)response.StatusCode;
             result.ResponseBody = responseJson?.AsJsonElement();
+            // 计划显式测试登录接口时，按配置的自定义路径保护返回的凭据。
+            if (environment.Authentication?.Login is { } configured && configured.ApiId == api.Id &&
+                TryReadJsonPath(responseJson, configured.TokenPath, out var issued, null) && issued is JsonValue value &&
+                value.TryGetValue<string>(out var issuedToken) && !string.IsNullOrEmpty(issuedToken))
+                result.LoginToken = issuedToken;
 
             if (!string.IsNullOrWhiteSpace(step.PostScript))
                 result.Logs.Add("已读取步骤后置脚本；当前版本使用 Extract 字段完成确定性响应提取。");
@@ -184,6 +219,11 @@ public sealed partial class TestPilotRunner
                 if ((int)response.StatusCode >= 400)
                     errorLogger?.LogError("步骤 {StepId} 收到非预期 HTTP {StatusCode}", step.Id, result.StatusCode);
             }
+        }
+        catch (Exception e) when (e is LoginFailure or BusinessException)
+        {
+            result.Error = e.Message;
+            result.Passed = false;
         }
         catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
         {
@@ -286,10 +326,11 @@ public sealed partial class TestPilotRunner
     private static JsonObject? FindInput(JsonObject input, string name) =>
         input[name] as JsonObject;
 
-    private static Dictionary<string, string> GetInputStrings(JsonObject? value, Dictionary<string, string> variables)
+    private static Dictionary<string, string> GetInputStrings(JsonObject? value, Dictionary<string, string> variables, RequestSigning? signing = null)
     {
         if (value is null) return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        return value.ToDictionary(pair => pair.Key, pair => Render(GetScalarText(pair.Value), variables), StringComparer.OrdinalIgnoreCase);
+        return value.Where(pair => signing?.Generates(pair.Key) != true)
+            .ToDictionary(pair => pair.Key, pair => Render(GetScalarText(pair.Value), variables), StringComparer.OrdinalIgnoreCase);
     }
 
     /// <summary>空正文返回 null。非 JSON 正文按截断后的文本保存，原始正文仍可供文本断言使用。</summary>

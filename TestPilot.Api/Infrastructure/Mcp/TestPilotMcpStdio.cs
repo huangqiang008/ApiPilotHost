@@ -75,6 +75,8 @@ public static class TestPilotMcpStdio
                     var isDescriptionBatch = rpc.RootElement.TryGetProperty("method", out var rpcMethod) && rpcMethod.GetString() == "tools/call" &&
                         rpc.RootElement.TryGetProperty("params", out var rpcParameters) && rpcParameters.TryGetProperty("name", out var toolName) &&
                         toolName.GetString() is "testpilot_complete_descriptions" or "apiverify_complete_descriptions";
+                    if (rpcMethod.ValueKind == JsonValueKind.String && rpcMethod.GetString() == "tools/call")
+                        line = await PrepareLocalScanAsync(rpc.RootElement, line, cancellationToken);
                     // 补说明可能需要构建并扫描源码，桥接层对该工具不设普通调用的两分钟时限。
                     if (!isDescriptionBatch) requestTimeout.CancelAfter(TimeSpan.FromMinutes(2));
                     using var message = new HttpRequestMessage(HttpMethod.Post, uri);
@@ -91,10 +93,36 @@ public static class TestPilotMcpStdio
                 }
                 catch (Exception exception)
                 {
-                    await WriteErrorAsync(ExtractId(line), "MCP 连接失败：" + exception.Message, output);
+                    await WriteErrorAsync(ExtractId(line), "MCP 请求失败：" + exception.Message, output);
                 }
             }
         }
+    }
+
+    // 只构建本地调用方显式指定的项目，绝不从远端响应或已保存的绑定获取构建路径。
+    private static async Task<string> PrepareLocalScanAsync(JsonElement rpc, string line, CancellationToken ct)
+    {
+        if (!rpc.TryGetProperty("params", out var p) || !p.TryGetProperty("name", out var name) ||
+            name.GetString() is not ("testpilot_scan_apis" or "apiverify_scan_apis") ||
+            !p.TryGetProperty("arguments", out var args) || !args.TryGetProperty("action", out var action) ||
+            action.GetString() != "preview" || args.TryGetProperty("openapi", out _) ||
+            !args.TryGetProperty("source_mode", out var mode) || mode.GetString() != "client")
+            return line;
+
+        if (!args.TryGetProperty("source_path", out var path) || string.IsNullOrWhiteSpace(path.GetString()) ||
+            !Path.IsPathFullyQualified(path.GetString()!))
+            throw new ArgumentException("本地构建请显式传入可信的 source_path 绝对路径。");
+        var source = path.GetString()!;
+        var files = TestPilotProjectScanner.FindWebProjects(source);
+        if (files.Count != 1)
+            throw new ArgumentException("请逐个指定 Web 项目文件并分别预览：" + string.Join("、", files));
+        using var doc = await TestPilotProjectScanner.ScanSourceAsync(source, files[0], ct);
+        var request = JsonNode.Parse(line)!;
+        request["params"]!["arguments"]!["openapi"] = JsonValue.Create(doc.RootElement);
+        var enriched = request.ToJsonString(ContractJson.Options);
+        if (Encoding.UTF8.GetByteCount(enriched) > MaxLineBytes)
+            throw new ArgumentException("本地 OpenAPI 超过 MCP 的 2 MB 请求限制，请精简示例后提交完整契约。");
+        return enriched;
     }
 
     private static string? ExtractId(string line)

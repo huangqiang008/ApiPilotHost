@@ -20,7 +20,6 @@ internal static partial class TestPilotPlanContext
     internal static Context Read(TestPilotGenerateRequest request, string? sourcePath,
         IReadOnlyList<TestPilotOperation> apis, JsonElement schemas, bool includeSourceWithCases = false)
     {
-        var directory = string.IsNullOrWhiteSpace(sourcePath) ? null : File.Exists(sourcePath) ? Path.GetDirectoryName(sourcePath)! : sourcePath;
         var cases = new List<Document>();
         var bytes = 0;
         void Add(string path, string text)
@@ -32,6 +31,13 @@ internal static partial class TestPilotPlanContext
         }
         if (!string.IsNullOrWhiteSpace(request.TestCases)) Add("用户提供的测例文本", request.TestCases);
         var files = request.TestCaseFiles ?? throw new ArgumentException("testCaseFiles 不能为 null。");
+        if (ProjectSource.IsClient(sourcePath))
+        {
+            if (files.Count > 0) throw new ArgumentException("请由智能体在本地读取测例文件，将内容通过 test_cases 提交。");
+            return new Context(cases.Count > 0 ? "testCases" : "client", cases, [],
+                "由智能体在本地读取 sourcePath，结合接口定义和用户需求设计计划。平台未读取源码。优先保留测例预期，无法核实的内容列为缺口。");
+        }
+        var directory = string.IsNullOrWhiteSpace(sourcePath) ? null : File.Exists(sourcePath) ? Path.GetDirectoryName(sourcePath)! : sourcePath;
         // 显式提供测例时不再自动发现其他文件。当前 MCP 入口指定 PreferSourceCode，未提交测例时走源码检索。
         var explicitCases = cases.Count > 0 || files.Count > 0;
         if (files.Count > 30) throw new ArgumentException("一次最多读取 30 个测例文件。");

@@ -1,5 +1,6 @@
 // 独立 SQLite 项目与本机回显服务，覆盖网页调试和请求边界。
 const assert = require('node:assert/strict')
+const { createHash, createHmac } = require('node:crypto')
 const fs = require('node:fs')
 const net = require('node:net')
 const http = require('node:http')
@@ -32,6 +33,16 @@ api('post', '/form', '提交表单', [], 'application/x-www-form-urlencoded', {
   properties: { title: { type: 'string' } },
 })
 api('post', '/stream', '上传文件流', [], 'application/octet-stream', { type: 'string', format: 'binary' })
+api('get', '/YunKu/OpenApi/Items', '签名接口', [
+  param('timeStampData', 'header', 'integer'),
+  param('ApiKeyData', 'header'),
+])
+api('get', '/YunKu/OpenApi/Common/Health/', '健康检查')
+api('post', '/YunKu/OpenApi/Login', '测试账号登录', [param('Token', 'header'), param('X-Proof', 'header')], 'application/json', {
+  type: 'object', required: ['username', 'password'],
+  properties: { username: { type: 'string' }, password: { type: 'string' } },
+})
+api('get', '/private', '获取当前用户', [param('token', 'header'), param('X-Proof', 'header')])
 const Order = {
   type: 'object',
   required: ['name', 'count'],
@@ -48,7 +59,12 @@ const fixture = http.createServer(async (req, res) => {
   for await (const chunk of req) chunks.push(chunk)
   calls.push({ url: req.url, headers: req.headers, method: req.method, body: Buffer.concat(chunks) })
   res.writeHead(req.url.includes('missing') ? 404 : 200, { 'content-type': 'application/json' })
-  res.end(JSON.stringify({ id: calls.length, message: '已收到请求', data: { token: 'private-value' } }))
+  if (req.url === '/YunKu/OpenApi/Login') {
+    const account = JSON.parse(Buffer.concat(chunks))
+    const ok = !req.headers.token && req.headers['x-proof'] && account.password === 'fixture-pass'
+    return res.end(JSON.stringify({ code: ok ? 200 : 400, data: { token: 'issued-' + account.username } }))
+  }
+  res.end(JSON.stringify({ id: calls.length, message: '已收到请求', data: { token: 'private-value', echo: req.headers.apikeydata } }))
 })
 async function run() {
   const server = net.createServer()
@@ -132,6 +148,16 @@ async function run() {
     )
     assert.ok(second.ok(), await second.text())
     const current = await workspace()
+    const updateSigning = (rev, baseUrl, signing) =>
+      page.request.put(apiBase + 'environments/' + envId + '?projectId=local&revision=' + rev, {
+        data: { name: '隔离测试环境', baseUrl, signing },
+      })
+    for (const signing of [
+      { enabled: true, pathPrefix: '/' },
+      { enabled: true, pathPrefix: '/%2e%2e', secret: 'test-only' },
+    ]) {
+      assert.equal((await updateSigning(current.environmentRevision, envUrl, signing)).status(), 400)
+    }
     const data = {
       projectId: 'local',
       environmentRevision: current.environmentRevision,
@@ -160,7 +186,9 @@ async function run() {
     const click = (selector) => page.locator(selector).click()
     async function open(id) {
       const entry = page.locator('[data-api="' + id + '"]')
-      if (!(await entry.isVisible())) await click('.api-controller-group .el-collapse-item__header')
+      const group = page.locator('.api-controller-group .el-collapse-item__header')
+      await group.waitFor()
+      if ((await group.getAttribute('aria-expanded')) !== 'true') await group.click()
       await entry.click()
       await page
         .locator('#main .route code')
@@ -284,12 +312,133 @@ async function run() {
       await page.locator('.api-controller-group').waitFor()
       await open('POST:/orders')
       assert.equal(await result.locator('pre').count(), 0)
+      await click('nav [data-view="settings"]')
+      const secret = 'test-only-签名-key'
+      const toggle = page.locator('.el-switch').filter({ has: page.locator('#env-signing') })
+      assert.ok((await toggle.locator('.el-switch__core').boundingBox()).width >= 30)
+      await toggle.click()
+      assert.equal(await page.locator('#env-signing-prefix').inputValue(), '/')
+      await page.getByRole('button', { name: '云库示例' }).click()
+      assert.equal(await page.locator('#env-signing-prefix').inputValue(), '/YunKu/OpenApi')
+      await page.locator('#env-signing-secret').fill(secret)
+      async function saveEnvironment() {
+        const response = page.waitForResponse((r) => r.url().includes('/environments/') && r.request().method() === 'PUT')
+        await click('#save-environment')
+        const saved = await response
+        assert.equal(saved.status(), 200)
+        assert.ok(!JSON.stringify(await saved.json()).includes(secret))
+        await page.locator('#save-environment:not([disabled])').waitFor()
+      }
+      await saveEnvironment()
+      assert.equal(await page.locator('#env-signing-secret').inputValue(), '')
+      const signed = await workspace()
+      assert.ok(!JSON.stringify(signed).includes(secret))
+      assert.equal(signed.environments[0].signing.pathPrefix, '/YunKu/OpenApi')
+      assert.ok(!signed.environments[1].signing)
+      const changed = await updateSigning(signed.environmentRevision, 'http://other.invalid', {
+        enabled: true,
+        pathPrefix: '/YunKu/OpenApi',
+      })
+      assert.equal(changed.status(), 400)
+      assert.equal((await workspace()).environmentRevision, signed.environmentRevision)
+      await saveEnvironment()
+      await click('nav [data-view="apis"]')
+      await open('GET:/YunKu/OpenApi/Items')
+      await choose(page.locator('#debug-environment'), /隔离测试环境/)
+      await page.getByRole('tab', { name: '请求头' }).click()
+      await page.getByText(/动态签名自动生成 timeStampData、apiKeyData/).waitFor()
+      assert.equal(await field('headers.ApiKeyData').count(), 0)
+      const { headers } = await send()
+      assert.ok(Math.abs(Math.floor(Date.now() / 1000) - Number(headers.timestampdata)) < 5)
+      const expected = createHash('md5').update(secret + headers.timestampdata).digest('hex').slice(8, 24)
+      assert.equal(headers.apikeydata, expected)
+      assert.ok(!(await result.innerText()).includes(expected))
+      await choose(page.locator('#debug-environment'), /备用环境/)
+      await field('headers.ApiKeyData').waitFor()
+      await choose(page.locator('#debug-environment'), /隔离测试环境/)
+      await open('GET:/YunKu/OpenApi/Common/Health/')
+      const health = await send()
+      assert.ok(!health.headers.timestampdata && !health.headers.apikeydata)
+      await click('nav [data-view="settings"]')
+      const custom = `const text = [request.method, request.path, request.body, request.headers.token || '-', nonce].join('|')
+return { 'X-Trace': nonce, 'X-Proof': hmacSha256(secret, text), 'X-Clock': timestamp }`
+      const callCount = calls.length
+      await page.locator('#env-signing-script').fill(custom)
+      await page.locator('#env-signing-prefix').fill('/')
+      await click('#env-signing-test')
+      await page.locator('#env-signing-preview').waitFor()
+      assert.deepEqual(await page.locator('#env-signing-preview dt').allTextContents(), ['X-Trace', 'X-Proof', 'X-Clock'])
+      if (process.env.TESTPILOT_SIGNING_SCREENSHOT)
+        await page.locator('.signing').screenshot({ path: process.env.TESTPILOT_SIGNING_SCREENSHOT })
+      assert.equal(calls.length, callCount)
+      await choose(page.locator('#env-auth-mode'), '自动登录获取 Token')
+      await choose(page.locator('#env-login-api'), /测试账号登录/)
+      await click('.el-select__wrapper:has(#env-exempt)')
+      await page.getByRole('option', { name: /健康检查/ }).click()
+      await page.keyboard.press('Escape')
+      await page.locator('#env-success-path').fill('$.code')
+      await page.locator('#env-success-value').fill('200')
+      const fillLogin = async (container, user) => {
+        await container.locator('[data-login-field="body.username"]').fill(user)
+        await container.locator('[data-login-field="body.password"]').fill('fixture-pass')
+      }
+      await fillLogin(page, 'first-user')
+      assert.equal(await page.locator('[data-login-field="headers.Token"]').count(), 0)
+      assert.equal(await page.locator('[data-login-field="headers.X-Proof"]').count(), 0)
+      await page.getByRole('button', { name: '测试登录', exact: true }).click()
+      await page.getByRole('button', { name: '确认登录' }).click()
+      await page.getByText('登录成功，已提取 Token。').waitFor()
+      assert.ok(!(await workspace()).environments[0].authentication)
+      await click('#add-role-credential')
+      const role = page.locator('.role-credential').first()
+      await role.locator('[data-role="role"]').fill('采购员')
+      await choose(role.getByRole('combobox'), '自动登录')
+      await fillLogin(role, 'other-user')
+      await saveEnvironment()
+      await saveEnvironment()
+      const publicData = await workspace()
+      assert.deepEqual(publicData.environments[0].signing.headerNames, ['X-Trace', 'X-Proof', 'X-Clock'])
+      assert.equal(await page.locator('#env-signing-script').inputValue(), custom)
+      assert.doesNotMatch(JSON.stringify(publicData), /fixture-pass|first-user|other-user|issued-/)
+      assert.deepEqual(publicData.environments[0].authentication.login.roles, ['', '采购员'])
+      await click('nav [data-view="apis"]')
+      await open('GET:/private')
+      const beforeLogin = calls.length
+      const sendLogin = async (expected) => {
+        const done = page.waitForResponse((r) => r.url().endsWith('/apis/debug'))
+        await click('#debug-send')
+        assert.equal((await (await done).json()).statusCode, 200)
+        assert.equal(calls.at(-1).headers.token, expected)
+        await page.locator('#debug-send:not([disabled])').waitFor()
+      }
+      await sendLogin('issued-first-user')
+      await sendLogin('issued-first-user')
+      await choose(page.locator('#debug-role'), '采购员')
+      await sendLogin('issued-other-user')
+      await open('GET:/YunKu/OpenApi/Common/Health/')
+      await sendLogin(undefined)
+      assert.equal(calls.slice(beforeLogin).filter((r) => r.url.endsWith('/Login')).length, 2)
+      const signedCalls = calls.slice(beforeLogin, -1)
+      assert.equal(new Set(signedCalls.map(r => r.headers['x-trace'])).size, signedCalls.length)
+      for (const r of signedCalls) {
+        const text = [r.method, r.url, r.body.toString(), r.headers.token || '-', r.headers['x-trace']].join('|')
+        assert.equal(r.headers['x-proof'], createHmac('sha256', secret).update(text).digest('hex'))
+        assert.match(r.headers['x-clock'], /^\d{10}$/)
+        assert.ok(!r.headers.apikeydata && !r.headers.timestampdata)
+      }
+      assert.ok(!calls.at(-1).headers['x-proof'])
+      await click('nav [data-view="settings"]')
+      await choose(page.locator('#env-auth-mode'), '固定 Token')
+      await role.locator('[data-remove-role]').click()
+      await toggle.click()
+      await saveEnvironment()
+      assert.ok(!(await workspace()).environments[0].signing)
       const after = await workspace()
       for (const key of ['plans', 'runs', 'executions', 'latestResults'])
         assert.deepEqual(after[key], before[key])
       assert.deepEqual(errors, [])
       console.log(
-        'PASS: isolated API debug, environment headers, JSON, form, uploads, history and project guard.',
+        'PASS: isolated API debug, JavaScript signing preview, custom login and business headers, legacy signing, environment isolation, JSON, form, uploads and history.',
       )
     } catch (e) {
       console.error(errors, (await page.locator('body').innerText()).slice(-850))

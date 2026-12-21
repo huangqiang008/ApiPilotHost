@@ -11,6 +11,7 @@ public sealed partial class TestPilotRunner
     private static string[] Secrets(TestPilotEnvironment environment) =>
         environment.Headers.Where(h => IsCredentialHeader(environment, h.Key)).Select(h => h.Value)
             .Concat(environment.RoleCredentials.Select(c => c.Token))
+            .Append(environment.Signing?.Secret ?? "")
             .Concat(environment.Variables.Where(p => SensitiveNames.Contains(p.Key)).Select(p => p.Value))
             .Where(s => !string.IsNullOrEmpty(s)).Distinct().OrderByDescending(s => s.Length).ToArray();
 
@@ -27,8 +28,14 @@ public sealed partial class TestPilotRunner
         return value;
     }
 
-    private static void RedactStep(TestPilotStepResult step, string[] secrets)
+    private static string[] RedactStep(TestPilotStepResult step, string[] secrets)
     {
+        if (step.SigningValues is { } values)
+            secrets = values.Concat(secrets).Distinct().OrderByDescending(s => s.Length).ToArray();
+        step.SigningValues = null;
+        if (step.LoginToken is { } token && !secrets.Contains(token))
+            secrets = [token, .. secrets];
+        step.LoginToken = null;
         if (step.Url.Length > 0 && Uri.TryCreate(step.Url, UriKind.Absolute, out var uri))
         {
             var builder = new UriBuilder(uri);
@@ -67,6 +74,7 @@ public sealed partial class TestPilotRunner
                 assertion.Actual = redacted?.AsJsonElement().Clone();
             }
         }
+        return secrets;
     }
 
     private static JsonNode? RedactNode(JsonNode? node, string[] secrets)

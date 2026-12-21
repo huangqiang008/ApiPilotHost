@@ -48,6 +48,8 @@ internal sealed class PlanGenerationService(IProjectRepository store)
             mode = "client_ai",
             completed = false,
             projectId = project.Id,
+            sourceMode = ProjectSource.Mode(project.SourcePath),
+            sourcePath = ProjectSource.PathOf(project.SourcePath),
             revision = WorkspaceRevision(w, project.SourcePath),
             environmentId = envId,
             generationMode = mode,
@@ -59,7 +61,13 @@ internal sealed class PlanGenerationService(IProjectRepository store)
             setupTemplates = SetupTemplates.List(w),
             plans = w.Plans.Where(x => string.IsNullOrWhiteSpace(keyword) || (x.Name + x.Description).Contains(keyword, StringComparison.OrdinalIgnoreCase)).Select(x => new { x.Id, x.Name, x.Category, steps = x.Steps.Count, x.DataRowsVersion, groups = x.DataRows.Count, x.UpdatedAt }),
             plan = plan?.WithoutFileContents(),
-            environments = w.Environments.Select(x => new { x.Id, x.Name, x.BaseUrl, variableNames = x.Variables.Keys, headerNames = x.Headers.Keys, roles = TestPilotRoleCredentials.Describe(x) }),
+            environments = w.Environments.Select(x => new { x.Id, x.Name, x.BaseUrl, variableNames = x.Variables.Keys, headerNames = x.Headers.Keys,
+                signing = x.Signing is { } signing
+                    ? new { signing.PathPrefix, signing.Rule.ExcludedSuffix, signing.Rule.HeaderNames } : null,
+                roles = TestPilotRoleCredentials.Describe(x),
+                noDefault = x.Authentication?.NoDefault == true, exemptApiIds = x.Authentication?.ExemptApiIds,
+                autoLogin = x.Authentication?.Login is { } login
+                    ? new { login.ApiId, login.HeaderName, login.Prefix, roles = login.Accounts.Select(a => a.Role) } : null }),
             definitions,
             context,
             // 仅浏览列表时省去编排细节。选定环境、接口或历史记录后仍可直接设计或维护计划。

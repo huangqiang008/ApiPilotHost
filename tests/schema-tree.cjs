@@ -24,11 +24,14 @@ const product = {
   },
 }
 const schema = { type: 'object', properties: {
-  status: { type: 'object', properties: { message: { type: 'string' } } },
+  status: { type: 'object', properties: {
+    code: { type: 'integer', format: 'int32', description: '编码' },
+    msg: { type: 'string', description: '消息' },
+  } },
   data: { $ref: '#/components/schemas/Product', description: '[代码推断] 根据返回值及 data 赋值展开；可能因业务分支返回空值。' },
 } }
 fs.writeFileSync(spec, JSON.stringify({ openapi: '3.0.1', components: { schemas: { Product: product } },
-  paths: { '/fixture': { post: { requestBody: { content: { 'application/json': { schema: { $ref: '#/components/schemas/Product' } } } },
+  paths: { '/public/catalog': { post: { requestBody: { content: { 'application/json': { schema: { $ref: '#/components/schemas/Product' } } } },
     responses: { 200: { description: 'OK', content: { 'application/json': { schema } } } } } } } }))
 
 async function run() {
@@ -70,9 +73,17 @@ async function run() {
     const request = page.getByRole('table', { name: '请求字段' })
     assert.match(await request.innerText(), /产品名称/)
     assert.doesNotMatch(await request.innerText(), /代码推断|Select|product\.name/)
-    for (const width of [1440, 760]) {
+    await expand('status')
+    for (const width of [1440, 760, 320]) {
       await page.setViewportSize({ width, height: 980 })
-      const x = await tree.locator('.field-name code').evaluateAll(nodes => nodes.map(n => n.getBoundingClientRect().left))
+      const title = page.locator('#main .detail-header h1')
+      assert.ok(await title.evaluate(el => el.clientHeight <= Math.ceil(parseFloat(getComputedStyle(el).lineHeight))),
+        'API title should fit on one line at ' + width)
+      const code = tree.getByRole('row').filter({ hasText: 'int32' })
+      const typeBox = await code.locator('.tree-type').boundingBox()
+      const formatBox = await code.locator('small').boundingBox()
+      assert.ok(formatBox.x > typeBox.x && Math.abs(formatBox.y - typeBox.y) < 6, 'integer and int32 must share a line at ' + width)
+      const x = await tree.locator('.field-name code').evaluateAll(nodes => nodes.filter(n => !['code', 'msg'].includes(n.textContent)).map(n => n.getBoundingClientRect().left))
       assert.equal(x[0], x[1])
       assert.equal(x[2], x[4])
       assert.equal(x[2], x[5])
@@ -80,6 +91,17 @@ async function run() {
       for (const i of [2, 6, 7, 9, 10]) assert.ok(x[i] > x[i - 1], JSON.stringify(x))
       if (width === 1440) await tree.screenshot({ path: path.join(root, 'test-output/schema-tree.png') })
     }
+    const deepFieldFits = await tree.locator('.field-name').last().evaluate(field => {
+      const row = field.parentElement.cloneNode(true)
+      row.querySelector('.field-name').style.setProperty('--level', 12)
+      const code = row.querySelector('.field-name code')
+      code.textContent = 'data_code'
+      field.parentElement.after(row)
+      try { return code.clientHeight <= Math.ceil(parseFloat(getComputedStyle(code).lineHeight)) }
+      finally { row.remove() }
+    })
+    assert.ok(deepFieldFits, 'a short field name must still fit at the maximum nesting depth')
+    await tree.getByRole('button', { name: '折叠status', exact: true }).click()
     await tree.getByRole('button', { name: '折叠data', exact: true }).last().click()
     assert.equal(await tree.locator('.field-name').count(), 6)
     await tree.getByRole('button', { name: '折叠data', exact: true }).click()

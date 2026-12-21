@@ -1,9 +1,49 @@
 namespace TestPilot.Api.Services.Environments;
 
-internal sealed class EnvironmentService(IPlanningRepository store) : IEnvironmentService
+internal sealed class EnvironmentService(IPlanningRepository store, TestPilotRunner runner, LoginTokenCache cache) : IEnvironmentService
 {
+    public async Task<Dictionary<string, string>> CheckSigningAsync(CheckSigningRequest input, CancellationToken ct)
+    {
+        // 只用样例数据，不能通过预览读取已保存的密钥、登录信息或其他环境值。
+        var rule = new SigningScript(input.Script, SigningScripts.ReadNames(input.Script), "");
+        if (input.NamesOnly) return rule.HeaderNames.ToDictionary(name => name, _ => "");
+        using var request = new HttpRequestMessage(HttpMethod.Post, "https://example.invalid/orders?page=1")
+        {
+            Content = new StringContent("""{"id":1}""", System.Text.Encoding.UTF8, "application/json")
+        };
+        return await SigningScripts.GenerateAsync(new("/", "demo-secret", rule), request,
+            new() { ["appId"] = "demo" }, ct);
+    }
+
     public async Task<EnvironmentDto> SaveAsync(string id, SaveEnvironmentRequest input, EnvironmentQuery query, CancellationToken cancellationToken)
     {
+        var saved = await store.WriteWorkspaceAsync(query.ProjectId, workspace =>
+        {
+            var request = Build(id, input, query, workspace);
+            var index = workspace.Environments.FindIndex(item => item.Id == id);
+            if (index < 0) workspace.Environments.Add(request);
+            else workspace.Environments[index] = request;
+            return (workspace.ProjectId, Environment: request);
+        }, cancellationToken);
+        cache.Clear(saved.ProjectId, id);
+        return EnvironmentDto.From(saved.Environment);
+    }
+
+    public async Task<LoginTestDto> TestLoginAsync(string id, SaveEnvironmentRequest input, EnvironmentQuery query,
+        string? role, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(query.ProjectId)) throw new BusinessException(FailureKind.Invalid, "请选择项目。");
+        var workspace = await store.ReadPlanningAsync(ct, query.ProjectId);
+        var env = Build(id, input, query, workspace);
+        var login = env.Authentication?.Login;
+        if (login?.Account(role) is not { } account) throw new BusinessException(FailureKind.Invalid, "请选择自动登录身份。");
+        return await runner.TestLoginAsync(env, login, account, ct);
+    }
+
+    private static TestPilotEnvironment Build(string id, SaveEnvironmentRequest input, EnvironmentQuery query, TestPilotWorkspace workspace)
+    {
+        if (query.Revision != RevisionHash.Environment(workspace))
+            throw new BusinessException(FailureKind.Conflict, "项目或环境已变化，请刷新设置并重新确认。");
         if (input.RoleCredentials is null || input.RoleCredentials.Any(c => c is null))
             throw new BusinessException(FailureKind.Invalid, "执行角色配置不能为null。");
         var request = new TestPilotEnvironment
@@ -31,16 +71,9 @@ internal sealed class EnvironmentService(IPlanningRepository store) : IEnvironme
         request.Name = (request.Name ?? "").Trim();
         request.BaseUrl = baseUrl.AbsoluteUri.TrimEnd('/');
 
-        await store.WriteWorkspaceAsync(query.ProjectId, workspace =>
-        {
-            if (query.Revision != RevisionHash.Environment(workspace))
-                throw new BusinessException(FailureKind.Conflict, "项目或环境已变化，请刷新设置并重新确认。");
-            // 按 ID 替换整个环境。页面保存时要一并提交公共头、变量和角色列表，缺失字段不会从旧记录自动合并。
-            var index = workspace.Environments.FindIndex(item => item.Id == id);
-            if (index < 0) workspace.Environments.Add(request);
-            else workspace.Environments[index] = request;
-            return true;
-        }, cancellationToken);
-        return EnvironmentDto.From(request);
+        var previous = workspace.Environments.Find(item => item.Id == id);
+        request.Signing = SigningScripts.Configure(input.Signing, previous, request);
+        request.Authentication = TestPilotRunner.ConfigureAuthentication(input.Authentication, previous, request, workspace);
+        return request;
     }
 }

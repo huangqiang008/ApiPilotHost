@@ -17,11 +17,13 @@ public sealed partial class TestPilotRunner
 
     private static readonly HashSet<string> SensitiveNames = new(StringComparer.OrdinalIgnoreCase)
     {
-        "password", "passwd", "secret", "token", "access_token", "refresh_token", "authorization", "cookie", "api_key", "apikey", "loginToken"
+        "password", "passwd", "secret", "token", "access_token", "refresh_token", "authorization", "cookie", "api_key", "apikey", "loginToken",
+        "openApiSecret", "apiKeyData"
     };
 
     private readonly HttpClient client;
     private readonly TestPilotStore store;
+    private readonly LoginTokenCache loginCache;
     private readonly TestPilotRunLogger? logger;
     private readonly ILogger<TestPilotRunner>? errorLogger;
 
@@ -29,10 +31,11 @@ public sealed partial class TestPilotRunner
     /// 创建使用调用方注入的 HttpClient 和本地工作区运行器。
     /// </summary>
     public TestPilotRunner(HttpClient client, TestPilotStore store, TestPilotRunLogger? logger = null,
-        ILogger<TestPilotRunner>? errorLogger = null)
+        ILogger<TestPilotRunner>? errorLogger = null, LoginTokenCache? loginCache = null)
     {
         this.client = client;
         this.store = store;
+        this.loginCache = loginCache ?? new LoginTokenCache();
         this.logger = logger;
         this.errorLogger = errorLogger;
     }
@@ -42,7 +45,7 @@ public sealed partial class TestPilotRunner
     /// </summary>
     public async Task<TestPilotStepResult> TryApiAsync(ApiDebugRequest request, CancellationToken cancellationToken = default)
     {
-        var (api, environment) = await store.ReadRequestAsync(request, cancellationToken);
+        var (api, environment, loginApi) = await store.ReadRequestAsync(request, cancellationToken);
         var input = request.Input;
         var variables = new Dictionary<string, string>(environment.Variables, StringComparer.OrdinalIgnoreCase);
         foreach (var (section, value) in input)
@@ -67,7 +70,11 @@ public sealed partial class TestPilotRunner
         if (api.RequestBodyRequired && input["body"] is null)
             throw new BusinessException(FailureKind.Invalid, "请填写请求体。");
 
-        var step = new TestPilotStep { Id = "try_" + Guid.NewGuid().ToString("N"), ApiId = api.Id, Name = api.Name, Input = input };
+        var step = new TestPilotStep { Id = "try_" + Guid.NewGuid().ToString("N"), ApiId = api.Id, Name = api.Name,
+            AuthRole = request.AuthRole ?? "", Input = input };
+        var signing = SigningScripts.Applies(environment.Signing, api.Path, step.AuthRole) ? environment.Signing : null;
+        if (AutomaticLogin(environment, step, signing) is { } login && !login.Matches(request.ProjectId, loginApi))
+            throw new BusinessException(FailureKind.Conflict, LoginSettings.ChangedMessage);
         // 网页调试只发送一次，不参与计划轮询、提取和报告保存。
         var result = await SendStepAsync(step, api, environment, variables, cancellationToken, debug: true);
         RedactStep(result, Secrets(environment));
@@ -233,7 +240,7 @@ public sealed partial class TestPilotRunner
                         result.DataRowId = row?.Id; result.DataRowName = row?.Name;
                         if (step.Lookup != null)
                             ResolveSetup(plan, step.Lookup, result, variables, parameterValues, reused);
-                        RedactStep(result, secrets);
+                        secrets = RedactStep(result, secrets);
                         run.Steps.Add(result);
                         if (step.Resource != null && result.RequestSent)
                         {

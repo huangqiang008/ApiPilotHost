@@ -290,6 +290,7 @@ function updateRole(step: Step, value: string) {
             :sources="parameterSources"
             :limits="baseline"
             :inherited="baseline.inheritedHeaders[p.name]"
+            :environment-id="plan.environmentId"
             :disabled="locked"
             :environment-changed="plan.environmentId !== baseline.plan.environmentId"
             @change="updateParameter(p, $event)"

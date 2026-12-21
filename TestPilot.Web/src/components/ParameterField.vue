@@ -24,12 +24,19 @@ const props = defineProps<{
   placeholder?: string
   limits: Limits
   inherited?: string
+  environmentId?: string
   environmentChanged?: boolean
   disabled: boolean
 }>()
 const emit = defineEmits<{ change: [value: unknown] }>()
+const workspace = useWorkbench().workspace
 const p = props.parameter,
-  type = parameterType(p, props.sources, useWorkbench().workspace)
+  type = parameterType(p, props.sources, workspace)
+const generated = computed(() =>
+  workspace.environments
+    .find((e) => e.id === props.environmentId)
+    ?.signing?.headerNames.some((h) => h.toLowerCase() === props.inherited?.toLowerCase()),
+)
 const structured = type === 'array' || type === 'object'
 const numeric = type === 'integer' || type === 'number'
 const inputType = structured
@@ -113,10 +120,17 @@ function choose(selected: UploadFile) {
       {{
         environmentChanged
           ? '环境已切换，保存时重新检查公共认证，无需复制凭据。'
-          : p.name + '：已使用环境公共请求头 ' + inherited + '，无需重复填写。'
+          : generated
+            ? p.name + '：由签名脚本自动生成 ' + inherited + '，无需填写。'
+            : p.name + '：已使用环境公共请求头 ' + inherited + '，无需重复填写。'
       }}
     </p>
-    <Disclosure :plain="!inherited" :open="expanded" @toggle="expanded = $event">
+    <Disclosure
+      v-if="!inherited || !generated || environmentChanged"
+      :plain="!inherited"
+      :open="expanded"
+      @toggle="expanded = $event"
+    >
       <template v-if="inherited" #title>为本计划单独指定值（可选）</template>
       <el-form-item
         class="parameter-field"

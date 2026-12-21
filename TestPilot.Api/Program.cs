@@ -1,7 +1,7 @@
 using Microsoft.Extensions.Hosting.WindowsServices;
 using Serilog;
 
-// stdio 模式只转发 JSON-RPC 消息。提前返回，避免启动第二个 Web 服务或把启动日志混入标准输出。
+// stdio 模式处理显式本地扫描并转发 JSON-RPC。避免启动第二个 Web 服务或把日志混入标准输出。
 if (args.Contains("--mcp-stdio"))
 {
     await TestPilotMcpStdio.RunAsync();

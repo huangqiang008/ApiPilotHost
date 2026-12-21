@@ -275,8 +275,9 @@ nav .el-menu-item-group__title {
 .section-head {
   flex-wrap: wrap;
 }
-.section-head h1,
 .desc,
+.subline,
+.result-category h2,
 td {
   overflow-wrap: anywhere;
 }
@@ -329,6 +330,7 @@ main .metric-grid .card {
   text-align: left;
   min-width: 0;
   position: relative;
+  container-type: inline-size;
 }
 .metric-grid .card p {
   margin: 0 0 7px;
@@ -339,11 +341,12 @@ main .metric-grid .card {
   --el-statistic-content-color: var(--text);
   line-height: 1.15;
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 .metric-symbol {
   position: absolute;
   right: 13px;
-  bottom: 16px;
+  top: 10px;
   display: grid;
   place-items: center;
   border-radius: 8px;
@@ -352,6 +355,11 @@ main .metric-grid .card {
   font-size: 18px;
   color: #64748b;
   background: #eff3f8;
+}
+@container (max-width: 82px) {
+  .metric-symbol {
+    display: none;
+  }
 }
 .metric-grid .card:first-child .metric-symbol,
 [data-result-filter='running'] .metric-symbol {
@@ -426,6 +434,7 @@ main .metric-grid button[aria-pressed='true'] {
   color: var(--text);
 }
 .metric-grid .el-statistic__number {
+  font-size: min(var(--el-statistic-content-font-size), 30cqi);
   font-weight: 600;
 }
 .result-category h2 {
@@ -465,7 +474,7 @@ main .metric-grid button[aria-pressed='true'] {
   }
   .metric-symbol {
     right: 10px;
-    bottom: 14px;
+    top: 12px;
     width: 24px;
     height: 24px;
     font-size: 16px;

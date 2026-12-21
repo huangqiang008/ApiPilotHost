@@ -296,6 +296,7 @@ function updateParameter(item: InputDraft, p: Parameter, value: unknown) {
             :limits="initial"
             :sources="item.parameterSources"
             :inherited="item.inheritedHeaders[p.name]"
+            :environment-id="item.environmentId"
             :environment-changed="item.environmentChanged"
             :disabled="busy || !!item.unsupported.length"
             @change="updateParameter(item, p, $event)"

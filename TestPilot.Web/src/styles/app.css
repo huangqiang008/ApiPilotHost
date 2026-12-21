@@ -98,7 +98,9 @@ main {
 .section-head h1,
 .section-head h2 {
   margin: 0;
-  flex: 1;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 h1 {
   margin: 0 0 10px;
@@ -268,6 +270,15 @@ a {
 .batch-plan > div {
   min-width: 0;
 }
+.el-button[data-open-plan],
+.report-groups .el-button {
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+  text-align: left;
+}
 .batch-plan p {
   margin: 3px 0;
   font-size: 12px;
@@ -313,14 +324,16 @@ a {
   margin: 0;
 }
 #execution-progress {
+  --inset: min(20px, 3vw);
   position: fixed;
-  right: 20px;
+  right: var(--inset);
   bottom: 20px;
   width: 560px;
-  max-width: 95vw;
+  max-width: calc(100vw - 2 * var(--inset));
   max-height: 65vh;
   overflow: auto;
-  padding: 20px;
+  overflow-wrap: anywhere;
+  padding: min(20px, 4vw);
   background: var(--panel);
   border: 1px solid var(--accent);
   border-radius: 8px;
@@ -346,6 +359,9 @@ nav {
 .input-preparation-toolbar .el-select {
   width: 180px;
   margin-top: 0;
+}
+.input-preparation-card {
+  overflow-wrap: anywhere;
 }
 .input-preparation-card .el-collapse-item__title {
   font-size: 14px;
@@ -473,12 +489,15 @@ td .el-button + .el-button,
 .actions {
   flex-wrap: wrap;
 }
-.plan-step .el-collapse-item__title .el-tag {
-  margin-left: 6px;
+.el-collapse-item__title .el-tag {
   max-width: 100%;
   white-space: normal;
   height: auto;
   min-height: 24px;
+  line-height: 1.5;
+}
+.el-collapse-item__title .el-tag--small {
+  min-height: 20px;
 }
 .el-form-item__label {
   margin-top: 0;
@@ -520,17 +539,19 @@ td .el-button + .el-button,
   word-break: normal;
   overflow-wrap: anywhere;
 }
-.el-checkbox.batch-category-select {
+.el-checkbox.batch-category-select,
+.batch-plan .el-checkbox,
+.reuse-target .el-checkbox {
+  max-width: 100%;
+  overflow-wrap: anywhere;
   white-space: normal;
   height: auto;
 }
 .batch-plan .el-checkbox {
-  height: 24px;
+  min-height: 24px;
   margin-right: 0;
 }
 .reuse-target .el-checkbox {
-  white-space: normal;
-  height: auto;
   min-height: 32px;
 }
 

@@ -209,6 +209,7 @@ onDeactivated(() => {
                   组通过
                 </span>
               </small>
+              <br v-if="i.scope" />
               {{ i.startedAt ? dateText(i.startedAt) : '—' }}
               <br />
               <small>

@@ -36,7 +36,7 @@ public sealed class TestPilotBackups(TestPilotStore store)
         if (!includeSecrets)
         {
             project.Workspace.Runs.Clear(); project.Workspace.SuiteRuns.Clear();
-            foreach (var env in project.Workspace.Environments) { env.Headers.Clear(); foreach (var key in env.Variables.Keys.ToList()) env.Variables[key] = ""; foreach (var role in env.RoleCredentials) role.Token = ""; }
+            foreach (var env in project.Workspace.Environments) { env.Authentication = null; env.Signing = null; env.Headers.Clear(); foreach (var key in env.Variables.Keys.ToList()) env.Variables[key] = ""; foreach (var role in env.RoleCredentials) role.Token = ""; }
             foreach (var plan in project.Workspace.Plans) foreach (var parameter in plan.Parameters) parameter.Value = null;
             foreach (var row in project.Workspace.Plans.SelectMany(p => p.DataRows))
                 foreach (var key in row.Values.Select(p => p.Key).ToList()) row.Values[key] = null;

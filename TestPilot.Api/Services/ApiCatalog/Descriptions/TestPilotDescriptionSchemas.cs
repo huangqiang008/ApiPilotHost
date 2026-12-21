@@ -28,6 +28,9 @@ public sealed class TestPilotDescriptionSchemas(TestPilotStore store)
                 throw new KeyNotFoundException("接口不存在。");
             var workspace = project.Workspace;
             var oldSchemas = JsonObject.Create(workspace.Schemas)!;
+            if (ProjectSource.IsClient(project.SourcePath))
+                return new("client", UnresolvedApis: workspace.Apis.Where(a => DataSchemas(a.Responses, oldSchemas)
+                    .Any(data => IsUnknown(data) || data["x-apiverify-inference-partial"]?.ToString() == "true")).Select(a => a.Id).ToArray());
             if (!workspace.Apis.Any(a => DataSchemas(a.Responses, oldSchemas).Any()))
                 return new("not_needed");
             if (string.IsNullOrWhiteSpace(project.SourcePath))
@@ -128,6 +131,7 @@ public sealed class TestPilotDescriptionSchemas(TestPilotStore store)
     internal static string SourceRevision(string? source)
     {
         if (string.IsNullOrWhiteSpace(source)) return "unbound";
+        if (ProjectSource.IsClient(source)) return source;
         var projects = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var files = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         void Visit(string path)

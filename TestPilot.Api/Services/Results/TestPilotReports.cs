@@ -1,5 +1,4 @@
 using System.IO.Compression;
-using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -7,7 +6,7 @@ using System.Xml.Linq;
 
 namespace TestPilot.Api.Services.Results;
 
-internal static class TestPilotReports
+internal static partial class TestPilotReports
 {
     /// <summary>按步骤标识比较响应、断言和结果，耗时单列。差异达到上限后设置 truncated，调用方不能据此认定已列出全部变化。</summary>
     internal static object Compare(TestPilotRun baseline, TestPilotRun current)
@@ -31,14 +30,6 @@ internal static class TestPilotReports
             elapsedDeltaMs = current.ElapsedMs - baseline.ElapsedMs, baselinePassed = baseline.Passed, currentPassed = current.Passed,
             steps = current.Steps.Select(s => new { s.StepId, s.DataRowId, s.Name, elapsedDeltaMs = s.ElapsedMs - (baseline.Steps.FirstOrDefault(b => b.StepId == s.StepId && b.DataRowId == s.DataRowId)?.ElapsedMs ?? 0) }),
             changes, truncated = changes.Count >= 1000 };
-    }
-
-    /// <summary>自包含的历史报告。计划名、响应和错误文本来自工作区或远端，拼入页面前通过 E 做 HTML 编码。</summary>
-    internal static string Html(TestPilotRun run)
-    {
-        static string E(object? text) => WebUtility.HtmlEncode(text?.ToString() ?? "");
-        var rows = string.Join("", run.Steps.Select(s => $"<tr><td>{E(s.DataRowName is null ? s.Name : s.DataRowName + " / " + s.Name)}{(string.IsNullOrEmpty(s.AuthRole) ? "" : "<br>执行角色：" + E(TestPilotRoleCredentials.IsAnonymous(s.AuthRole) ? "未登录" : s.AuthRole))}</td><td>{(s.Skipped ? "跳过" : s.Passed ? "通过" : "失败")}</td><td>{s.StatusCode}</td><td>{s.ElapsedMs}</td><td><pre>{E(s.Error)}\n{E(s.ResponseBody)}\n{E(JsonSerializer.Serialize(s.Assertions))}</pre></td></tr>"));
-        return $"<!doctype html><html lang=\"zh-CN\"><meta charset=\"utf-8\"><title>{E(run.PlanName)}</title><style>body{{font:14px sans-serif;margin:32px}}table{{width:100%;border-collapse:collapse}}td,th{{border:1px solid #ccc;padding:10px;text-align:left}}pre{{white-space:pre-wrap;overflow-wrap:anywhere}}</style><h1>{E(run.PlanName)}</h1><p>{E(run.StartedAt.ToString("O"))} · {E(run.Status)} · {run.ElapsedMs} ms</p><p>分类：{E(run.PlanCategory is null ? "历史分类未记录" : string.IsNullOrWhiteSpace(run.PlanCategory) ? "未分类" : run.PlanCategory)} · 环境：{E(run.EnvironmentName ?? run.EnvironmentId ?? "历史环境未记录")}</p><p>{E(run.Scope is { EnabledRows: > 0 } scope ? $"{(scope.Partial ? "仅执行" : "完整执行")} {scope.SelectedIds.Count}/{scope.EnabledRows} 组 · 版本 {scope.PlanRevision}" : "")}</p><table><thead><tr><th>步骤</th><th>结果</th><th>HTTP</th><th>耗时ms</th><th>响应与断言</th></tr></thead><tbody>{rows}</tbody></table></html>";
     }
 
     /// <summary>保留的工作簿导出实现。当前 Report 路由仅开放 HTML，增加导出格式时需同步更新路由和页面入口。</summary>

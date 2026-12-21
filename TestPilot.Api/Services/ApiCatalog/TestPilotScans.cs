@@ -30,6 +30,8 @@ public sealed class TestPilotScans(TestPilotStore store)
     internal static bool SameSource(string? left, string right)
     {
         if (string.IsNullOrWhiteSpace(left)) return false;
+        if (ProjectSource.IsClient(left) || ProjectSource.IsClient(right))
+            return ProjectSource.IsClient(left) && ProjectSource.IsClient(right) && ProjectSource.SameClient(left, right);
         try { return string.Equals(SourceKey(left), SourceKey(right), StringComparison.OrdinalIgnoreCase); }
         catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException or InvalidOperationException) { return false; }
     }
@@ -96,13 +98,58 @@ public sealed class TestPilotScans(TestPilotStore store)
         }
     }
 
-    /// <summary>逐个扫描 Web 项目并暂存成功项的文档和差异。失败项单独返回，生成预览不更新工作区。</summary>
-    /// <remarks>预览仅保存在当前进程。服务重启或预览超时后需要重新扫描。测试可通过 scan 委托提供本地文档。</remarks>
-    internal async Task<object> PrepareAsync(string source, CancellationToken ct,
-        Func<string, string, CancellationToken, Task<JsonDocument>>? scan = null, string? projectId = null)
+    private void CheckCapacity()
     {
         foreach (var pair in previews.Where(p => p.Value.Created < DateTimeOffset.UtcNow.AddMinutes(-15))) previews.TryRemove(pair.Key, out _);
         if (previews.Count >= 16) throw new InvalidOperationException("待确认扫描过多，请先应用已有预览或稍后重试。");
+    }
+
+    private object PreviewResult(List<Entry> entries, List<object> failures)
+    {
+        var id = Guid.NewGuid().ToString("N");
+        previews[id] = new Preview(DateTimeOffset.UtcNow, entries, failures);
+        return new { previewId = id, expiresInSeconds = 900, projects = entries.Select(e => new {
+            projectFile = ProjectSource.PathOf(e.Source), sourceMode = ProjectSource.Mode(e.Source),
+            projectId = e.ProjectId, operations = e.Added + e.Updated, changes = e.Changes, success = true }), failures };
+    }
+
+    private static Entry PrepareEntry(string source, TestPilotProject? existing, JsonElement document,
+        string?[] references, string[] controllers)
+    {
+        var previous = existing?.Workspace ?? new();
+        var incoming = new TestPilotWorkspace { Apis = previous.Apis, Schemas = previous.Schemas };
+        var imported = TestPilotOpenApiImporter.Import(incoming, document, replaceCatalog: true);
+        return new Entry(source, existing?.Id, Revision(existing), incoming, Compare(previous, incoming),
+            imported.Added, imported.Updated, references, controllers);
+    }
+
+    // 客户端每次提交一个项目的完整契约。路径只用于匹配项目，禁止在此分支发现或构建服务器上的项目。
+    internal async Task<object> PrepareClientAsync(string? projectId, string? path, JsonElement document, CancellationToken ct)
+    {
+        CheckCapacity();
+        var existing = projectId is null ? null : await store.ReadProjectAsync(projectId, ct);
+        var binding = existing?.SourcePath;
+        if (binding != null && !ProjectSource.IsClient(binding))
+            throw new ArgumentException("该项目使用服务器源码，请先在项目设置中切换为本地智能体。");
+        var source = path is null ? binding ?? throw new ArgumentException("首次本地扫描请传 source_path。") : ProjectSource.Client(path);
+        if (binding != null && !SameSource(binding, source)) throw new ArgumentException("本地源码路径与指定项目的绑定不一致。");
+        var match = (await store.ProjectSummariesAsync(ct)).FirstOrDefault(p => SameSource(p.Binding, source));
+        if (match != null && projectId != null && match.Id != projectId)
+            throw new ArgumentException("该本地路径已绑定其他项目，请核对 project_id。");
+        if (existing is null && match != null)
+        {
+            existing = await store.ReadProjectAsync(match.Id, ct);
+            if (!SameSource(existing.SourcePath, source)) throw new InvalidOperationException("绑定已变化，请重新预览。");
+        }
+        if (existing is null) _ = ProjectSource.ProjectName(source);
+        return PreviewResult([PrepareEntry(binding ?? source, existing, document, [], [])], []);
+    }
+
+    /// <summary>逐个扫描服务器上的 Web 项目，生成预览不更新工作区。</summary>
+    internal async Task<object> PrepareAsync(string source, CancellationToken ct,
+        Func<string, string, CancellationToken, Task<JsonDocument>>? scan = null, string? projectId = null)
+    {
+        CheckCapacity();
         scan ??= TestPilotProjectScanner.ScanSourceAsync;
         var entries = new List<Entry>(); var failures = new List<object>();
         var files = TestPilotProjectScanner.FindWebProjects(source);
@@ -113,26 +160,21 @@ public sealed class TestPilotScans(TestPilotStore store)
             try
             {
                 using var doc = await scan(source, file, ct);
-                var target = (await store.ProjectSummariesAsync(ct)).FirstOrDefault(p => SameSource(p.SourcePath, file));
+                var target = (await store.ProjectSummariesAsync(ct)).FirstOrDefault(p => SameSource(p.Binding, file));
                 var existing = target is null ? null : await store.ReadProjectAsync(target.Id, ct);
-                var previous = existing?.Workspace ?? new();
-                var incoming = new TestPilotWorkspace { Apis = previous.Apis, Schemas = previous.Schemas };
-                var imported = TestPilotOpenApiImporter.Import(incoming, doc.RootElement, replaceCatalog: true);
                 var references = System.Xml.Linq.XDocument.Load(file).Descendants().Where(e => e.Name.LocalName == "ProjectReference")
                     .Select(e => (string?)e.Attribute("Include")).Where(v => v is not null).ToArray();
                 var directory = Path.GetDirectoryName(file)!;
                 var controllers = TestPilotProjectScanner.SourceFiles(directory, "*Controller.cs")
                     .Select(p => Path.GetRelativePath(directory, p)).ToArray();
-                entries.Add(new Entry(file, existing?.Id, Revision(existing), incoming, Compare(previous, incoming),
-                    imported.Added, imported.Updated, references, controllers));
+                entries.Add(PrepareEntry(file, existing, doc.RootElement, references, controllers));
             }
             catch (OperationCanceledException) { throw; }
             catch (Exception e) { failures.Add(new { projectFile = file, error = e.Message, success = false }); }
         }
         if (projectId != null && entries.Any(entry => entry.ProjectId != projectId))
             throw new InvalidOperationException("项目绑定已变化，请重新预览。");
-        var id = Guid.NewGuid().ToString("N"); previews[id] = new Preview(DateTimeOffset.UtcNow, entries, failures);
-        return new { previewId = id, expiresInSeconds = 900, projects = entries.Select(e => new { projectFile = e.Source, projectId = e.ProjectId, changes = e.Changes, success = true }), failures };
+        return PreviewResult(entries, failures);
     }
 
     /// <summary>按预览 ID 提交已扫描的文档。任一成功项的目标项目或版本变化都会中止整批写入。</summary>
@@ -144,10 +186,11 @@ public sealed class TestPilotScans(TestPilotStore store)
             throw new ArgumentException("扫描预览与指定项目不一致。");
         // 在锁外解析目录别名。提交时复核所有绑定，防止解析期间绑定被添加、修改或删除。
         var bindings = await store.ProjectSummariesAsync(ct);
-        var targets = preview.Entries.Select(e => bindings.FirstOrDefault(p => SameSource(p.SourcePath, e.Source))?.Id).ToArray();
+        var targets = preview.Entries.Select(e => bindings.FirstOrDefault(p => SameSource(p.Binding, e.Source))?.Id
+            ?? (ProjectSource.IsClient(e.Source) ? bindings.FirstOrDefault(p => p.Id == e.ProjectId && p.Binding is null)?.Id : null)).ToArray();
         var results = await store.WriteAsync(state =>
         {
-            if (!bindings.Select(p => (p.Id, p.SourcePath)).SequenceEqual(state.Projects.Select(p => (p.Id, p.SourcePath))))
+            if (!bindings.Select(p => (p.Id, p.Binding)).SequenceEqual(state.Projects.Select(p => (p.Id, p.SourcePath))))
                 throw new InvalidOperationException("项目绑定已变化，请重新扫描确认。");
             var projects = state.Projects.ToDictionary(p => p.Id, StringComparer.Ordinal);
             foreach (var (entry, projectId) in preview.Entries.Zip(targets))
@@ -162,7 +205,7 @@ public sealed class TestPilotScans(TestPilotStore store)
                 if (target is null)
                 {
                     var id = "project_" + Guid.NewGuid().ToString("N");
-                    target = new TestPilotProject { Id = id, Name = Path.GetFileNameWithoutExtension(entry.Source), SourcePath = entry.Source,
+                    target = new TestPilotProject { Id = id, Name = ProjectSource.IsClient(entry.Source) ? ProjectSource.ProjectName(entry.Source) : Path.GetFileNameWithoutExtension(entry.Source), SourcePath = entry.Source,
                         Workspace = new TestPilotWorkspace { ProjectId = id, Environments = new() { store.Settings.CreateDefaultEnvironment() } } };
                     state.Projects.Add(target);
                 }
@@ -175,7 +218,7 @@ public sealed class TestPilotScans(TestPilotStore store)
                 target.SourcePath = entry.Source; target.UpdatedAt = DateTimeOffset.UtcNow;
                 target.Workspace.LastScan = entry.Changes;
                 target.Workspace.UpdatedAt = target.UpdatedAt;
-                results.Add(new { success = true, projectId = target.Id, projectName = target.Name, projectFile = entry.Source,
+                results.Add(new { success = true, projectId = target.Id, projectName = target.Name, projectFile = ProjectSource.PathOf(entry.Source),
                     references = entry.References, controllerFiles = entry.ControllerFiles,
                     operations = entry.Added + entry.Updated, entry.Added, entry.Updated, changes = entry.Changes });
             }

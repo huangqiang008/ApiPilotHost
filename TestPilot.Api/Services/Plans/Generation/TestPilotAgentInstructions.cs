@@ -36,8 +36,10 @@ internal static partial class TestPilotCompactPolicy
         需要每轮唯一的测试名称时，可在 string 参数值里写 AV-{{runKey}}。同一组内共用，跨组和重跑更新为新的12位十六进制后缀。数组条数用 jsonPath 的 arrayLength 和非负整数，不用越界下标判空。可按参数或前序提取值筛选 $.data[?name={{label}}]，先断言匹配数为1，再用 $.data[?name={{label}}][0].code 提取。
 
         默认复用环境公共认证头，不重复声明 token。旧计划仅用于认证头的 null 参数可继承，显式失效值、空串和业务输入不替换。省略头仍可能携带认证。
+        环境 autoLogin.roles 列出的身份由执行器自动登录并复用令牌，空字符串代表默认身份。不要添加取令牌步骤、账号密码或待填令牌。登录本身是测试目标时保留业务步骤。autoLogin.apiId 和 exemptApiIds 自动免令牌，保留环境签名。
+        环境 signing 对 pathPrefix 及子路径（排除非空 excludedSuffix 和 anonymous 步骤）用环境脚本自动生成 headerNames 中的请求头，不声明这些头、脚本、密钥或待补参数。
         多角色按需求、用例或源码逐步指定实际调用者 authRole，越权场景保留被拒角色。角色 token 只在环境配置，换环境同名绑定，缺配置可保存但不能执行。维护时移除已改用角色的旧 token 引用，不按参数名猜角色，身份不明记 pendingConfirmations。
-        公开、登录和未登录步骤用 authRole="anonymous" 排除公共认证。缺必填认证头也按非法输入处理。失效凭据或前序登录提取的凭据用显式 input，留空 authRole。
+        noDefault=true 或接口已免令牌时留空 authRole 可保留签名。需要同时跳过认证和签名时用 authRole="anonymous"。缺必填认证头也按非法输入处理。失效凭据或前序登录提取的凭据用显式 input，留空 authRole。
         仅 GET api 可 poll。multipart 用 file 参数供页面选择文件（fileName/contentType/base64，单文件 50MB）。GET download 最多读取 2MB，默认验 size/sha256/contentType/fileName，按需验附件内容，不能证明几何正确。安全清理用 alwaysRun=true，失败仍尝试，取消后停止。
 
         先展示场景摘要，按授权直接调用 testpilot_save_plans，无需额外审批。每批共最多 500 步。新计划省略 id，修改保留原 id 和接口快照，复查变更后才用 adopt_latest_apis=true 并重新校验。保存后汇总已保存计划、待补参数和未覆盖项。

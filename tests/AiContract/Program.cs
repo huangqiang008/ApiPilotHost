@@ -100,6 +100,8 @@ await ExecutionReviewChecks.RunAsync();
 await DescriptionReferenceChecks.RunAsync();
 await DescriptionSchemaChecks.RunAsync();
 await HeaderOverrideChecks.RunAsync();
+await RequestSigningChecks.RunAsync();
+await AutoLoginChecks.RunAsync();
 await LanAccessChecks.RunAsync();
 await RuntimeSettingsChecks.RunAsync();
 await RoleCredentialChecks.RunAsync();

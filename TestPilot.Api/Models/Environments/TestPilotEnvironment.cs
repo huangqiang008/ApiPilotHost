@@ -34,4 +34,20 @@ public sealed class TestPilotEnvironment
     } = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>本环境所有计划共用的角色凭据，计划只保存角色名称。</summary>
     public List<TestPilotRoleCredential> RoleCredentials { get; set; } = new();
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public RequestSigning? Signing { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public EnvironmentAuth? Authentication { get; set; }
 }
+
+/// <summary>仅参与服务端环境快照和版本计算。密钥不能进入模板变量或返回给客户端。</summary>
+public sealed record RequestSigning(string PathPrefix, string Secret,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    SigningScript? Script = null)
+{
+    // 旧库只有路径和密钥，缺少脚本时继续采用原来的云库协议。
+    internal SigningScript Rule => Script ?? SigningScripts.Legacy;
+    internal bool Generates(string name) => Rule.HeaderNames.Contains(name, StringComparer.OrdinalIgnoreCase);
+}
+
+public sealed record SigningScript(string Source, string[] HeaderNames, string ExcludedSuffix);

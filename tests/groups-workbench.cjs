@@ -1,4 +1,5 @@
 const {confirmClick}=require('./element-controls.cjs')
+const checkLayout=require('./responsive-layout.cjs')
 const assert=require('node:assert/strict')
 
 module.exports=async function({page,api,rpc,context,save,plan,step,finished,out,path,reads,addSeed,removedSeeds}) {
@@ -49,6 +50,7 @@ module.exports=async function({page,api,rpc,context,save,plan,step,finished,out,
   await added.locator('> .el-collapse-item > .el-collapse-item__header').click()
   await added.getByRole('button',{name:'移除'}).click()
   await group.locator('input[data-group-value="expected"]').fill('42')
+  await checkLayout(page,'group')
   await page.locator('#save-inputs').click()
   await page.getByText('执行输入已保存',{exact:true}).waitFor()
   assert.equal((await context({plan_id:id})).plan.dataRows[1].values.expected,42)
@@ -59,6 +61,7 @@ module.exports=async function({page,api,rpc,context,save,plan,step,finished,out,
   await page.locator(`[data-open-run="${first.run.id}"]`).click()
   await page.getByText(/预期 43/).first().waitFor()
   await page.screenshot({path:path.join(out,'group-failed.png'),fullPage:true})
+  await checkLayout(page,'groupReport')
   await page.locator('[data-regression=diagnose]').click()
   const modal=page.locator('.el-dialog:visible')
   await modal.getByText(/已保存诊断.*夹具预期差异/).waitFor()

@@ -26,21 +26,26 @@ const format = ref('codex'),
   useLan = ref(false),
   busy = ref(false)
 const config = computed(() => (useLan.value ? lanConfig.value : localConfig.value))
-const guideTab = ref('tools')
+const guideTab = ref('project')
 const sections = [
   {
-    title: '从录入接口到验证订单',
-    intro: '把“订单”换成你的业务，在同一段智能体对话中逐步发送。先核对上一步的结果，再发送确认指令。',
+    name: 'project',
+    label: '新项目录入',
+    title: '第一次接入，只需准备本地源码路径',
+    intro:
+      '连接好智能体后，在同一段对话中逐条发送。源码路径由智能体本地读取，录入后服务器只保存接口和测试数据。',
     steps: projectSteps,
   },
   {
-    title: '按需执行与分析',
-    intro: '按任务选择一项。涉及历史结果时，请提供对应的运行或批次 ID。',
+    name: 'tasks',
+    label: '常用任务',
+    title: '已有项目，按需选择任务',
+    intro: '先在页面顶部选好项目。查历史结果时，可以告诉智能体计划名称和执行时间。',
     steps: followUpSteps,
   },
 ]
 const projectHint = computed(
-  () => `目标项目为“${wb.project?.name}”，需要项目 ID 时传 project_id=${wb.workspace.projectId}。`,
+  () => `请使用 TestPilot 处理项目“${wb.project?.name}”（project_id=${wb.workspace.projectId}）。`,
 )
 function copyExample(name: string, example: string) {
   return copy(projectHint.value + '请使用 ' + name + ' 工具。' + example, '示例')
@@ -139,11 +144,35 @@ async function copy(text: string, label: string) {
       </el-form>
     </el-card>
     <el-tabs v-model="guideTab" class="card guide">
-      <el-tab-pane label="工具使用说明" name="tools">
-        <p class="subline">
-          展开更多示例，选择要交给智能体的任务。复制时会带上工具名和当前项目
-          ID。请替换业务名称，核对环境后再发送执行指令。
-        </p>
+      <el-tab-pane
+        v-for="section in sections"
+        :key="section.name"
+        :label="section.label"
+        :name="section.name"
+      >
+        <h2>{{ section.title }}</h2>
+        <p class="subline">{{ section.intro }}</p>
+        <ol class="steps">
+          <li v-for="step in section.steps" :key="step.title">
+            <h3>{{ step.title }}</h3>
+            <p>{{ step.hint }}</p>
+            <div v-if="step.prompt" class="prompt">
+              <span>{{ step.prompt }}</span>
+              <el-button
+                link
+                type="primary"
+                :icon="CopyDocument"
+                :aria-label="'复制指令 · ' + step.title"
+                @click="copy(section.name === 'project' ? step.prompt : projectHint + step.prompt, '指令')"
+              >
+                复制指令
+              </el-button>
+            </div>
+          </li>
+        </ol>
+      </el-tab-pane>
+      <el-tab-pane label="工具参考" name="tools">
+        <p class="subline">需要指定工具或参数时，可复制以下示例。复制时会自动带上当前项目和工具名。</p>
         <el-table :data="tools" :show-header="false" row-key="name">
           <el-table-column>
             <template #default="{ row }">
@@ -183,30 +212,6 @@ async function copy(text: string, label: string) {
             </template>
           </el-table-column>
         </el-table>
-      </el-tab-pane>
-      <el-tab-pane label="完整项目流程" name="project">
-        <section v-for="section in sections" :key="section.title">
-          <h2>{{ section.title }}</h2>
-          <p class="subline">{{ section.intro }}</p>
-          <ol class="steps">
-            <li v-for="step in section.steps" :key="step.title">
-              <h3>{{ step.title }}</h3>
-              <p>{{ step.hint }}</p>
-              <div class="prompt">
-                <span>{{ step.prompt }}</span>
-                <el-button
-                  link
-                  type="primary"
-                  :icon="CopyDocument"
-                  :aria-label="'复制指令 · ' + step.title"
-                  @click="copy(projectHint + step.prompt, '指令')"
-                >
-                  复制指令
-                </el-button>
-              </div>
-            </li>
-          </ol>
-        </section>
       </el-tab-pane>
     </el-tabs>
   </template>
@@ -288,11 +293,6 @@ async function copy(text: string, label: string) {
 }
 .extra strong {
   font-size: 13px;
-}
-section + section {
-  margin-top: 24px;
-  padding-top: 20px;
-  border-top: 1px solid var(--el-border-color);
 }
 .steps {
   list-style: none;

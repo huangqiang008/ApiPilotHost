@@ -1,4 +1,5 @@
 const { choose, selectedText, confirmClick } = require('./element-controls.cjs')
+const checkLayout = require('./responsive-layout.cjs')
 // Current product contract: six menus, nine tools; all network calls target local fixtures.
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),http=require('node:http'),net=require('node:net');
 const {spawn,spawnSync}=require('node:child_process');
@@ -101,6 +102,7 @@ async function batchChecks(page,id,uploadId){
  await page.locator(`[data-batch-plan="${id}"]`).click();await page.locator(`[data-batch-plan="${failureId}"]`).click();
  assert.ok((await page.locator('#batch-count').innerText()).includes('已选 2 条'));
  await page.screenshot({path:path.join(out,'batch-preparation.png'),fullPage:true});
+ await checkLayout(page,'batch');
  await confirmClick(page,'#start-batch',false);assert.deepEqual({writes,reads,uploads},before);
  await confirmClick(page,'#start-batch',true,'2 条计划','127.0.0.1');
  await page.waitForFunction(()=>document.querySelector('#execution-progress h2')?.textContent.includes('失败'));
@@ -108,6 +110,7 @@ async function batchChecks(page,id,uploadId){
  assert.equal((await api('results/batches'))[0].coverage.status,'not_collected');
  assert.equal(await page.locator('[data-execution-run]').count(),2);assert.equal(writes,before.writes+1);assert.equal(reads,before.reads+2);assert.equal(uploads,before.uploads);
  await page.screenshot({path:path.join(out,'batch-plan.png'),fullPage:true});
+ await checkLayout(page,'progress');
  await page.locator('[data-execution-run]').first().click();await page.getByRole('link',{name:'导出HTML报告'}).waitFor();await page.locator('#close-progress').click();
  await page.locator('nav [data-view="plans"]').click();await page.locator('#prepare-batch').click();await page.locator('#start-batch').waitFor();await page.locator(`[data-batch-plan="${id}"]`).click();
  // A plan changed after review must not run with the old confirmation context.
@@ -177,6 +180,7 @@ async function generationChecks(page){
  await page.locator(`[data-plan="${p.id}"]`).click();await page.locator('#toggle-design').click();await page.locator('#plan-design').waitFor();assert.ok((await page.locator('#readiness').innerText()).includes('预期待确认'));await page.locator('#view-generation').click();assert.ok((await page.locator('#main').innerText()).includes('故障恢复'));assert.ok((await page.locator('#main').innerText()).includes('需求说明 R1'));
  await page.locator('#generation-history').click();await page.locator(`[data-generation="${gapSaved.generation.id}"]`).click();assert.ok((await page.locator('#main').innerText()).includes('需求存在但接口未实现'));
  await page.screenshot({path:path.join(out,'generation-gaps.png'),fullPage:true});
+ await checkLayout(page,'generation');
  await page.locator(`[data-plan="${caseSaved.plans[0].id}"]`).click();await page.locator('#toggle-design').click();await page.locator('#plan-design').waitFor();assert.ok((await page.locator('#plan-design').innerText()).includes('已有用例自动化'));assert.ok((await page.locator('#readiness').innerText()).includes('已就绪'));
  await page.screenshot({path:path.join(out,'generation-plan.png'),fullPage:true});
 }
@@ -260,6 +264,8 @@ async function main(){
  await page.locator('.metric-grid').waitFor();assert.deepEqual(await page.locator('nav [data-view]').evaluateAll(els=>els.map(e=>e.dataset.view)),['overview','apis','plans','runs','mcp','settings']);
  await choose(page.locator('#project-picker'),(await api('projects')).find(p=>p.id===selectedProject).name);
  await page.locator('#refresh:not([disabled])').waitFor();
+ await page.locator('main .metric-grid').waitFor();
+ await checkLayout(page,'overview');
  await pageLayoutChecks(page);
  await require('./workspace-tabs.cjs')({page,out,path});
  await groupControlsChecks(page,'plans','.plan-category-group','核心业务');
@@ -281,20 +287,41 @@ async function main(){
  await page.locator('[data-tab="plans"]').click();assert.equal(await page.locator('[data-param="0"]').inputValue(),'7');
  assert.ok((await page.locator('#readiness').innerText()).includes('尚未保存'));
  await page.locator('#save-inputs').click();await page.getByText('执行输入已保存',{exact:true}).waitFor();await page.locator('[data-param="0"]').fill('8');await page.locator('#save-inputs').click();await page.getByText('执行输入已保存',{exact:true}).waitFor();assert.equal((await context({plan_id:id})).plan.parameters[0].value,8);
+ await checkLayout(page,'plan');
  await page.screenshot({path:path.join(out,'simple-plan.png'),fullPage:true});await confirmClick(page,'#execute-plan',true);await page.locator('#execution-progress').waitFor();await page.waitForFunction(()=>document.querySelector('#execution-progress')?.textContent.includes('通过'));await page.locator('#open-execution-report').click();await page.getByRole('link',{name:'导出HTML报告'}).waitFor();assert.equal(await page.locator('#main .el-tag').filter({hasText:/HTTP 200 · \d+ ms/}).count(),2);await page.screenshot({path:path.join(out,'simple-report.png'),fullPage:true});
+ await checkLayout(page,'report');
  await page.locator('nav [data-view="plans"]').click();await page.locator(`[data-plan="${uploadId}"]`).click();await page.locator('input[type="file"]').setInputFiles({name:'sample.txt',mimeType:'text/plain',buffer:Buffer.from('file-fixture')});await page.getByText(/sample\.txt · 单文件/).waitFor();await page.locator('#save-inputs').click();await page.getByText('执行输入已保存',{exact:true}).waitFor();await page.locator('input[type="file"]').setInputFiles({name:'too-big',mimeType:'application/octet-stream',buffer:Buffer.alloc(50000001)});await page.getByText('单文件最多50MB，请重新选择',{exact:true}).waitFor();await page.locator('#save-inputs').click();await page.getByText('请修正执行参数',{exact:true}).waitFor();assert.equal((await context({plan_id:uploadId})).plan.parameters[0].value.fileName,'sample.txt');
  const largeFile=Buffer.alloc(7000000,65);largeFile.write('file-fixture');
  await page.locator('input[type="file"]').setInputFiles({name:'sample.txt',mimeType:'text/plain',buffer:largeFile});await page.locator('.parameter-field.is-error').waitFor({state:'hidden'});await confirmClick(page,'#execute-plan',true);await page.waitForFunction(()=>document.querySelector('#execution-progress')?.textContent.includes('通过'),null,{timeout:60000});assert.equal(uploads,1);assert.ok(largeUploadBytes>7000000);assert.ok(largeUploadBytes<7001000);
  await page.locator('nav [data-view="settings"]').click();await page.locator('#env-token').waitFor();assert.equal(await page.locator('#ai-model,#backup-file,#compare-runs').count(),0);await page.locator('#env-token').fill('CHANGED');await page.locator('#save-environment').click();await page.getByText('环境已保存',{exact:true}).waitFor();assert.equal((await api('workspace')).environments[0].headers.token,'CHANGED');
- await page.locator('nav [data-view="mcp"]').click();await page.locator('.el-table__row').first().waitFor();assert.equal(await page.locator('.el-table__row').count(),9);await page.locator('#enable-mcp').click();await page.locator('#mcp-config').waitFor();assert.ok((await page.locator('#mcp-config').inputValue()).includes('--mcp-stdio'));assert.deepEqual(errors,[]);
+ const modePicker=page.locator('#project-source-mode');
+ const serverLabel='TestPilot 服务器读取（兼容旧项目）', clientLabel='本地智能体读取（推荐）';
+ assert.equal(await selectedText(modePicker),serverLabel);
+ await choose(modePicker,clientLabel);
+ assert.equal(await selectedText(modePicker),clientLabel);
+ await choose(modePicker,serverLabel);
+ assert.equal(await selectedText(modePicker),serverLabel);
+ await page.locator('nav [data-view="mcp"]').click();
  const guide=page.locator('.guide');
+ const onboarding=guide.getByRole('tabpanel',{name:'新项目录入'});
+ await onboarding.waitFor();
+ assert.doesNotMatch(await onboarding.innerText(),/\bID\b|testpilot_|_id|revision/i);
+ await page.context().grantPermissions(['clipboard-read','clipboard-write'],{origin:base});
+ const prompts=onboarding.locator('.prompt');
+ assert.match(await prompts.first().innerText(),/source_mode=client.*暂不导入/);
+ for(const prompt of await prompts.all()){
+   const expected=await prompt.locator(':scope > span').innerText();
+   await prompt.getByRole('button').click();
+   await page.waitForFunction(async value=>await navigator.clipboard.readText()===value,expected);
+ }
+ await guide.getByRole('tab',{name:'工具参考'}).click();
+ await guide.locator('.el-table__row').first().waitFor();assert.equal(await guide.locator('.el-table__row').count(),9);await page.locator('#enable-mcp').click();await page.locator('#mcp-config').waitFor();assert.ok((await page.locator('#mcp-config').inputValue()).includes('--mcp-stdio'));assert.deepEqual(errors,[]);
  assert.deepEqual(await guide.locator('.tool code').allTextContents(),tools.map(t=>t.name));
  const analysisRow=guide.locator('.el-table__row').filter({hasText:'testpilot_execution'});
  await analysisRow.locator('summary').click();
  const examples=await analysisRow.innerText();
  for(const action of tools.find(t=>t.name==='testpilot_execution').inputSchema.properties.action.enum)
    assert.ok(examples.includes('action='+action),'Missing MCP guide example for '+action);
- await page.context().grantPermissions(['clipboard-read','clipboard-write'],{origin:base});
  async function checkGuideCopy(label,expected){
    await guide.getByRole('button',{name:label,exact:true}).click();
    await page.waitForFunction(async parts=>{
@@ -305,9 +332,10 @@ async function main(){
  await checkGuideCopy('复制示例 · 有效性审查',['testpilot_execution','action=audit']);
  await guide.locator('.el-table__row').filter({hasText:'testpilot_save_plans'}).locator('summary').click();
  await checkGuideCopy('复制示例 · 审查后只追加断言',['testpilot_save_plans','append_assertions','preview_revision']);
- await guide.getByRole('tab',{name:'完整项目流程'}).click();
- await checkGuideCopy('复制指令 · 确认执行所选计划',['testpilot_validate_plan','data_row_ids','testpilot_execute_plan']);
- await checkGuideCopy('复制指令 · 按未命中分支补测',['supplement_batch_id','preview_only=true','不执行']);
+ await checkGuideCopy('复制示例 · 执行一条计划 · 真实请求',['testpilot_validate_plan','data_row_ids','testpilot_execute_plan']);
+ await guide.getByRole('tab',{name:'常用任务'}).click();
+ await checkGuideCopy('复制指令 · 按未命中分支补测',['只预览','不保存','不执行']);
+ await guide.getByRole('tab',{name:'新项目录入'}).click();
  await page.screenshot({path:path.join(out,'simple-mcp-guide.png'),fullPage:true});
  await generationChecks(page);
  await require('./preparation-workbench.cjs')({page,api,context,save,plan,step,status,out,path,counters:()=>({writes,reads,uploads})});

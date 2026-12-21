@@ -8,7 +8,9 @@ public sealed class TestPilotProjectSummary
     /// <summary>项目名称。</summary>
     public string Name { get; set; } = "";
     /// <summary>绑定的源码目录或项目文件。</summary>
-    public string? SourcePath { get; set; }
+    internal string? Binding { get; set; }
+    public string? SourcePath => ProjectSource.PathOf(Binding);
+    public string SourceMode => ProjectSource.Mode(Binding);
     /// <summary>当前项目数据文件所在的目录。</summary>
     public string DataDirectory { get; set; } = "";
     /// <summary>接口数量。</summary>
@@ -20,7 +22,7 @@ public sealed class TestPilotProjectSummary
     /// <summary>执行记录数量。</summary>
     public int RunCount { get; set; }
     /// <summary>项目名称及源码绑定的编辑版本。</summary>
-    public string Revision => RevisionHash.Project(Id, Name, SourcePath);
+    public string Revision => RevisionHash.Project(Id, Name, Binding);
     /// <summary>是否为新标签页首次打开的默认项目。</summary>
     public bool Active { get; set; }
 }

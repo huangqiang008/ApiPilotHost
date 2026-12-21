@@ -43,7 +43,7 @@ public sealed partial class TestPilotStore
             {
                 var project = projects[summary.Id];
                 summary.Name = project.Name;
-                summary.SourcePath = project.SourcePath;
+                summary.Binding = project.SourcePath;
                 summary.DataDirectory = Path.Combine(store.Settings.ProjectDataRoot, "objects", project.ProjectId.ToString());
                 summary.Active = project.ProjectId == config?.DefaultProjectId;
             }
@@ -154,8 +154,8 @@ public sealed partial class TestPilotStore
             return w;
         }
 
-        // 在同一次读取中核对目标并取回单个接口，不加载计划、报告和附件。
-        public (TestPilotOperation, TestPilotEnvironment) DebugTarget(ApiDebugRequest request)
+        // 在同一次读取中核对目标及登录接口，不加载计划、报告和附件。
+        public (TestPilotOperation, TestPilotEnvironment, TestPilotOperation?) DebugTarget(ApiDebugRequest request)
         {
             var row = FindProject(request.ProjectId)
                 ?? throw new BusinessException(FailureKind.Missing, "未找到调试项目。");
@@ -168,11 +168,22 @@ public sealed partial class TestPilotStore
                 throw new BusinessException(FailureKind.Conflict, "环境配置已变化，请刷新并重新确认请求地址。");
             var environment = w.Environments.SingleOrDefault(e => e.Id == request.EnvironmentId)
                 ?? throw new BusinessException(FailureKind.Missing, "未找到所选执行环境。");
-            return (api, environment);
+            var loginApi = environment.Authentication?.Login is { } login && login.Account(request.AuthRole) != null
+                ? login.ApiId == api.Id ? api : Catalog(row.ProjectUid, login.ApiId).Workspace.Apis.SingleOrDefault()
+                : null;
+            return (api, environment, loginApi);
         }
 
         private void ReadEnvironments(long id, TestPilotWorkspace w)
         {
+            var auth = db.Queryable<EnvironmentAuthRow>().Where(x => x.ProjectId == id).ToList()
+                .ToDictionary(x => x.EnvironmentId, x => JsonSerializer.Deserialize<EnvironmentAuth>(x.AuthJson, JsonOptions)
+                    ?? throw new InvalidDataException("环境认证配置为空。"));
+            var scripts = db.Queryable<SigningScriptRow>().Where(x => x.ProjectId == id).ToList()
+                .ToDictionary(x => x.EnvironmentId, x => JsonSerializer.Deserialize<SigningScript>(x.ScriptJson, JsonOptions)
+                    ?? throw new InvalidDataException("签名脚本配置为空。"));
+            var signing = db.Queryable<RequestSigningRow>().Where(x => x.ProjectId == id).ToList()
+                .ToDictionary(x => x.EnvironmentId, x => new RequestSigning(x.PathPrefix, x.Secret, scripts.GetValueOrDefault(x.EnvironmentId)));
             var roles = db.Queryable<RoleCredentialRow>().Where(x => x.ProjectId == id).OrderBy(x => x.Pos).ToList()
                 .ToLookup(x => x.EnvironmentId);
             foreach (var env in db.Queryable<EnvironmentRow>().Where(x => x.ProjectId == id).OrderBy(x => x.Pos).ToList())
@@ -180,6 +191,8 @@ public sealed partial class TestPilotStore
                 w.Environments.Add(new()
                 {
                     Id = env.EnvironmentId, Name = env.Name, BaseUrl = env.BaseUrl,
+                    Signing = signing.GetValueOrDefault(env.EnvironmentId),
+                    Authentication = auth.GetValueOrDefault(env.EnvironmentId),
                     Headers = JsonSerializer.Deserialize<Dictionary<string, string>>(env.HeadersJson, JsonOptions) ?? [],
                     Variables = JsonSerializer.Deserialize<Dictionary<string, string>>(env.VariablesJson, JsonOptions) ?? [],
                     RoleCredentials = roles[env.EnvironmentId].Select(r => new TestPilotRoleCredential
@@ -256,6 +269,9 @@ public sealed partial class TestPilotStore
             db.Deleteable<PlanRow>().Where(x => x.ProjectId == id).ExecuteCommand();
             db.Deleteable<GenerationRow>().Where(x => x.ProjectId == id).ExecuteCommand();
             db.Deleteable<RoleCredentialRow>().Where(x => x.ProjectId == id).ExecuteCommand();
+            db.Deleteable<SigningScriptRow>().Where(x => x.ProjectId == id).ExecuteCommand();
+            db.Deleteable<RequestSigningRow>().Where(x => x.ProjectId == id).ExecuteCommand();
+            db.Deleteable<EnvironmentAuthRow>().Where(x => x.ProjectId == id).ExecuteCommand();
             db.Deleteable<EnvironmentRow>().Where(x => x.ProjectId == id).ExecuteCommand();
             db.Deleteable<ApiRow>().Where(x => x.ProjectId == id).ExecuteCommand();
             Files(id).Retire(retired);
@@ -275,6 +291,9 @@ public sealed partial class TestPilotStore
 
         private void SaveEnvironments(long id, TestPilotWorkspace w)
         {
+            var auth = new RowSet<EnvironmentAuthRow,string>(db, db.Queryable<EnvironmentAuthRow>().Where(x => x.ProjectId == id).ToList(), x => x.EnvironmentId);
+            var signatures = new RowSet<RequestSigningRow,string>(db, db.Queryable<RequestSigningRow>().Where(x => x.ProjectId == id).ToList(), x => x.EnvironmentId);
+            var scripts = new RowSet<SigningScriptRow,string>(db, db.Queryable<SigningScriptRow>().Where(x => x.ProjectId == id).ToList(), x => x.EnvironmentId);
             var envs = new RowSet<EnvironmentRow,string>(db, db.Queryable<EnvironmentRow>().Where(x => x.ProjectId == id).ToList(), x => x.EnvironmentId);
             var roles = new RowSet<RoleCredentialRow,(string,string)>(db, db.Queryable<RoleCredentialRow>().Where(x => x.ProjectId == id).ToList(), x => (x.EnvironmentId,x.RoleKey));
             int pos = 0;
@@ -283,6 +302,12 @@ public sealed partial class TestPilotStore
                 envs.Put(new() { ProjectId = id, EnvironmentId = env.Id, Name = env.Name, BaseUrl = env.BaseUrl, Pos = pos++,
                     HeadersJson = JsonSerializer.Serialize(env.Headers, FileJson),
                     VariablesJson = JsonSerializer.Serialize(env.Variables, FileJson) });
+                if (env.Signing is { } signing)
+                    signatures.Put(new() { ProjectId = id, EnvironmentId = env.Id, PathPrefix = signing.PathPrefix, Secret = signing.Secret });
+                if (env.Signing?.Script is { } script)
+                    scripts.Put(new() { ProjectId = id, EnvironmentId = env.Id, ScriptJson = JsonSerializer.Serialize(script, FileJson) });
+                if (env.Authentication != null)
+                    auth.Put(new() { ProjectId = id, EnvironmentId = env.Id, AuthJson = JsonSerializer.Serialize(env.Authentication, FileJson) });
                 int roleIndex = 0;
                 foreach (var role in env.RoleCredentials)
                 {
@@ -293,6 +318,9 @@ public sealed partial class TestPilotStore
                 }
             }
             roles.RemoveUnused();
+            scripts.RemoveUnused();
+            signatures.RemoveUnused();
+            auth.RemoveUnused();
             envs.RemoveUnused();
         }
 

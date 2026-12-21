@@ -94,7 +94,8 @@ public sealed partial class TestPilotRunner
     /// <summary>校验一组参数下的步骤依赖。forExecution 控制是否还要检查执行所需的真实输入与复查状态。</summary>
     private static List<string> ValidateSingle(TestPilotPlan plan, TestPilotWorkspace workspace, out TestPilotPlan boundPlan, bool forExecution, TestPilotDataRow? row = null)
     {
-        boundPlan = BindEnvironmentInputs(plan, workspace.Environments.FirstOrDefault(e => e.Id == plan.EnvironmentId), row);
+        boundPlan = BindEnvironmentInputs(plan, workspace.Environments.FirstOrDefault(e => e.Id == plan.EnvironmentId),
+            workspace.Apis, row, out var generatedParameters);
         plan = boundPlan;
         var errors = new List<string>();
         // 草稿允许保留待复查的接口和待确认的业务预期，真正执行前必须解决这些问题。
@@ -154,7 +155,7 @@ public sealed partial class TestPilotRunner
             var deliberateEmpty = row?.Values.ContainsKey(p.Name) == true && p.Type == "string" && p.Value?.ToString() == "" ||
                 uses.Count > 0 && uses.All(s => s.AllowInvalidInput) &&
                 !plan.Steps.Any(s => s.Assertions.Any(a => FindVariables(JsonNode.Parse(a.Expected.GetRawText())).Contains(p.Name, StringComparer.OrdinalIgnoreCase)));
-            if (forExecution && (p.Value is null || !deliberateEmpty && p.Value is JsonValue scalar && scalar.TryGetValue<string>(out var text) && string.IsNullOrWhiteSpace(text)))
+            if (forExecution && !generatedParameters.Contains(p.Name) && (p.Value is null || !deliberateEmpty && p.Value is JsonValue scalar && scalar.TryGetValue<string>(out var text) && string.IsNullOrWhiteSpace(text)))
                 errors.Add($"待补参数 {p.Name}：{p.Description}");
             initialVariables.Add(p.Name);
         }
@@ -166,7 +167,6 @@ public sealed partial class TestPilotRunner
 
         foreach (var step in plan.Steps)
         {
-            errors.AddRange(CheckStepRole(step, environment, forExecution));
             if (hasScenarios && string.IsNullOrWhiteSpace(step.Scenario)) errors.Add($"步骤 {step.Name} 缺少场景名称，不能混用独立场景和旧顺序步骤。");
             if (scenario != step.Scenario)
             {
@@ -179,6 +179,7 @@ public sealed partial class TestPilotRunner
             if (string.IsNullOrWhiteSpace(step.Id) || !stepIds.Add(step.Id)) errors.Add($"步骤 ID 为空或重复：{step.Name}。");
             if (step.Kind == "manual")
             {
+                errors.AddRange(CheckStepRole(step, environment, forExecution));
                 if (string.IsNullOrWhiteSpace(step.Instructions)) errors.Add("人工步骤必须保留操作、输入输出和验收逻辑：" + step.Name);
                 if (!string.IsNullOrEmpty(step.ApiId) || step.Extract.Count > 0) errors.Add("人工步骤不能冒充接口或自动提取变量：" + step.Name);
                 if (forExecution) errors.Add($"待实现或人工衔接步骤 {step.Name}：{step.Instructions}");
@@ -215,8 +216,20 @@ public sealed partial class TestPilotRunner
                 catch (Exception e) when (e is ArgumentException or InvalidOperationException or FormatException) { errors.Add(step.Name + "：" + e.Message); }
             }
 
+            var signing = SigningScripts.Applies(environment?.Signing, api.Path, step.AuthRole) ? environment!.Signing : null;
+            errors.AddRange(CheckStepRole(step, environment, forExecution, signing));
+            var login = AutomaticLogin(environment, step, signing);
+            // 有些 OpenAPI 全局声明 Token 必填，登录和显式免认证接口按环境例外处理。
+            var auth = environment?.Authentication;
+            var exemptHeader = auth?.Exempt(step.ApiId) == true ? auth.Login?.HeaderName ?? "token" : null;
+            if (forExecution && login != null && !login.Matches(workspace.ProjectId, Catalog().GetValueOrDefault(login.ApiId))
+                && !errors.Contains(LoginSettings.ChangedMessage))
+                errors.Add(LoginSettings.ChangedMessage);
             foreach (var parameter in api.Parameters.Where(item => item.Required))
             {
+                if (parameter.In == "header" && (signing?.Generates(parameter.Name) == true ||
+                    exemptHeader?.Equals(parameter.Name, StringComparison.OrdinalIgnoreCase) == true ||
+                    login?.HeaderName.Equals(parameter.Name, StringComparison.OrdinalIgnoreCase) == true)) continue;
                 var containerName = parameter.In == "header" ? "headers" : parameter.In == "cookie" ? "cookies" : parameter.In;
                 var input = FindInput(step.Input, containerName);
                 // 必填头要按实际发送策略判断来源。选择角色后，不能用本次请求会过滤掉的公共凭据满足必填条件。
@@ -225,6 +238,8 @@ public sealed partial class TestPilotRunner
                     fromEnvironment = TestPilotRoleCredentials.Find(environment, step.AuthRole)?.HeaderName.Equals(parameter.Name, StringComparison.OrdinalIgnoreCase) == true ||
                         !forExecution && !TestPilotRoleCredentials.IsAnonymous(step.AuthRole) && TestPilotRoleCredentials.Find(environment, step.AuthRole) is null && SensitiveHeaders.Contains(parameter.Name) ||
                         environment is not null && !IsCredentialHeader(environment, parameter.Name) && environment.Headers.ContainsKey(parameter.Name);
+                if (environment != null && (login != null || Exempt(environment, step)) && IsCredentialHeader(environment, parameter.Name))
+                    fromEnvironment = false;
                 var fromAuth = parameter.In == "header" && parameter.Name.Equals("Authorization", StringComparison.OrdinalIgnoreCase) && step.Input["auth"] is JsonObject;
                 if (!(parameter.In == "header" ? input?.Any(h => h.Key.Equals(parameter.Name, StringComparison.OrdinalIgnoreCase) && h.Value is not null) == true : input?[parameter.Name] is not null) && !fromEnvironment && !fromAuth && (!step.AllowInvalidInput || parameter.In == "path"))
                     errors.Add($"步骤 {step.Name} 缺少必填 {containerName} 参数 {parameter.Name}。");

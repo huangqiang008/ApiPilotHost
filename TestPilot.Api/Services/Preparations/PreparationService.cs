@@ -68,7 +68,7 @@ internal sealed class PreparationService(IPlanningRepository store) : IPreparati
         workspace.Plans.Select(plan => new PreparationItemDto(
             plan.Id, plan.Name, plan.Category, plan.EnvironmentId, plan.UpdatedAt, RevisionHash.Plan(workspace.ProjectId, plan),
             plan.Parameters.Select(p => p.WithoutFileContents()),
-            TestPilotRunner.InheritedHeaders(plan, workspace.Environments.FirstOrDefault(e => e.Id == plan.EnvironmentId)),
+            TestPilotRunner.InheritedHeaders(plan, workspace.Environments.FirstOrDefault(e => e.Id == plan.EnvironmentId), workspace.Apis),
             TestPilotCompactPolicy.Unsupported(plan), TestPilotRunner.ValidateForExecution(plan, workspace),
             plan.Design?.PendingConfirmations ?? new(),
             ParameterSources(plan, workspace), plan.DataRowsVersion, plan.DataRows)));
@@ -142,9 +142,9 @@ internal sealed class PreparationService(IPlanningRepository store) : IPreparati
         workspace.ProjectId, plan.WithoutFileContents(), RevisionHash.Plan(workspace.ProjectId, plan),
         TestPilotExecutions.SingleRevision(workspace, plan), RevisionHash.Environment(workspace),
         workspace.Environments.Select(e => new PreparationEnvironmentDto(e.Id, e.Name, e.BaseUrl,
-            e.RoleCredentials.Select(c => new RoleStatusDto(c.Role, !string.IsNullOrWhiteSpace(c.Token))))),
+            e.RoleCredentials.Select(c => new RoleStatusDto(c.Role, TestPilotRoleCredentials.Configured(e, c))))),
         TestPilotUploadLimits.MaxFileBytes, TestPilotUploadLimits.MaxPreparationBytes,
-        TestPilotRunner.InheritedHeaders(plan, workspace.Environments.FirstOrDefault(e => e.Id == plan.EnvironmentId)),
+        TestPilotRunner.InheritedHeaders(plan, workspace.Environments.FirstOrDefault(e => e.Id == plan.EnvironmentId), workspace.Apis),
         TestPilotCompactPolicy.Unsupported(plan), TestPilotRunner.ValidateForExecution(plan, workspace),
         // 轻量工作区不带接口定义，只为缺少快照的旧步骤补充所引用的接口。
         workspace.Apis.Where(a => plan.Steps.Any(s => s.ApiSnapshot == null && s.ApiId == a.Id)));

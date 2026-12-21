@@ -81,7 +81,7 @@ public sealed partial class TestPilotStore
     internal Task<TestPilotProject> ReadCatalogAsync(string projectId, CancellationToken ct) =>
         WithSession(session => session.Catalog(projectId), ct);
 
-    internal Task<(TestPilotOperation Api, TestPilotEnvironment Environment)> ReadRequestAsync(
+    internal Task<(TestPilotOperation Api, TestPilotEnvironment Environment, TestPilotOperation? LoginApi)> ReadRequestAsync(
         ApiDebugRequest request, CancellationToken ct) => WithSession(session => session.DebugTarget(request), ct);
 
     internal Task<string?> SourcePathAsync(CancellationToken ct, string projectId) => ReadLockedAsync(s => Project(s, projectId).SourcePath, ct);

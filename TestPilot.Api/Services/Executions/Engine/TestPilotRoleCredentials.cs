@@ -9,7 +9,10 @@ internal static class TestPilotRoleCredentials
 
     // 生成计划只需要角色和请求头信息，具体 token 由执行时选定的环境提供。
     internal static object Describe(TestPilotEnvironment environment) => environment.RoleCredentials.Select(c =>
-        new { c.Role, c.HeaderName, c.Prefix, configured = !string.IsNullOrWhiteSpace(c.Token) });
+        new { c.Role, c.HeaderName, c.Prefix, configured = Configured(environment, c) });
+
+    internal static bool Configured(TestPilotEnvironment? environment, TestPilotRoleCredential c) =>
+        !string.IsNullOrWhiteSpace(c.Token) || environment?.Authentication?.Login?.Account(c.Role) != null;
 
     /// <summary>校验一个环境中的角色定义。名称按大小写不敏感的规则去重，允许先保存空 token。</summary>
     internal static List<string> CheckConfiguration(TestPilotEnvironment environment)
@@ -43,10 +46,12 @@ public sealed partial class TestPilotRunner
 {
     /// <summary>识别内置认证头以及当前环境中任一角色声明的自定义头。切换角色时需要排除其他角色使用的头。</summary>
     private static bool IsCredentialHeader(TestPilotEnvironment environment, string name) => SensitiveHeaders.Contains(name) ||
+        IsLoginHeader(environment, name) ||
         environment.RoleCredentials?.Any(c => c?.HeaderName?.Equals(name, StringComparison.OrdinalIgnoreCase) == true) == true;
 
     /// <summary>检查角色可用性及认证输入是否冲突。校验阶段和发送阶段共用该方法，避免准备页和执行器采用不同规则。</summary>
-    private static List<string> CheckStepRole(TestPilotStep step, TestPilotEnvironment? environment, bool forExecution)
+    private static List<string> CheckStepRole(TestPilotStep step, TestPilotEnvironment? environment, bool forExecution,
+        RequestSigning? activeSigning = null)
     {
         var errors = new List<string>();
         if (string.IsNullOrEmpty(step.AuthRole)) return errors;
@@ -54,11 +59,13 @@ public sealed partial class TestPilotRunner
             errors.Add($"步骤 {step.Name} 的执行角色名称无效。");
         // 允许先保存尚未配置凭据的角色，执行前再检查。anonymous 是保留名称，无需配置凭据。
         var credential = TestPilotRoleCredentials.Find(environment, step.AuthRole);
-        if (forExecution && !TestPilotRoleCredentials.IsAnonymous(step.AuthRole) && (credential is null || string.IsNullOrWhiteSpace(credential.Token)))
-            errors.Add($"步骤 {step.Name} 需要角色“{step.AuthRole}”的token，请在设置→执行环境→角色token中配置。");
+        if (forExecution && !Exempt(environment, step) && !TestPilotRoleCredentials.IsAnonymous(step.AuthRole) &&
+            (credential is null || !TestPilotRoleCredentials.Configured(environment, credential)))
+            errors.Add($"步骤 {step.Name} 需要角色“{step.AuthRole}”的token，请在项目设置的执行环境中配置固定 Token 或自动登录。");
         if (step.Input["auth"] is not null || step.Input["cookies"] is System.Text.Json.Nodes.JsonObject cookies && cookies.Count > 0 ||
-            step.Input["headers"] is System.Text.Json.Nodes.JsonObject headers && headers.Any(h => SensitiveHeaders.Contains(h.Key) ||
-                environment is not null && IsCredentialHeader(environment, h.Key)))
+            step.Input["headers"] is System.Text.Json.Nodes.JsonObject headers && headers.Any(h =>
+                activeSigning?.Generates(h.Key) != true &&
+                (SensitiveHeaders.Contains(h.Key) || environment is not null && IsCredentialHeader(environment, h.Key))))
             errors.Add($"步骤 {step.Name} 已选择执行角色，不能同时指定认证头、auth或cookies；失效token场景请留空authRole并显式设置输入。");
         return errors;
     }

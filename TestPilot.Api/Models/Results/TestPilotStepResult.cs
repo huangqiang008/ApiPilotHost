@@ -7,6 +7,11 @@ namespace TestPilot.Api.Models.Results;
 /// </summary>
 public sealed class TestPilotStepResult
 {
+    // 只在本次执行中用于遮盖服务端回显，不进入报告。
+    [System.Text.Json.Serialization.JsonIgnore]
+    internal string[]? SigningValues { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    internal string? LoginToken { get; set; }
     public bool RequestSent { get; set; }
     public string AuthRole { get; set; } = "";
     public string? DataRowId { get; set; }

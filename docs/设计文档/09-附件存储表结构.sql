@@ -308,3 +308,31 @@ CREATE TABLE `av_execution_scope` (
   CONSTRAINT `fk_scope_project_id` FOREIGN KEY (`project_id`) REFERENCES `av_project` (`project_id`) ON DELETE RESTRICT,
   CONSTRAINT `fk_scope_coverage_file` FOREIGN KEY (`project_id`, `coverage_file`) REFERENCES `av_attachment` (`project_id`, `storage_key`) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin ROW_FORMAT=DYNAMIC COMMENT='执行范围与批次采集摘要';
+
+-- 17 执行环境动态签名
+CREATE TABLE `av_request_signing` (
+  `project_id` BIGINT UNSIGNED NOT NULL COMMENT '所属项目',
+  `environment_id` VARCHAR(128) NOT NULL COMMENT '环境ID',
+  `path_prefix` VARCHAR(1024) NOT NULL COMMENT '签名路径前缀',
+  `secret` TEXT NOT NULL COMMENT '签名密钥',
+  PRIMARY KEY (`project_id`, `environment_id`),
+  CONSTRAINT `fk_signing_environment` FOREIGN KEY (`project_id`, `environment_id`) REFERENCES `av_environment` (`project_id`, `environment_id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin ROW_FORMAT=DYNAMIC COMMENT='执行环境动态签名';
+
+-- 18 执行环境公共认证与自动登录
+CREATE TABLE `av_environment_auth` (
+  `project_id` BIGINT UNSIGNED NOT NULL COMMENT '所属项目',
+  `environment_id` VARCHAR(128) NOT NULL COMMENT '环境ID',
+  `auth_json` LONGTEXT NOT NULL COMMENT '公共认证开关、免认证接口、登录规则及各身份登录参数，不含运行时令牌',
+  PRIMARY KEY (`project_id`, `environment_id`),
+  CONSTRAINT `fk_auth_environment` FOREIGN KEY (`project_id`, `environment_id`) REFERENCES `av_environment` (`project_id`, `environment_id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin ROW_FORMAT=DYNAMIC COMMENT='执行环境认证配置';
+
+-- 19 执行环境动态请求头脚本
+CREATE TABLE `av_signing_script` (
+  `project_id` BIGINT UNSIGNED NOT NULL COMMENT '所属项目',
+  `environment_id` VARCHAR(128) NOT NULL COMMENT '环境ID',
+  `script_json` LONGTEXT NOT NULL COMMENT '脚本源码、请求头名称和排除路径后缀',
+  PRIMARY KEY (`project_id`, `environment_id`),
+  CONSTRAINT `fk_script_signing` FOREIGN KEY (`project_id`, `environment_id`) REFERENCES `av_request_signing` (`project_id`, `environment_id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin ROW_FORMAT=DYNAMIC COMMENT='执行环境动态请求头脚本';

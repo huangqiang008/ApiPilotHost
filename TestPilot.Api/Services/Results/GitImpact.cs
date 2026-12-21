@@ -14,6 +14,7 @@ internal static class GitImpact
     private sealed record TypeInfo(string File, string Name, string[] References, string[] Methods, string[] Bases);
     internal static async Task<object> ReadAsync(TestPilotProject project, RegressionRequest q, CancellationToken ct, TestPilotStore? store = null)
     {
+        if (ProjectSource.IsClient(project.SourcePath)) throw Invalid("源码位于智能体本机，请由智能体在本地分析 Git 变更，并结合接口和计划清单评估影响。");
         var root = File.Exists(project.SourcePath) ? Path.GetDirectoryName(project.SourcePath) : project.SourcePath;
         if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root)) throw Invalid("项目尚未绑定可用的本机源码。");
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);

@@ -6,5 +6,6 @@ export interface Project extends Named {
   planCount: number
   runCount: number
   sourcePath?: string
+  sourceMode?: 'client' | 'server'
   dataDirectory?: string
 }

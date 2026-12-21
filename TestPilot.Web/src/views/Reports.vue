@@ -128,7 +128,7 @@ const summary = computed(() => {
         仅重跑失败组
       </el-button>
       <el-checkbox v-model="onlyIssues">仅看失败或未执行</el-checkbox>
-      <p>
+      <p class="report-groups">
         <el-button size="small" @click="filter = ''">全部步骤</el-button>
         <el-button
           v-for="row in run.dataRows.filter((r) => !onlyIssues || r.status !== 'passed')"

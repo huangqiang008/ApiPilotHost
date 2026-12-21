@@ -1,6 +1,15 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
-import { ElButton, ElForm, ElInput, ElSelect, ElTabs, ElTabPane, type FormInstance } from 'element-plus'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import {
+  ElButton,
+  ElForm,
+  ElInput,
+  ElOption,
+  ElSelect,
+  ElTabs,
+  ElTabPane,
+  type FormInstance,
+} from 'element-plus'
 import { Delete, Plus, Promotion } from '@element-plus/icons-vue'
 import { debugApi } from '../api/executions'
 import { useWorkbench } from '../stores/workbench'
@@ -16,6 +25,7 @@ import {
   type DebugTab,
 } from '../utils/apiDebug'
 import { json } from '../utils/display'
+import { matchesSigning } from '../utils/signing'
 import type { Api } from '../types'
 import ParameterField from './ParameterField.vue'
 import EnvironmentOptions from './EnvironmentOptions.vue'
@@ -30,7 +40,55 @@ const fields = ref(model.fields)
 if (!workspace.environments.some((e) => e.id === debug.environmentId))
   debug.environmentId = workspace.environments[0]?.id || ''
 const environment = computed(() => workspace.environments.find((e) => e.id === debug.environmentId))
-const headers = computed(() => environment.value?.headers || {})
+const authRole = ref('')
+watch(environment, () => {
+  authRole.value = ''
+})
+const exemptHeader = computed(() => {
+  const auth = environment.value?.authentication
+  return auth?.login?.apiId === api.id || auth?.exemptApiIds.includes(api.id)
+    ? (auth.login?.headerName ?? 'token').toLowerCase()
+    : ''
+})
+const exempt = computed(
+  () =>
+    !!exemptHeader.value ||
+    (!authRole.value && environment.value?.authentication?.noDefault) ||
+    authRole.value === 'anonymous',
+)
+function optionalToken(section: string, name: string) {
+  return section === 'headers' && name.toLowerCase() === exemptHeader.value
+}
+const automatic = computed(() => {
+  const login = environment.value?.authentication?.login
+  return !exempt.value && login?.roles.includes(authRole.value) ? login.headerName : ''
+})
+const headers = computed(() => {
+  const env = environment.value
+  const result = { ...env?.headers }
+  if (!env) return result
+  if (exempt.value || authRole.value || automatic.value) {
+    const names = env.roleCredentials.map((r) => r.headerName.toLowerCase())
+    for (const name of Object.keys(result))
+      if (
+        /^(authorization|proxy-authorization|cookie|set-cookie|x-api-key|loginToken|token)$/i.test(name) ||
+        names.includes(name.toLowerCase())
+      )
+        delete result[name]
+  }
+  const role = env.roleCredentials.find((r) => r.role === authRole.value)
+  if (automatic.value) result[automatic.value] = '自动登录'
+  else if (!exempt.value && role?.token) result[role.headerName] = '角色认证'
+  return result
+})
+const signedHeaders = computed(() => {
+  const signing = environment.value?.signing
+  if (!signing || !target.value || authRole.value === 'anonymous') return []
+  return matchesSigning(signing, new URL(target.value).pathname) ? signing.headerNames : []
+})
+function generatedHeader(section: string, name: string) {
+  return section === 'headers' && signedHeaders.value.some((h) => h.toLowerCase() === name.toLowerCase())
+}
 const writing = !['GET', 'HEAD', 'OPTIONS'].includes(api.method.toUpperCase())
 const busy = ref(false)
 let validating = false
@@ -117,11 +175,13 @@ function buildInput() {
   for (const section of ['query', 'path', 'headers', 'cookies'] as const)
     input[section] = fieldValues(fields.value, section)
   const custom = new Map(Object.entries(input.headers as Record<string, unknown>))
+  for (const name of custom.keys()) if (generatedHeader('headers', name)) custom.delete(name)
   const names = new Set([...custom.keys()].map((k) => k.toLowerCase()))
   for (const item of extraHeaders.value) {
     const name = item.name.trim()
     if (!name && !item.value) continue
     if (!name || !item.value) fail('headers', '请填写完整的请求头名称和值。')
+    if (generatedHeader('headers', name)) fail('headers', '动态签名已自动生成请求头 ' + name)
     if (names.has(name.toLowerCase())) fail('headers', '请求头重复：' + name)
     names.add(name.toLowerCase())
     custom.set(name, item.value)
@@ -138,7 +198,13 @@ function buildInput() {
     }
   }
   for (const f of fields.value) {
-    if (!f.required || inheritedHeader(f, headers.value)) continue
+    if (
+      !f.required ||
+      optionalToken(f.section, f.name) ||
+      generatedHeader(f.section, f.name) ||
+      inheritedHeader(f, headers.value)
+    )
+      continue
     if (f.section === 'body') {
       if (input.body == null && !api.requestBodyRequired) continue
       if (model.binary && input.body) continue
@@ -167,6 +233,7 @@ async function send() {
       projectId: workspace.projectId,
       environmentRevision: workspace.environmentRevision,
       apiId: api.id,
+      authRole: authRole.value,
       environmentId: env.id,
       input: buildInput(),
     }
@@ -218,6 +285,26 @@ async function send() {
           发送请求
         </el-button>
         <code v-if="target" class="muted">{{ target }}</code>
+        <div v-if="environment?.roleCredentials.length || environment?.authentication" class="debug-identity">
+          <el-select
+            id="debug-role"
+            v-model="authRole"
+            :disabled="busy"
+            placeholder="默认认证"
+            :empty-values="[null, undefined]"
+          >
+            <el-option label="默认认证" value="" />
+            <el-option label="未登录" value="anonymous" />
+            <el-option
+              v-for="role in environment.roleCredentials"
+              :key="role.role"
+              :value="role.role"
+              :label="role.role"
+            />
+          </el-select>
+          <span v-if="exempt" class="muted">不自动携带 Token</span>
+          <span v-else-if="automatic" class="muted">自动登录 · {{ automatic }}</span>
+        </div>
       </div>
       <el-form
         :model="{ fields }"
@@ -240,6 +327,7 @@ async function send() {
                   继承环境公共请求头{{
                     Object.keys(headers).length ? ' · ' + Object.keys(headers).join('、') : '（暂无）'
                   }}
+                  <span v-if="signedHeaders.length">· 动态签名自动生成 {{ signedHeaders.join('、') }}</span>
                 </span>
                 <el-button
                   :icon="Plus"
@@ -276,7 +364,7 @@ async function send() {
               <div v-else class="preparation-grid">
                 <template v-for="(field, i) in fields" :key="i">
                   <ParameterField
-                    v-if="field.tab === t.name"
+                    v-if="field.tab === t.name && !generatedHeader(field.section, field.name)"
                     :key="t.name === 'body' ? formVersion : 0"
                     :parameter="field"
                     :index="i"
@@ -287,9 +375,15 @@ async function send() {
                       ' · ' +
                       (t.name === 'body' ? '' : locationNames[field.section] + ' · ') +
                       field.type +
-                      (field.required ? ' *' : '')
+                      (field.required && !optionalToken(field.section, field.name) ? ' *' : '')
                     "
-                    :placeholder="inheritedHeader(field, headers) ? '已继承环境值，留空沿用' : undefined"
+                    :placeholder="
+                      optionalToken(field.section, field.name)
+                        ? '免认证接口，无需填写'
+                        : inheritedHeader(field, headers)
+                          ? '已继承环境值，留空沿用'
+                          : undefined
+                    "
                     :disabled="busy"
                     :data-debug-field="field.section + '.' + field.name"
                     @change="field.value = $event"
@@ -347,6 +441,16 @@ async function send() {
 .debug-target code {
   grid-column: 1/-1;
   overflow-wrap: anywhere;
+}
+.debug-identity {
+  grid-column: 1/-1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.debug-identity .el-select {
+  width: 180px;
 }
 .debug-pane {
   padding: 16px 18px 20px;

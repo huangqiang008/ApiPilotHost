@@ -1,10 +1,25 @@
-import type { Environment, Kind } from './index'
+import type { Environment, Kind, LoginSettings } from './index'
 
 export interface SaveProjectRequest {
   name: string
   sourcePath?: string | null
+  sourceMode?: 'client' | 'server'
 }
-export type SaveEnvironmentRequest = Omit<Environment, 'id'>
+export type SaveEnvironmentRequest = Omit<Environment, 'id' | 'signing' | 'authentication'> & {
+  signing: {
+    enabled: boolean
+    pathPrefix: string
+    excludedSuffix: string
+    script: string
+    secret?: string
+    clearSecret: boolean
+  }
+  authentication: {
+    noDefault: boolean
+    exemptApiIds: string[]
+    login?: LoginSettings & { accounts: { role: string; input: Record<string, unknown> | null }[] }
+  }
+}
 interface Revision {
   projectId: string
   revision: string

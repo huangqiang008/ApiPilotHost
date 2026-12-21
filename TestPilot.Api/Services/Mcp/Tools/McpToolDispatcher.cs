@@ -22,7 +22,7 @@ internal sealed class McpToolDispatcher(
             "testpilot_list_projects" => new
             {
                 projects = (await projects.ProjectSummariesAsync(ct)).Select(p =>
-                    new { projectId = p.Id, p.Name, p.SourcePath, p.ApiCount, p.PlanCount })
+                    new { projectId = p.Id, p.Name, p.SourceMode, p.SourcePath, p.ApiCount, p.PlanCount })
             },
             "testpilot_scan_apis" => await scanTool.HandleAsync(args, ct),
             "testpilot_get_apis" => await getApisTool.HandleAsync(args, ct),

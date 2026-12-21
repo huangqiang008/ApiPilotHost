@@ -95,6 +95,7 @@ internal static class ServiceCollectionExtensions
         services.AddScoped<IResultRepository, ResultRepository>();
         services.AddScoped<ICleanupService, CleanupService>();
         services.AddScoped<IEnvironmentService, EnvironmentService>();
+        services.AddSingleton<LoginTokenCache>();
         services.AddScoped<IExecutionService, ExecutionService>();
         services.AddSingleton<McpLanToken>();
         services.AddScoped<IMcpConfigurationService, McpConfigurationService>();

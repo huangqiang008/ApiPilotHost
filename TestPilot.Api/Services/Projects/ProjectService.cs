@@ -64,8 +64,11 @@ internal sealed class ProjectService(IProjectRepository store, TestPilotRuntimeS
         {
             var project = state.Projects.FirstOrDefault(p => p.Id == id);
             if (project is null) throw new BusinessException(FailureKind.Missing, "项目不存在。");
+            // 旧客户端未发送 sourceMode 时，保留已有服务器源码绑定，避免升级后路径突然改成 client。
             if (request.Revision != RevisionHash.Project(project.Id, project.Name, project.SourcePath))
                 throw new BusinessException(FailureKind.Conflict, "项目名称或源码绑定已变化，请刷新后核对。");
+            if (request.SourceMode is null && !string.IsNullOrWhiteSpace(request.SourcePath) && !ProjectSource.IsClient(project.SourcePath))
+                sourcePath = NormalizeProjectSourcePath(request.SourcePath);
             if (sourcePath is not null && state.Projects.Any(p => p.Id != id && TestPilotScans.SameSource(p.SourcePath, sourcePath)))
                 throw new BusinessException(FailureKind.Conflict, "已有项目绑定此源码，请复用已有项目或先解除绑定。");
             project.Name = name;
@@ -118,7 +121,14 @@ internal sealed class ProjectService(IProjectRepository store, TestPilotRuntimeS
     {
         var name = (request.Name ?? "").Trim();
         if (name.Length is < 1 or > 100) throw new BusinessException(FailureKind.Invalid, "项目名称必须为 1 到 100 个字符。");
-        try { return (name, NormalizeProjectSourcePath(request.SourcePath)); }
+        try
+        {
+            if (request.SourceMode is not (null or "client" or "server")) throw new ArgumentException("源码位置须为 client 或 server。");
+            if (string.IsNullOrWhiteSpace(request.SourcePath)) return (name, null);
+            return (name, request.SourceMode == "server"
+                ? NormalizeProjectSourcePath(request.SourcePath)
+                : ProjectSource.Client(request.SourcePath));
+        }
         catch (Exception exception) when (exception is ArgumentException or IOException or UnauthorizedAccessException)
         { throw new BusinessException(FailureKind.Invalid, exception.Message); }
     }
