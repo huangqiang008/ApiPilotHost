@@ -12,7 +12,7 @@ const tasks = {
   响应与附件:
     '核对各状态码的响应契约，对有定义的 JSON 步骤启用 validateResponse。对下载声明 attachment，按样例和需求核对表格的表头、行数、关键值或 ZIP 的文件名、数量和摘要，缺少预期时列为待确认。',
   准备数据和模板:
-    '梳理前置数据。仅在有授权且条件明确时用 GET lookup 唯一匹配复用，空数组才 POST 创建，配置用 onlyWhenCreated。写入需隔离时使用独立新数据。按原策略跟踪 resource，禁止清理已有数据。提取公共前置步骤作为 setupTemplate，列出所需参数与输出 ID。',
+    '先消除可由前序提取、精确查询、环境认证和契约默认值解决的手填输入，保存时传 auto_prepare=true 并核对 preparedInputs。仅在有授权且条件明确时用 GET lookup 唯一匹配复用，空数组才 POST 创建，配置用 onlyWhenCreated。写入需隔离时使用独立新数据。按原策略跟踪 resource，禁止清理已有数据。提取公共前置步骤作为 setupTemplate，列出所需参数与输出 ID。',
   状态流转:
     '根据需求和源码列出起始状态、操作、目标、拒绝条件与依据，分别生成合法和非法流转的新计划。对同一对象使用连续的 GET、操作、GET，在操作声明 transition，校验操作前后状态，拒绝时明确校验失败且状态不变。缺少依据的路径记入缺口。',
 }

@@ -63,6 +63,79 @@ internal static class PreparationChecks
         await store.WriteAsync(s => { s.Workspace.Plans[1].Design = new() { PendingConfirmations = new() { "权限规则未知" } }; return true; });
         Check(await ControllerFixture.Status(controller.SavePreparations(await Request("second"), default)) == 200, "业务预期待确认影响输入保存");
         Check((await Overview()).GetProperty("items")[1].GetProperty("errors").EnumerateArray().Any(e => e.GetString()!.Contains("预期待确认")), "输入保存错误解除业务规则阻塞");
+        var sample = Plan("sample");
+        sample.Steps.Add(new() { Id = "query", ApiId = "GET:/read", Assertions = sample.Steps[0].Assertions,
+            Input = JsonNode.Parse("""{"query":{"count":"{{count}}","enabled":"{{enabled}}"}}""")!.AsObject() });
+        sample.Steps.Add(new() { Id = "upload", ApiId = "POST:/upload",
+            ApiSnapshot = new() { Id = "POST:/upload", Method = "POST", Path = "/upload", RequestContentType = "multipart/form-data" },
+            Input = JsonNode.Parse("""{"body":{"file":"{{file}}"}}""")!.AsObject(), Assertions = sample.Steps[0].Assertions });
+        TestPilotPlan Copy(string id)
+        {
+            var p = JsonSerializer.Deserialize<TestPilotPlan>(JsonSerializer.Serialize(sample))!;
+            p.Id = p.Name = id;
+            return p;
+        }
+        var target = Copy("target");
+        target.Parameters[3].Value = null;
+        target.Parameters[1].Choices.Add(false);
+        sample.Parameters[0].Value = 0;
+        sample.Parameters[2].Value = "private-token";
+        var foreign = Copy("foreign");
+        foreign.EnvironmentId = "empty";
+        foreign.Parameters[0].Value = 3;
+        var conflict = Copy("conflict");
+        conflict.Parameters[0].Value = 7;
+        target.Design = new() { PendingConfirmations = ["环境需配置recipient，必须是不同于分享者的接收账号。", "业务规则待定"] };
+        foreach (var id in new[] { "collect", "list" })
+            target.Steps.Add(new() { Id = id, Name = id, AuthRole = "recipient", ApiId = "GET:/read", Assertions = sample.Steps[0].Assertions });
+        await store.WriteAsync(s => { s.Workspace.Plans = [sample, target, foreign, conflict]; return true; });
+        var fill = new ReuseRequest("local", "local", "prepare", ["target"]);
+        var preview = await controller.ChangeReuse(fill, default);
+        Check(preview.Changes.Count == 1 && !preview.Changes[0].Contains("count") && !preview.Changes[0].Contains("YWJj"), "冲突值或文件内容进入预览");
+        await store.WriteAsync(s => { s.Workspace.Plans.RemoveAt(3); return true; });
+        Check(await ControllerFixture.Status(controller.ChangeReuse(fill with { PreviewRevision = preview.Revision }, default)) == 409, "未拒绝过期准备预览");
+        preview = await controller.ChangeReuse(fill, default);
+        Check(await store.ReadAsync(s => s.Workspace.Plans[1].Parameters[0].Value == null), "预览修改了计划");
+        await controller.ChangeReuse(fill with { PreviewRevision = preview.Revision }, default);
+        var prepared = await store.ReadAsync(s => s.Workspace.Plans[1]);
+        Check(prepared.Parameters[0].Value?.GetValue<int>() == 0 && prepared.Parameters[1].Value?.GetValue<bool>() == false &&
+            prepared.Parameters[2].Value == null && prepared.Parameters[3].Value?["base64"]?.ToString() == "YWJj", "自动准备值、文件或凭据隔离错误");
+        async Task<List<string>> Issues() => (await controller.Preparations(default, "local")).Items.Single(p => p.PlanId == "target").Errors;
+        var missing = await Issues();
+        Check(missing.Count == 2 && missing.Count(e => e.Contains("recipient")) == 1, "角色提示未合并 " + string.Join(" ", missing));
+        await store.WriteAsync(s => { s.Workspace.Environments[0].RoleCredentials.Add(new() { Role = "recipient", Token = "NEW" }); return true; });
+        Check((await Issues()).Any(e => e.Contains("相同凭据")), "相同凭据可绕过身份隔离");
+        await store.WriteAsync(s => { s.Workspace.Environments[0].RoleCredentials[0].Token = "OTHER"; return true; });
+        var verify = fill with { Action = "confirmAccounts" };
+        var check = await controller.ChangeReuse(verify, default);
+        await controller.ChangeReuse(verify with { PreviewRevision = check.Revision }, default);
+        Check((await Issues()) is [var remaining] && remaining.Contains("业务规则待定"), "确认账号影响了其他业务条件或未持久化");
+        await store.WriteAsync(s => { s.Workspace.Environments[0].RoleCredentials[0].Token = "CHANGED"; return true; });
+        Check((await Issues()).Any(e => e.StartsWith("账号待核对")), "切换凭据后沿用了旧确认");
+        var w = await store.ReadAsync(s => s.Workspace);
+        var grouped = Copy("grouped");
+        grouped.Parameters[0].Value = null;
+        grouped.Parameters[2].Value = null;
+        grouped.DataRowsVersion = 1;
+        grouped.DataRows = [new() { Id = "a", Name = "继承", Goal = "继承", Evidence = "用例1" },
+            new() { Id = "b", Name = "待填", Goal = "待填", Evidence = "用例2", Values = new() { ["count"] = null } }];
+        w.Profiles.Add(new("base", "local", 1, "默认输入", new() { ["count"] = 5 }, [], "recipient", DateTimeOffset.UtcNow));
+        var changes = new List<string>();
+        TestPilotRunner.PrepareInputs(w, w.Environments[0], [grouped], changes);
+        Check(grouped.Profile is { UseRole:false } && grouped.Profile.Parameters["count"] == "count" &&
+            grouped.Parameters[0].Value == null && TestPilotRunner.ValidateForExecution(grouped, w).Count(e => e.Contains("待补参数 count")) == 1,
+            "共享配置未按版本继承、擅自改变身份或覆盖数据组待填值");
+        var isolated = Copy("isolated");
+        isolated.Parameters[0].Value = null;
+        isolated.Steps[1].AuthRole = "recipient";
+        w.Profiles.Clear();
+        TestPilotRunner.PrepareInputs(w, w.Environments[0], [isolated], []);
+        Check(isolated.Parameters[0].Value == null, "跨角色自动填入了其他账号的输入");
+        isolated.Steps[1].AuthRole = "";
+        isolated.Steps[1].ApiSnapshot = new() { Id = "GET:/read", Method = "DELETE", Path = "/read" };
+        TestPilotRunner.PrepareInputs(w, w.Environments[0], [isolated], []);
+        Check(isolated.Parameters[0].Value == null, "自动补齐不应为删除操作选择资源");
+        Console.WriteLine("PASS: preparation preview, conflict handling, files, profile inheritance, role isolation and account confirmation lifecycle.");
         Console.WriteLine("PASS: centralized typed preparation, inherited auth without persisted secrets, file metadata/preservation, atomic rollback, plan/environment conflicts, project isolation and pending rules. No HTTP requests.");
     }
     private sealed class NoRequests : HttpMessageHandler

@@ -71,6 +71,18 @@ internal static partial class TestPilotReports
                 <div class="toolbar"><h2>执行步骤 <small>{run.Steps.Count}</small></h2>{filter}</div>
                 <div class="panel">
             """);
+        if (run.Unexecuted is { Count: > 0 } pending)
+        {
+            html.Append($"<details><summary>未执行步骤 {pending.Count}</summary><ul>");
+            foreach (var step in pending)
+            {
+                html.Append($"<li>{E(step.RowId ?? "")} · {E(step.StepId)}");
+                foreach (var group in step.Checklist.GroupBy(c => c.GroupName))
+                    html.Append($" · {E(group.Key ?? "未分组")} 未执行 {group.Count()}");
+                html.Append("</li>");
+            }
+            html.Append("</ul></details>");
+        }
         if (run.Steps.Count == 0) html.Append("<p class=\"empty\">本次执行没有步骤记录</p>");
         else html.Append("""
             <div class="grid columns" aria-hidden="true">
@@ -104,7 +116,35 @@ internal static partial class TestPilotReports
             """);
         if (!string.IsNullOrEmpty(step.Error))
             html.Append($"<p class=\"error\">{E(step.Error)}</p>");
-        if (step.Assertions.Count > 0)
+        if (step.Request is { } request)
+        {
+            var title = step.RequestSent ? "请求详情" : "请求详情（未发送）";
+            if (step.Attempts > 1) title += $" · 第 {step.Attempts} 次";
+            html.Append($"<details class=\"response\"><summary>{title}</summary><pre>{E(step.Method)} {E(step.Url)}\n{E(FormatJson(request.AsJsonElement()))}</pre></details>");
+        }
+        if (step.Origins is { Count: > 0 })
+        {
+            html.Append("<details><summary>参数来源与执行身份</summary>");
+            foreach (var o in step.Origins)
+                html.Append($"<p>{E(o.Location)} · {E(o.Name)} ← {E(o.Source)} {E(o.SourceStep ?? "")} {E(o.Path ?? "")} · {E(o.State)}</p>");
+            html.Append("</details>");
+        }
+        if (step.AssertionGroups is { } groups && (step.Checklist!.Any(c => c.GroupName != null) || groups.Any(g => g.Pending > 0)))
+        {
+            foreach (var group in groups)
+            {
+                html.Append($"<h3>{E(group.Name)} · 通过 {group.Passed} · 失败 {group.Failed} · 未执行 {group.Pending}</h3><ul>");
+                foreach (var i in group.Indexes)
+                {
+                    if (step.Checklist!.ElementAtOrDefault(i) is { PointIds.Length: > 0 } check)
+                        html.Append($"<li>测试点 {E(string.Join("、", check.PointIds))} · 用例 {E(string.Join("、", check.SourceIds))}</li>");
+                    if (i < step.Assertions.Count) AppendAssertion(html, step.Assertions[i]);
+                    else html.Append($"<li>第 {i+1} 项未执行</li>");
+                }
+                html.Append("</ul>");
+            }
+        }
+        else if (step.Assertions.Count > 0)
         {
             html.Append("<h3>断言结果</h3><ul>");
             foreach (var assertion in step.Assertions) AppendAssertion(html, assertion);

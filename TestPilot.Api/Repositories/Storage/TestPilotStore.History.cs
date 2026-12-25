@@ -7,9 +7,20 @@ public sealed partial class TestPilotStore
 {
     private sealed partial class Session
     {
-        private sealed record GroupSummary(RunScope? Scope, List<TestPilotDataRowResult> DataRows, List<CreatedResource>? Resources = null, Diagnosis? Diagnosis = null);
-        private static GroupSummary? ReadGroups(ExecutionScopeRow? row) => row == null ? null :
-            JsonSerializer.Deserialize<GroupSummary>(row.ScopeJson, JsonOptions);
+        public sealed record GroupSummary(RunScope? Scope, List<TestPilotDataRowResult> DataRows, List<CreatedResource>? Resources = null, Diagnosis? Diagnosis = null);
+        private readonly HashSet<(long, string)> unavailable = new();
+        private T? ReadScope<T>(ExecutionScopeRow? row) where T : class
+        {
+            if (row == null) return null;
+            try { return Files(row.ProjectId).ReadScope<T>(row.ScopeFile, row.ScopeId); }
+            catch (Exception ex) when (scope == WriteScope.Startup && ex is IOException or JsonException or InvalidDataException or KeyNotFoundException)
+            {
+                unavailable.Add((row.ProjectId, row.ScopeId));
+                return null;
+            }
+        }
+
+        private GroupSummary? ReadGroups(ExecutionScopeRow? row) => ReadScope<GroupSummary>(row);
 
         public CoverageDetails? FindCoverage(string batchId, string projectId)
         {
@@ -106,7 +117,7 @@ public sealed partial class TestPilotStore
             foreach (var batch in w.SuiteRuns)
                 if (scopes.TryGetValue(batch.Id, out var meta))
                 {
-                    batch.Coverage = JsonSerializer.Deserialize<BatchCoverage>(meta.ScopeJson, JsonOptions)!;
+                    batch.Coverage = ReadScope<BatchCoverage>(meta) ?? new();
                     if (meta.ExpiresAt <= DateTime.UtcNow) batch.Coverage.DetailState = "expired";
                 }
             var batches = w.SuiteRuns.ToDictionary(b => b.Id);
@@ -114,7 +125,7 @@ public sealed partial class TestPilotStore
                 .ToList().Select(e => new TestPilotExecution
                 {
                     Checkpoint = scopes.TryGetValue("active/" + e.ExecutionId, out var pending)
-                        ? JsonSerializer.Deserialize<TestPilotRun>(pending.ScopeJson, JsonOptions) : null,
+                        ? ReadScope<TestPilotRun>(pending) : null,
                     Scope = ReadGroups(scopes.GetValueOrDefault(e.ExecutionId))?.Scope,
                     Id = e.ExecutionId, ProjectId = w.ProjectId, Kind = e.Kind, Name = e.Name, TargetId = e.TargetId ?? "",
                     Status = e.Status, StartedAt = Utc(e.StartedAt), FinishedAt = Utc(e.FinishedAt), Error = e.ErrorBrief,
@@ -123,15 +134,45 @@ public sealed partial class TestPilotStore
                 }).ToList();
         }
 
+        // 高频检查点独占一个范围文件，禁止为它加载并重写所有历史和接口。
+        public void WriteCheckpoint(string projectId, string executionId, TestPilotRun checkpoint)
+        {
+            var id = FindProject(projectId)?.ProjectId ?? throw new KeyNotFoundException("项目不存在。");
+            if (!db.Queryable<ExecutionRow>().Any(e => e.ProjectId == id && e.ExecutionId == executionId && e.Status == "running"))
+                throw new InvalidOperationException("任务已结束，不能覆盖检查点。");
+            var key = "active/" + executionId;
+            var prior = db.Queryable<ExecutionScopeRow>().First(r => r.ProjectId == id && r.ScopeId == key);
+            var files = Files(id, true);
+            if (prior != null) _ = files.ReadScope<TestPilotRun>(prior.ScopeFile, key);
+            var file = files.WriteScope(key, checkpoint, prior?.ScopeFile);
+            if (file == prior?.ScopeFile) return;
+            var row = new ExecutionScopeRow { ProjectId = id, ScopeId = key, ScopeFile = file };
+            if (prior == null) db.Insertable(row).ExecuteCommand();
+            else
+            {
+                if (db.Updateable(row).ExecuteCommand() != 1) throw new InvalidDataException("检查点已变化。");
+                files.RetireCheckpoint(prior.ScopeFile, retired);
+            }
+        }
+
         private void SaveHistory(TestPilotWorkspace w, long id, Attachments files)
         {
             var scopes = new RowSet<ExecutionScopeRow,string>(db, db.Queryable<ExecutionScopeRow>()
                 .Where(x => x.ProjectId == id).ToList(), x => x.ScopeId);
+            foreach (var row in scopes.Existing.Values.Where(r => unavailable.Contains((id, r.ScopeId))))
+            {
+                scopes.Put(row);
+                files.Keep(row.ScopeFile);
+                files.Keep(row.CoverageFile);
+            }
+            string SaveScope<T>(string key, T value) =>
+                files.WriteScope(key, value, scopes.Existing.GetValueOrDefault(key)?.ScopeFile);
             void SaveGroups(string key, RunScope? scope, List<TestPilotDataRowResult> rows, TestPilotRun? report = null)
             {
+                if (unavailable.Contains((id, key))) return;
                 if (scope == null && rows.Count == 0 && report?.Diagnosis == null && report?.Resources.Count is not > 0) return;
                 scopes.Put(new() { ProjectId = id, ScopeId = key,
-                    ScopeJson = JsonSerializer.Serialize(new GroupSummary(scope, rows, report?.Resources, report?.Diagnosis), JsonOptions) });
+                    ScopeFile = SaveScope(key, new GroupSummary(scope, rows, report?.Resources, report?.Diagnosis)) });
             }
             var plans = db.Queryable<PlanRow>().Where(r => r.ProjectId == id).ToList().ToDictionary(p => p.PlanId);
             foreach (var p in plans.Values) files.Keep(p.PlanFile);
@@ -150,7 +191,7 @@ public sealed partial class TestPilotStore
                 if (e.SuiteRun != null) batchTasks[e.SuiteRun.Id] = e.Id;
                 if (e.Run != null && version != null) sources[e.Run.Id] = (e.Id, version.Value);
                 if (e.Status == "running" && e.Checkpoint != null)
-                    scopes.Put(new() { ProjectId = id, ScopeId = "active/" + e.Id, ScopeJson = JsonSerializer.Serialize(e.Checkpoint, JsonOptions) });
+                    scopes.Put(new() { ProjectId = id, ScopeId = "active/" + e.Id, ScopeFile = SaveScope("active/" + e.Id, e.Checkpoint) });
                 SaveGroups(e.Id, e.Scope, []);
                 executions.Put(new() { ProjectId = id, ExecutionId = e.Id, Kind = e.Kind, Name = e.Name,
                     Status = e.Status, TargetId = e.Kind == "plan" ? e.TargetId : null, PlanVersion = version,
@@ -173,7 +214,7 @@ public sealed partial class TestPilotStore
                     path = files.PutJson("coverage", details);
                     expiry = now.AddDays(batch.Status == "passed" ? store.Settings.PassedDetailDays : store.Settings.FailedDetailDays);
                 }
-                if (path != null)
+                if (path != null && !unavailable.Contains((id, batch.Id)))
                 {
                     var size = files.Size(path);
                     if (expiry <= now || size > budget)
@@ -184,8 +225,9 @@ public sealed partial class TestPilotStore
                     }
                     else { files.Keep(path); budget -= size; }
                 }
-                scopes.Put(new() { ProjectId = id, ScopeId = batch.Id, CoverageFile = path, ExpiresAt = expiry,
-                    ScopeJson = JsonSerializer.Serialize(coverage, JsonOptions) });
+                if (!unavailable.Contains((id, batch.Id)))
+                    scopes.Put(new() { ProjectId = id, ScopeId = batch.Id, CoverageFile = path, ExpiresAt = expiry,
+                        ScopeFile = SaveScope(batch.Id, coverage) });
                 batches.Put(new() { ProjectId = id, BatchId = batch.Id, ExecutionId = source, Name = batch.Name,
                     Status = batch.Status, StartedAt = batch.StartedAt.UtcDateTime, FinishedAt = batch.FinishedAt?.UtcDateTime });
                 for (int seq = 0; seq < batch.Items.Count; seq++)

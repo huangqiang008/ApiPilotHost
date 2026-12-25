@@ -48,12 +48,24 @@ public sealed partial class TestPilotRunner
                     errors.Add("测试点映射须关联有效的数据组、步骤和断言序号。");
             }
         if (errors.Count > 0) return errors;
+        if (plan.Profile != null)
+        {
+            try { (plan, workspace) = ResolveProfile(plan, workspace); }
+            catch (ArgumentException ex) { return [ex.Message]; }
+        }
         if (selected != null && (selected.Count == 0 || selected.Distinct().Count() != selected.Count ||
             selected.Any(id => !plan.DataRows.Any(r => r.Enabled && r.Id == id))))
             return ["请选择非空、不重复且已启用的数据组。"];
+        if (forExecution && plan.Steps is not null && plan.Steps.All(s => s?.Input != null))
+        {
+            var environment = workspace.Environments.Find(e => e.Id == plan.EnvironmentId);
+            errors.AddRange(plan.Steps.Where(s => MissingRole(environment, s)).Select(s => s.AuthRole)
+                .Distinct(StringComparer.OrdinalIgnoreCase).Select(RoleMessage));
+            errors.AddRange(PendingIssues(plan, workspace));
+        }
         if (plan.DataRows.Count == 0)
         {
-            errors = ValidateSingle(plan, workspace, out var single, forExecution);
+            errors.AddRange(ValidateSingle(plan, workspace, out var single, forExecution));
             groups.Add(new(null, single, errors));
             return errors;
         }
@@ -100,8 +112,6 @@ public sealed partial class TestPilotRunner
         var errors = new List<string>();
         // 草稿允许保留待复查的接口和待确认的业务预期，真正执行前必须解决这些问题。
         if (forExecution && plan.NeedsReview) errors.Add("接口定义已变更，请复查计划：" + string.Join("；", plan.ReviewReasons));
-        if (forExecution && plan.Design?.PendingConfirmations.Count > 0)
-            errors.AddRange(plan.Design.PendingConfirmations.Select(p => "业务预期待确认：" + p));
         if (plan.Parameters is null || plan.Parameters.Any(p => p is null)) return new List<string> { "场景参数列表及参数项不能为 null；未填写的 value 可以为 null。" };
         if (plan.Steps is null || plan.Coverage is null || plan.Coverage.Any(c => c is null) || plan.Parameters.Any(p => p.Choices is null) ||
             plan.Steps.Any(s => s is null || s.Input is null || s.Extract is null || s.Assertions is null ||
@@ -179,7 +189,7 @@ public sealed partial class TestPilotRunner
             if (string.IsNullOrWhiteSpace(step.Id) || !stepIds.Add(step.Id)) errors.Add($"步骤 ID 为空或重复：{step.Name}。");
             if (step.Kind == "manual")
             {
-                errors.AddRange(CheckStepRole(step, environment, forExecution));
+                errors.AddRange(CheckStepRole(step, environment, forExecution: false));
                 if (string.IsNullOrWhiteSpace(step.Instructions)) errors.Add("人工步骤必须保留操作、输入输出和验收逻辑：" + step.Name);
                 if (!string.IsNullOrEmpty(step.ApiId) || step.Extract.Count > 0) errors.Add("人工步骤不能冒充接口或自动提取变量：" + step.Name);
                 if (forExecution) errors.Add($"待实现或人工衔接步骤 {step.Name}：{step.Instructions}");
@@ -217,7 +227,7 @@ public sealed partial class TestPilotRunner
             }
 
             var signing = SigningScripts.Applies(environment?.Signing, api.Path, step.AuthRole) ? environment!.Signing : null;
-            errors.AddRange(CheckStepRole(step, environment, forExecution, signing));
+            errors.AddRange(CheckStepRole(step, environment, forExecution: false, signing));
             var login = AutomaticLogin(environment, step, signing);
             // 有些 OpenAPI 全局声明 Token 必填，登录和显式免认证接口按环境例外处理。
             var auth = environment?.Authentication;
@@ -236,7 +246,7 @@ public sealed partial class TestPilotRunner
                 var fromEnvironment = parameter.In == "header" && environment?.Headers.ContainsKey(parameter.Name) == true;
                 if (!string.IsNullOrEmpty(step.AuthRole) && parameter.In == "header")
                     fromEnvironment = TestPilotRoleCredentials.Find(environment, step.AuthRole)?.HeaderName.Equals(parameter.Name, StringComparison.OrdinalIgnoreCase) == true ||
-                        !forExecution && !TestPilotRoleCredentials.IsAnonymous(step.AuthRole) && TestPilotRoleCredentials.Find(environment, step.AuthRole) is null && SensitiveHeaders.Contains(parameter.Name) ||
+                        !TestPilotRoleCredentials.IsAnonymous(step.AuthRole) && TestPilotRoleCredentials.Find(environment, step.AuthRole) is null && SensitiveHeaders.Contains(parameter.Name) ||
                         environment is not null && !IsCredentialHeader(environment, parameter.Name) && environment.Headers.ContainsKey(parameter.Name);
                 if (environment != null && (login != null || Exempt(environment, step)) && IsCredentialHeader(environment, parameter.Name))
                     fromEnvironment = false;
@@ -281,6 +291,8 @@ public sealed partial class TestPilotRunner
             }
             foreach (var assertion in step.Assertions)
             {
+                if (assertion.GroupName is { } name && (name.Length is < 1 or > 40 || name is "未分组" or "自动检查" || name.Any(char.IsControl) || name.Contains("{{")))
+                    errors.Add($"步骤 {step.Name} 的断言组名须为 1–40 个字符的纯文本，不能包含占位符或使用系统组名“未分组”“自动检查”。");
                 if (assertion.Kind == "jsonPath" && !ValidPath(assertion.Path))
                     errors.Add($"步骤 {step.Name} 的 JSON 断言路径无效。");
                 if (assertion.Kind == "contains" && (assertion.Operator is not ("equals" or "contains" or "notEquals") ||

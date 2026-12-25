@@ -204,7 +204,7 @@ internal sealed partial class RegressionService(TestPilotStore store, TestPilotR
             var target = steps.Single(s => s.Id == source.CleanupStepId);
             if (target.ApiSnapshot == null || source.Policy == "keep" || item.CleanupStepId != target.Id) throw Invalid("无已授权的清理步骤快照。");
             run.Resources[index] = item with { Status = "cleaning", Detail = "清理结果尚未确认，请勿重复发送。" };
-            return (target, env: w.Environments.Single(e => e.Id == run.EnvironmentId), source.IdVariable, item.Key, plan.SchemasSnapshot);
+            return (target, env: TestPilotRunner.ResolveProfile(plan, w).Workspace.Environments.Single(e => e.Id == run.EnvironmentId), source.IdVariable, item.Key, plan.SchemasSnapshot);
         }, ct);
         string status = "unknown", detail = "清理中断，请核对远端状态。";
         try

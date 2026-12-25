@@ -14,6 +14,7 @@ public sealed class TestPilotPreparationRequest
     public string Revision { get; set; } = "";
     public string EnvironmentId { get; set; } = "";
     public Dictionary<string, JsonNode?> Values { get; set; } = new();
+    public string[] InheritParameters { get; set; } = [];
     public string? EnvironmentRevision { get; set; }
     /// <summary>键为步骤 ID。省略的步骤保留角色，空字符串恢复默认认证，anonymous 明确排除公共认证。</summary>
     public Dictionary<string, string> AuthRoles { get; set; } = new();

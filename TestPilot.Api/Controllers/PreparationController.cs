@@ -4,6 +4,13 @@ namespace TestPilot.Api.Controllers;
 
 public sealed class PreparationController(IPreparationService service) : ApiControllerBase
 {
+    [HttpGet("reuse")]
+    public Task<object> Reuse([FromQuery] string projectId, CancellationToken ct) => service.ReuseAsync(projectId, ct);
+
+    [HttpPost("reuse")]
+    public Task<ReusePreview> ChangeReuse([FromBody] ReuseRequest request, CancellationToken ct) =>
+        service.UpdateReuseAsync(request, ct);
+
     [HttpGet("preparations")]
     public Task<PreparationOverviewDto> Preparations(CancellationToken ct, [FromQuery] string projectId) => service.PreparationsAsync(ct, projectId);
 

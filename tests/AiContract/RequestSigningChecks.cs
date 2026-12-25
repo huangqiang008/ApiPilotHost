@@ -52,6 +52,8 @@ internal static class RequestSigningChecks
             if (!run.Passed || handler.Calls != 6 || handler.Signatures.Count != 3 || handler.Signatures[0] == handler.Signatures[1])
                 throw new Exception("轮询签名未刷新或签名范围错误：" + string.Join(",", run.Steps.Select(s => s.Error)));
             var report = JsonSerializer.Serialize(run);
+            if (run.Steps[0].Attempts != 2 || run.Steps[0].Request?["headers"]?["apiKeyData"]?.ToString() != "***")
+                throw new Exception("轮询请求没有记录末次签名头或未脱敏");
             if (handler.Signatures.Any(report.Contains) || report.Contains(Secret)) throw new Exception("回显或提取的签名进入报告");
             legacy.Input["query"] = new JsonObject { ["q"] = "{{sig}}" };
             if (!TestPilotRunner.ValidateForExecution(plan, w).Any(e => e.Contains("待补参数 sig")))

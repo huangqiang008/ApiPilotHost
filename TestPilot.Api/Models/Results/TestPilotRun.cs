@@ -15,6 +15,7 @@ public sealed class TestPilotRun
         view.Resources = new(Resources);
         view.SummaryOnly = true;
         view.Steps = new();
+        view.Unexecuted = null;
         view.DataRows = DataRows.Select(r => r.Snapshot(true)).ToList();
         view.Variables = new();
         return view;
@@ -30,6 +31,11 @@ public sealed class TestPilotRun
         view.ElapsedMs = (long)(DateTimeOffset.UtcNow - StartedAt).TotalMilliseconds;
         return view;
     }
+
+    // 取消或中断时未产生步骤结果的检查单独保留，不改变完成数和历史统计。
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<PendingStep>? Unexecuted { get; set; }
+    public sealed record PendingStep(string? RowId, string StepId, List<CheckSnapshot> Checklist);
 
     public List<CreatedResource> Resources { get; set; } = [];
     public Diagnosis? Diagnosis { get; set; }

@@ -10,8 +10,8 @@ public sealed class ExecutionScopeRow
     public long ProjectId { get; set; }
     [SugarColumn(ColumnName = "scope_id", IsPrimaryKey = true, Length = 160)]
     public string ScopeId { get; set; } = "";
-    [SugarColumn(ColumnName = "scope_json", ColumnDataType = "text")]
-    public string ScopeJson { get; set; } = "";
+    [SugarColumn(ColumnName = "scope_file", Length = 384)]
+    public string ScopeFile { get; set; } = "";
     [SugarColumn(ColumnName = "coverage_file", IsNullable = true, Length = 384)]
     public string? CoverageFile { get; set; }
     [SugarColumn(ColumnName = "expires_at", IsNullable = true)]

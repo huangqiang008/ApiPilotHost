@@ -33,7 +33,14 @@ export interface Step extends Named {
   poll?: unknown
   instructions?: string
   extract: { name: string; jsonPath: string }[]
-  assertions: { message?: string; kind: string; path?: string; operator: string; expected: unknown }[]
+  assertions: {
+    groupName?: string
+    message?: string
+    kind: string
+    path?: string
+    operator: string
+    expected: unknown
+  }[]
 }
 export interface DataRow extends Named {
   enabled: boolean
@@ -45,6 +52,7 @@ export interface DataRow extends Named {
   allowInvalidInputSteps: string[]
 }
 export interface Plan extends Named {
+  profile?: { version: number; parameters: Record<string, string> }
   setupTemplate?: { name: string; lastStepId: string }
   category: string
   description: string

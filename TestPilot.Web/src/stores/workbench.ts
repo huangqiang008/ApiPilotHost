@@ -46,6 +46,7 @@ export const useWorkbench = defineStore('workbench', () => {
     runId = ref('')
   const monitorId = ref(''),
     batchIds = ref<string[]>([])
+  const requiredRoles = ref<{ projectId: string; environmentId: string; roles: string[] }>()
   const detail = shallowRef<Run>(),
     loading = ref(false)
   let loadId = 0,
@@ -62,6 +63,7 @@ export const useWorkbench = defineStore('workbench', () => {
     }
   }
   function resetTabs(projectChanged: boolean) {
+    requiredRoles.value = undefined
     const retained = tabs.value.filter(
       (tab) => !projectChanged || tab.view === 'overview' || tab.view === view.value,
     )
@@ -319,6 +321,7 @@ export const useWorkbench = defineStore('workbench', () => {
     runId,
     monitorId,
     batchIds,
+    requiredRoles,
     loading,
     show,
     navigate,

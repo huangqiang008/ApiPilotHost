@@ -8,7 +8,7 @@ module.exports=async function({page,api,rpc,context,save,plan,step,finished,out,
   flow.category='分组验证'
   flow.dataRowsVersion=1
   flow.dataRows=[1,2,3].map(n=>({id:'d'+n,name:'查询 '+n,goal:'校验返回记录',evidence:'TestController.Read',
-    values:n===2?{expected:43}:{},assertions:{query:[{kind:'jsonPath',path:'$.id',operator:'equals',expected:'{{expected}}'}]}}))
+    values:n===2?{expected:43}:{},assertions:{query:[{kind:'jsonPath',groupName:'记录归属',path:'$.id',operator:'equals',expected:'{{expected}}'}]}}))
   const generation={mode:'selfTest',goal:'查询规则',summary:'隔离验证',sources:[{id:'s',kind:'sourceCode',location:'TestController.cs',excerpt:'Read returns id',version:'fixture'}],gaps:[],
     points:['查询记录标识','跨库权限'].map((title,i)=>({id:'p'+i,title,expected:'按来源核对',sourceIds:['s']}))}
   flow.design={scenario:'查询记录',preconditions:'夹具存在',operations:'按 ID 查询',expectedResult:'返回指定 ID',basis:'implementation',sourceIds:['s'],pendingConfirmations:[]}
@@ -60,6 +60,11 @@ module.exports=async function({page,api,rpc,context,save,plan,step,finished,out,
   await page.locator('nav [data-view="overview"]').click()
   await page.locator(`[data-open-run="${first.run.id}"]`).click()
   await page.getByText(/预期 43/).first().waitFor()
+  await page.getByText(/记录归属 · 通过 0 · 失败 1/).first().waitFor()
+  const compare=page.locator('.run-step summary:visible').filter({hasText:'按步骤比较'}).first()
+  await compare.click()
+  assert.equal(await page.locator('.comparison:visible tbody tr').count(),3)
+  await compare.click()
   await page.screenshot({path:path.join(out,'group-failed.png'),fullPage:true})
   await checkLayout(page,'groupReport')
   await page.locator('[data-regression=diagnose]').click()

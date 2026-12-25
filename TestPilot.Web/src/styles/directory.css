@@ -322,6 +322,16 @@
   padding: 0 18px 16px;
   overflow-wrap: anywhere;
 }
+#api-description {
+  padding-bottom: 0;
+  margin-bottom: 16px;
+}
+#api-description.collapsed {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
 .api-section .el-collapse-item__header {
   padding: 6px 18px;
   border-top: 1px solid var(--line);

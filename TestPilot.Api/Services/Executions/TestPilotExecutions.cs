@@ -114,12 +114,8 @@ public sealed class TestPilotExecutions(TestPilotStore store, IServiceScopeFacto
     {
         var execution = current.Value;
         // 只记录每组开始时的脱敏摘要。服务异常退出后标记中断，不能重放请求。
-        Task Checkpoint(TestPilotRun report) => Persist(() => store.WriteAsync(s =>
-        {
-            var workspace = s.Projects.First(p => p.Id == execution.ProjectId).Workspace;
-            workspace.Executions.Single(e => e.Id == execution.Id).Checkpoint = report;
-            return true;
-        }, projectId: execution.ProjectId, scope: WriteScope.History));
+        Task Checkpoint(TestPilotRun report) =>
+            Persist(() => store.SaveCheckpointAsync(execution.ProjectId, execution.Id, report));
 
         // 磁盘暂时不可写时只重试同一份报告或终态。绝不再次调用业务步骤。
         async Task Persist(Func<Task> save)

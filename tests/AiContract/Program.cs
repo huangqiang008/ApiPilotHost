@@ -3,6 +3,11 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using TestPilot.Api;
 
+if (args is ["--database-upgrade", var provider, var port])
+{
+    await DatabaseUpgradeChecks.RunAsync(provider, int.Parse(port));
+    return;
+}
 if (args is ["--coverage-batch", var profile])
 {
     await CoverageBatchChecks.RunAsync(profile);
@@ -46,6 +51,7 @@ Check(!failed.Passed && failed.Steps[1].Skipped && handler.Reads == reads && han
 handler.Timeout = true;
 var timed = await runner.RunAsync(plan.Id);
 Check(!timed.Passed && timed.Steps[0].Error!.Contains("超时") && handler.Cleanups == 3, "超时后未清理");
+Check(timed.Steps[0].Request != null && failed.Steps[0].Request != null && failed.Steps[1].Request == null, "超时、失败或跳过步骤的请求快照错误");
 handler.Fail = handler.Timeout = false;
 foreach (var kind in new[] { "multi", "manual", "rows" })
 {
@@ -93,6 +99,8 @@ await ErrorLogChecks.RunAsync(store);
 await StoreLockChecks.RunAsync(store);
 await ProjectStorageChecks.RunAsync();
 await DirectoryChecks.RunAsync();
+await UpgradeChecks.RunAsync();
+await ReuseChecks.RunAsync();
 await CatalogStorageChecks.RunAsync();
 await ExecutionIntegrityChecks.RunAsync();
 await CatalogIntegrityChecks.RunAsync(store);
@@ -100,6 +108,7 @@ await ExecutionReviewChecks.RunAsync();
 await DescriptionReferenceChecks.RunAsync();
 await DescriptionSchemaChecks.RunAsync();
 await HeaderOverrideChecks.RunAsync();
+await RequestSnapshotChecks.RunAsync();
 await RequestSigningChecks.RunAsync();
 await AutoLoginChecks.RunAsync();
 await LanAccessChecks.RunAsync();

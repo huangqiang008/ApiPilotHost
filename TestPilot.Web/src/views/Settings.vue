@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ReusePanel from '../components/ReusePanel.vue'
 import Disclosure from '../components/Disclosure.vue'
 import { saveEnvironment as updateEnvironment, testLogin } from '../api/environments'
 import { apiDetail } from '../api/directory'
@@ -19,7 +20,7 @@ import {
   ElForm,
   ElInputNumber,
 } from 'element-plus'
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useWorkbench } from '../stores/workbench'
 import { useNotifications, askProjectName, confirmAction, showError } from '../composables/useNotifications'
 import { clone, json, statusText } from '../utils/display'
@@ -130,6 +131,38 @@ function pick(id: string) {
   const env = wb.workspace.environments.find((e) => e.id === id)
   if (env) form.value = edit(env)
 }
+watch(
+  () => wb.requiredRoles,
+  async (target) => {
+    if (!target || target.projectId !== wb.workspace.projectId) return
+    if (form.value.id !== target.environmentId) {
+      const existing = wb.workspace.environments.find((e) => e.id === form.value.id)
+      if (
+        (!existing || json(form.value) !== json(edit(existing))) &&
+        !(await confirmAction('切换环境会放弃当前环境草稿，是否继续？', '切换环境'))
+      ) {
+        wb.requiredRoles = undefined
+        return
+      }
+      if (wb.requiredRoles !== target || wb.workspace.projectId !== target.projectId) return
+      pick(target.environmentId)
+    }
+    if (form.value.id !== target.environmentId) return
+    for (const role of target.roles) {
+      if (form.value.roles.some((r) => r.role.toLowerCase() === role.toLowerCase())) continue
+      form.value.roles.push({
+        role,
+        headerName: 'token',
+        prefix: '',
+        token: '',
+        account: { ...loginAccount(), automatic: form.value.mode === 'auto' },
+      })
+    }
+    await nextTick()
+    document.getElementById('role-credentials')?.scrollIntoView({ block: 'start' })
+  },
+  { immediate: true },
+)
 async function saveEnvironment(testRole?: string) {
   const e = form.value
   const headers = JSON.parse(e.headers),
@@ -199,6 +232,10 @@ async function saveEnvironment(testRole?: string) {
     await updateEnvironment(e.id, e.projectId, e.revision, data)
     await wb.load()
     pick(e.id)
+    if (wb.requiredRoles?.projectId === e.projectId && wb.requiredRoles.environmentId === e.id) {
+      wb.requiredRoles = undefined
+      await wb.navigate('plans', 'inputs')
+    }
     toast('环境已保存')
   } finally {
     busy.value = false
@@ -439,6 +476,11 @@ async function createProject() {
       </div>
     </el-form>
   </el-card>
+  <ReusePanel
+    v-if="wb.workspace.environments.some((e) => e.id === form.id)"
+    :project-id="wb.workspace.projectId"
+    :environment-id="form.id"
+  />
   <h3>最近执行任务</h3>
   <p v-for="e in wb.workspace.executions.slice(0, 6)" :key="e.id">
     {{ e.name }} · {{ statusText(e.status) }}

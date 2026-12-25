@@ -2,13 +2,13 @@ using System.Text.Json.Nodes;
 
 namespace TestPilot.Api.Services.Preparations;
 
-internal sealed class PreparationService(IPlanningRepository store) : IPreparationService
+internal sealed partial class PreparationService(IPlanningRepository store) : IPreparationService
 {
     /// <summary>在传入计划上应用环境、输入和可选的步骤角色，再校验文件和计划结构。</summary>
     /// <remarks>此方法先修改对象再校验。调用方应传入工作区写入副本，并将异常传出写回调以放弃整次提交。</remarks>
     private static void ApplyPreparation(TestPilotPlan plan, string revision, string environmentId, Dictionary<string, JsonNode?> values, TestPilotWorkspace workspace,
         Dictionary<string, string>? authRoles = null, List<TestPilotDataRow>? rows = null, int? rowsVersion = null,
-        bool confirmConversion = false)
+        bool confirmConversion = false, string[]? inherit = null)
     {
         if (revision != RevisionHash.Plan(workspace.ProjectId, plan)) throw new InvalidOperationException("计划已被智能体或其他页面修改，请刷新后重新填写：" + plan.Name);
         if (rows != null)
@@ -39,11 +39,15 @@ internal sealed class PreparationService(IPlanningRepository store) : IPreparati
             }
         }
         plan.EnvironmentId = environmentId;
+        if (inherit?.Any(name => string.IsNullOrEmpty(name) || !values.TryGetValue(name, out var value) ||
+            value != null || plan.Profile?.Parameters.ContainsKey(name) != true) == true)
+            throw new ArgumentException("仅可恢复已有绑定的空参数。");
         // 未提交的参数保留原值，显式提交 null 才会清空。集中准备页靠这个区别保留已上传文件。
         foreach (var parameter in plan.Parameters) if (values.TryGetValue(parameter.Name, out var value))
         {
             if (value is JsonObject marker && marker["storedFile"]?.ToString() == "true" && !marker.ContainsKey("base64") &&
                 parameter.Value is JsonObject old && old.ContainsKey("base64") && marker["fileName"]?.ToString() == old["fileName"]?.ToString()) continue;
+            if (value == null && inherit?.Contains(parameter.Name) != true) plan.Profile?.Parameters.Remove(parameter.Name);
             parameter.Value = value?.DeepClone();
         }
         foreach (var parameter in plan.Parameters.Where(p => p.Value is not null && (p.Type == "file" || p.Value is JsonObject obj && obj.ContainsKey("base64") && obj.ContainsKey("fileName")))) TestPilotRunner.ValidateFileValues(parameter.Value);
@@ -71,7 +75,7 @@ internal sealed class PreparationService(IPlanningRepository store) : IPreparati
             TestPilotRunner.InheritedHeaders(plan, workspace.Environments.FirstOrDefault(e => e.Id == plan.EnvironmentId), workspace.Apis),
             TestPilotCompactPolicy.Unsupported(plan), TestPilotRunner.ValidateForExecution(plan, workspace),
             plan.Design?.PendingConfirmations ?? new(),
-            ParameterSources(plan, workspace), plan.DataRowsVersion, plan.DataRows)));
+            ParameterSources(plan, workspace), plan.DataRowsVersion, plan.DataRows, TestPilotRunner.Origins(plan, workspace))));
 
     // 参数类型推断只需要占位符所在的结构和请求模型，不向集中准备页发送实际请求值。
     private static IEnumerable<ParameterSourceDto> ParameterSources(TestPilotPlan plan, TestPilotWorkspace workspace)
@@ -172,7 +176,7 @@ internal sealed class PreparationService(IPlanningRepository store) : IPreparati
                 if (((request.AuthRoles.Count > 0 || request.DataRows != null) && request.EnvironmentRevision is null) ||
                     (request.EnvironmentRevision is not null && request.EnvironmentRevision != RevisionHash.Environment(workspace)))
                     throw new InvalidOperationException("环境配置已变化，请刷新后重新选择执行角色。");
-                ApplyPreparation(plan, request.Revision, request.EnvironmentId, request.Values, workspace, request.AuthRoles, request.DataRows, request.DataRowsVersion, request.ConfirmConversion);
+                ApplyPreparation(plan, request.Revision, request.EnvironmentId, request.Values, workspace, request.AuthRoles, request.DataRows, request.DataRowsVersion, request.ConfirmConversion, request.InheritParameters);
                 return SinglePreparation(workspace, plan);
             }, ct);
             return result;

@@ -8,7 +8,16 @@ namespace TestPilot.Api.Models.Plans;
 public sealed class TestPilotPlan
 {
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? IdentityConfirmation { get; set; }
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public ProfileBinding? Profile { get; set; }
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public SetupTemplate? SetupTemplate { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public TemplateCopy? TemplateCopy { get; set; }
+
 
     internal TestPilotPlan WithParameters(List<TestPilotPlanParameter> parameters)
     {
@@ -20,6 +29,7 @@ public sealed class TestPilotPlan
     internal TestPilotPlan WithoutFileContents()
     {
         var copy = (TestPilotPlan)MemberwiseClone();
+        copy.IdentityConfirmation = null;
         copy.Parameters = Parameters.Select(p => p.WithoutFileContents()).ToList();
         return copy;
     }

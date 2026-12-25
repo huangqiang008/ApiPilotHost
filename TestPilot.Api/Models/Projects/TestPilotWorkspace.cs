@@ -7,6 +7,15 @@ namespace TestPilot.Api.Models.Projects;
 /// </summary>
 public sealed class TestPilotWorkspace
 {
+    internal List<SharedProfile> Profiles { get; set; } = [];
+
+    internal TestPilotWorkspace WithEnvironment(TestPilotEnvironment environment)
+    {
+        var copy = (TestPilotWorkspace)MemberwiseClone();
+        copy.Environments = Environments.Select(e => e.Id == environment.Id ? environment : e).ToList();
+        return copy;
+    }
+
     /// <summary>工作台只返回脱敏文件元数据和近期摘要。调用方在数据库会话内构造视图。</summary>
     internal TestPilotWorkspace DashboardView()
     {

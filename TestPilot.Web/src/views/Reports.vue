@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import InputOrigins from '../components/InputOrigins.vue'
+import type { Origin, Run } from '../types/results'
 import RegressionPanel from '../components/RegressionPanel.vue'
 import DetailHeader from '../components/DetailHeader.vue'
 import { Download, List, Tickets } from '@element-plus/icons-vue'
@@ -10,14 +12,30 @@ import { confirmAction } from '../composables/useNotifications'
 import { validateRows, startExecution } from '../api/executions'
 import { getPreparation } from '../api/preparations'
 import { ElButton, ElCheckbox } from 'element-plus'
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useWorkbench } from '../stores/workbench'
 import { json, dateText, environmentText, tone, runStatus, statusText } from '../utils/display'
 import RoleBadge from '../components/RoleBadge.vue'
+import RequestDetails from '../components/RequestDetails.vue'
 const wb = useWorkbench()
 const run = computed(() => wb.run)
 const filter = ref('')
 const onlyIssues = ref(false)
+const targetStep = ref<Run['steps'][number]>()
+const reveal = ref(0)
+async function locateUpstream(origin: Origin) {
+  const target = run.value?.steps.find(
+    (step) => step.stepId === origin.sourceStep && step.dataRowId === origin.rowId,
+  )
+  if (!target) return
+  onlyIssues.value = false
+  await nextTick()
+  targetStep.value = target
+  reveal.value++
+  await nextTick()
+  const index = visibleSteps.value.indexOf(target)
+  document.getElementById('report-step-' + index)?.scrollIntoView({ block: 'start' })
+}
 watch(
   () => run.value?.id,
   () => {
@@ -31,6 +49,30 @@ const visibleSteps = computed(
       (s) => (!filter.value || s.dataRowId === filter.value) && (!onlyIssues.value || !s.passed),
     ) ?? [],
 )
+type StepResult = Run['steps'][number]
+function groups(s: StepResult) {
+  if (
+    s.assertionGroups &&
+    (s.checklist?.some((c) => c.groupName) || s.assertionGroups.some((g) => g.pending))
+  )
+    return s.assertionGroups
+  return [{ name: '', indexes: s.assertions.map((_, i) => i), passed: 0, failed: 0, pending: 0 }]
+}
+function selectRow(s: StepResult) {
+  filter.value = s.dataRowId || ''
+  onlyIssues.value = false
+}
+function compare(s: StepResult) {
+  if (!s.stepId || !s.dataRowId || !s.checklist) return []
+  return run.value?.steps.filter((o) => o.stepId === s.stepId && o.dataRowId && o.checklist) ?? []
+}
+function columns(s: StepResult) {
+  return [...new Set(compare(s).flatMap((o) => o.assertionGroups?.map((g) => g.name) ?? []))]
+}
+function fraction(s: StepResult, name: string) {
+  const g = s.assertionGroups?.find((o) => o.name === name)
+  return !g ? '不适用' : g.pending === g.indexes.length ? '未执行' : g.passed + '/' + g.indexes.length
+}
 async function retry() {
   const report = run.value
   if (!report) return
@@ -143,6 +185,18 @@ const summary = computed(() => {
     </section>
     <p v-if="run.summaryOnly" class="muted">报告详情不可用，已保留执行摘要。</p>
     <template v-else>
+      <details v-if="run.unexecuted?.length" class="card">
+        <summary>未执行步骤 {{ run.unexecuted.length }}</summary>
+        <template v-for="step in run.unexecuted" :key="JSON.stringify([step.rowId, step.stepId])">
+          <p v-if="!filter || filter === step.rowId">
+            {{ step.rowId }} · {{ step.stepId }} · {{ step.checklist.length }} 项未执行
+            <span v-for="check in step.checklist" :key="check.index">
+              · {{ check.groupName || '未分组' }} #{{ check.index + 1 }}
+              {{ check.pointIds.join('、') }} {{ check.sourceIds.join('、') }}
+            </span>
+          </p>
+        </template>
+      </details>
       <section class="card run-summary">
         <h2 class="card-heading">
           <el-icon><Tickets /></el-icon>
@@ -172,6 +226,8 @@ const summary = computed(() => {
           v-for="(s, i) in visibleSteps"
           :key="run.id + filter + i"
           class="run-step"
+          :id="'report-step-' + i"
+          :reveal="targetStep === s ? reveal : 0"
           :open="!s.passed && !s.skipped"
         >
           <template #title>
@@ -186,17 +242,68 @@ const summary = computed(() => {
           </template>
           <p class="muted">{{ s.method }} {{ s.url }}</p>
           <p v-if="s.error" class="fail step-error">{{ s.error }}</p>
-          <p v-for="(a, j) in s.assertions" :key="j" :class="a.passed ? 'pass' : 'fail'">
-            {{ a.passed ? '✓' : '×' }} {{ a.message || '响应检查' }} ·
-            <span v-if="a.kind === 'responseSchema'">{{ a.error || '结构符合声明' }}</span>
-            <template v-else>
-              <span v-if="a.kind">
-                {{ a.path || a.kind }} {{ a.operator }} · 预期 {{ json(a.expected) }} ·
-              </span>
-              {{ a.error || '实际值：' + json(a.actual) }}
-            </template>
-          </p>
-          <pre>{{ json(s.responseBody) }}</pre>
+          <RequestDetails v-if="s.request" :step="s" />
+          <InputOrigins :origins="s.origins" link-steps @locate="locateUpstream" />
+          <small v-if="!s.origins" class="muted">参数来源当次未记录</small>
+          <details v-if="compare(s).length > 1">
+            <summary>按步骤比较 · {{ s.name }}</summary>
+            <div style="overflow-x: auto">
+              <table class="comparison">
+                <thead>
+                  <tr>
+                    <th>数据组</th>
+                    <th v-for="n in columns(s)" :key="n">{{ n }}</th>
+                    <th>步骤结果</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="o in compare(s)" :key="o.dataRowId">
+                    <td>
+                      <el-button
+                        link
+                        @click="selectRow(o)"
+                      >
+                        {{ o.dataRowName }}
+                      </el-button>
+                    </td>
+                    <td v-for="n in columns(s)" :key="n">{{ fraction(o, n) }}</td>
+                    <td :class="o.passed ? 'pass' : 'fail'">
+                      {{ o.skipped ? '跳过' : o.passed ? '通过' : o.error || '失败' }}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </details>
+          <template v-for="(g, gi) in groups(s)" :key="gi">
+            <h4 v-if="g.name">
+              {{ g.name }} · 通过 {{ g.passed }} · 失败 {{ g.failed }} · 未执行 {{ g.pending }}
+            </h4>
+            <div v-for="j in g.indexes" :key="j">
+              <small v-if="s.checklist?.[j]?.pointIds.length">
+                测试点 {{ s.checklist[j].pointIds.join('、') }}
+                <span v-if="s.checklist[j].sourceIds.length">
+                  · 用例 {{ s.checklist[j].sourceIds.join('、') }}
+                </span>
+              </small>
+              <p v-if="!s.assertions[j]" class="muted">第 {{ j + 1 }} 项未执行</p>
+              <p v-for="a in [s.assertions[j]].filter(Boolean)" :key="j" :class="a.passed ? 'pass' : 'fail'">
+                {{ a.passed ? '✓' : '×' }} {{ a.message || '响应检查' }} ·
+                <span v-if="a.kind === 'responseSchema'">{{ a.error || '结构符合声明' }}</span>
+                <template v-else>
+                  <span v-if="a.kind">
+                    {{ a.path || a.kind }} {{ a.operator }} · 预期 {{ json(a.expected) }} ·
+                  </span>
+                  {{ a.error || '实际值：' + json(a.actual) }}
+                </template>
+              </p>
+            </div>
+          </template>
+          <template v-if="s.responseBody != null">
+            <strong>响应正文</strong>
+            <pre>{{ json(s.responseBody) }}</pre>
+          </template>
+          <p v-else-if="s.statusCode" class="muted">响应正文为空。</p>
         </Disclosure>
       </section>
     </template>
@@ -214,3 +321,19 @@ const summary = computed(() => {
     />
   </template>
 </template>
+
+<style scoped>
+.comparison {
+  width: 100%;
+  margin-block: 8px;
+  text-align: left;
+  border-collapse: collapse;
+}
+.comparison :is(th, td) {
+  padding: 8px;
+  border-bottom: 1px solid var(--el-border-color-light);
+}
+summary {
+  cursor: pointer;
+}
+</style>

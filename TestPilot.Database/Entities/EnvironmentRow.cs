@@ -25,6 +25,9 @@ public sealed class EnvironmentRow
     [SugarColumn(ColumnName = "variables_json", ColumnDataType = "text", ColumnDescription = "环境变量 JSON")]
     public string VariablesJson { get; set; } = "{}";
 
+    [SugarColumn(ColumnName = "private_file", Length = 384, IsNullable = true)]
+    public string? PrivateFile { get; set; }
+
     [SugarColumn(ColumnName = "pos", ColumnDescription = "环境顺序")]
     public int Pos { get; set; }
 }

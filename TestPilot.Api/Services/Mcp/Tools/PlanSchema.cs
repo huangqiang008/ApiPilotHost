@@ -5,6 +5,7 @@ internal static class PlanSchema
     private static object AssertionList() => new { type = "array", items = new { type = "object", properties = new {
                     kind = new { type = "string", description = "全文 contains 需非空字符串 expected，equals/contains 表示命中，notEquals 表示未命中。jsonPath 支持 $、$.字段及 $.数组[0]，缺路径失败。断言和提取可用 $.data[?name={{label}}][0].code 按参数或前序提取值精确筛选。arrayLength 检查数组长度，expected 为非负整数。", @enum = new[] { "httpStatus", "jsonPath", "contains" } },
                     path = new { type = "string" }, @operator = new { type = "string", @enum = new[] { "equals", "notEquals", "exists", "contains", "greaterThan", "arrayLength" } },
+                    groupName = new { type = "string", minLength = 1, maxLength = 40, description = "按用例预期分组。仅标题，不填凭据或实际值，保持原断言下标。" },
                     expected = new { description = "断言期望值，可为任意 JSON 值" }, message = new { type = "string" }
                 }, required = new[] { "kind", "operator" }, additionalProperties = false } };
 
@@ -21,6 +22,12 @@ internal static class PlanSchema
     /// <remarks>只列出现用字段，避免历史数据行、人工步骤等兼容模型进入工具契约。</remarks>
     internal static object CompactPlanSchema() => new { type = "object", properties = new { id = new { type = "string" }, name = new { type = "string" }, category = new { type = "string", minLength = 1, maxLength = 60, description = "根据当前项目代码及风险确定的测试大分类，自由命名，不限固定目录" }, description = new { type = "string" }, environmentId = new { type = "string" }, source = new { type = "string" },
             useSetupFrom = new { type = "string", description = "新计划复用本环境来源计划 ID。仅提交业务步骤，预览后确认展开；同名参数在目标中赋值" },
+            profile = new { type = "object", properties = new {
+                projectId = new { type = "string" }, environmentId = new { type = "string" },
+                id = new { type = "string" }, version = new { type = "integer", minimum = 1 },
+                parameters = new { type = "object", additionalProperties = new { type = "string" } },
+                useRole = new { type = "boolean" }
+            }, required = new[] { "projectId", "environmentId", "id", "version", "parameters", "useRole" }, additionalProperties = false },
             setupTemplate = new { type = "object", properties = new { name = new {type="string"}, lastStepId = new {type="string"} },
                 required = new[] {"name","lastStepId"}, additionalProperties = false },
             parameters = new { type = "array", items = new { type = "object", properties = new {

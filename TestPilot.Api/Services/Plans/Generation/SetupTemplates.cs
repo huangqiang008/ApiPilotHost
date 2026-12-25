@@ -3,10 +3,10 @@ using System.Text.Json;
 namespace TestPilot.Api.Services.Plans.Generation;
 
 // 模板随来源计划保存。复用时复制前置步骤和对应的清理，运行时没有跨计划引用。
-internal static class SetupTemplates
+internal static partial class SetupTemplates
 {
     internal static object List(TestPilotWorkspace w) => w.Plans.Where(p => p.SetupTemplate != null)
-        .Select(p => new { p.Id, p.Name, p.EnvironmentId, p.SetupTemplate, p.NeedsReview });
+        .Select(p => new { p.Id, p.Name, p.EnvironmentId, p.SetupTemplate, p.NeedsReview, version = Describe(p).Version });
 
     private static (List<TestPilotStep> Setup, List<TestPilotStep> Cleanup) Parts(TestPilotPlan source)
     {
@@ -53,5 +53,11 @@ internal static class SetupTemplates
             if (param == null) target.Parameters.Add(p.WithValue(null));
             else if (param.Type != p.Type) throw new ArgumentException($"模板参数 {p.Name} 类型不匹配。");
         }
+        var description = Describe(source);
+        target.TemplateCopy = description with
+        {
+            TargetParameters = target.Parameters.Where(p => description.Parameters.Keys.Contains(p.Name, StringComparer.OrdinalIgnoreCase))
+                .ToDictionary(p => p.Name, p => Hash(p.WithValue(null)))
+        };
     }
 }

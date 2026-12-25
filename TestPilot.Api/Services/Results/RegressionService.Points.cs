@@ -2,7 +2,7 @@ namespace TestPilot.Api.Services.Results;
 
 internal sealed partial class RegressionService
 {
-    internal sealed record CheckEvidence(string PlanId, string Plan, string? RunId, string? RowId, string StepId, int AssertionIndex, string Status, string? Reason);
+    internal sealed record CheckEvidence(string PlanId, string Plan, string? RunId, string? RowId, string StepId, int AssertionIndex, string Status, string? Reason, string? GroupName);
     internal sealed record PointResult(string GenerationId, TestPoint Point, string Status, List<CheckEvidence> Evidence);
 
     private async Task<object> PointsAsync(TestPilotWorkspace w, string? generationId, CancellationToken ct)
@@ -27,7 +27,7 @@ internal sealed partial class RegressionService
                 if (rows.Count == 0) rows.Add(null);
                 foreach (var row in rows)
                 {
-                    string? reason = null;
+                    string? reason = null, groupName = null;
                     var status = "not_run";
                     if (state.Errors.Count > 0 || row != null && !plan.DataRows.Any(r => r.Id == row && r.Enabled))
                     { status = "blocked"; reason = state.Errors.FirstOrDefault() ?? "数据组已停用"; }
@@ -39,10 +39,11 @@ internal sealed partial class RegressionService
                     else if (run.Steps.Find(s => s.StepId == check.StepId && s.DataRowId == row) is { Skipped: false } step)
                     {
                         var assertion = step.Assertions.ElementAtOrDefault(check.AssertionIndex);
+                        groupName = assertion?.GroupName;
                         status = assertion?.Passed == true && step.Passed ? "passed" : "failed";
                         reason = assertion?.Error ?? step.Error;
                     }
-                    list.Add(new(plan.Id, plan.Name, state.RunId, row, check.StepId, check.AssertionIndex, status, reason));
+                    list.Add(new(plan.Id, plan.Name, state.RunId, row, check.StepId, check.AssertionIndex, status, reason, groupName));
                 }
             }
         }

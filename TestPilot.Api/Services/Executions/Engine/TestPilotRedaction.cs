@@ -36,62 +36,76 @@ public sealed partial class TestPilotRunner
         if (step.LoginToken is { } token && !secrets.Contains(token))
             secrets = [token, .. secrets];
         step.LoginToken = null;
+        var stepSecrets = step.RequestSecrets is { Length: > 0 } extra
+            ? extra.Concat(secrets).Distinct().OrderByDescending(s => s.Length).ToArray() : secrets;
+        step.RequestSecrets = null;
         if (step.Url.Length > 0 && Uri.TryCreate(step.Url, UriKind.Absolute, out var uri))
         {
             var builder = new UriBuilder(uri);
             if (!string.IsNullOrEmpty(builder.UserName)) builder.UserName = "***";
             if (!string.IsNullOrEmpty(builder.Password)) builder.Password = "***";
+            if (step.Request?["path"] is JsonObject path)
+                foreach (var (key, node) in path)
+                {
+                    var value = node?.ToString();
+                    if (string.IsNullOrEmpty(value)) continue;
+                    var safe = SensitiveRequestName(key) ? "***" : Mask(value, stepSecrets);
+                    if (safe != value) builder.Path = builder.Path.Replace(Uri.EscapeDataString(value), "***", StringComparison.Ordinal);
+                }
             var parts = builder.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries)
                 .Select(part =>
                 {
                     var split = part.Split('=', 2);
                     var key = WebUtility.UrlDecode(split[0]);
-                    return SensitiveNames.Contains(key) ? split[0] + "=***" : part;
+                    var value = split.Length == 2 ? WebUtility.UrlDecode(split[1]) : "";
+                    return SensitiveRequestName(key) || Mask(value, stepSecrets) != value ? split[0] + "=***" : part;
                 });
             builder.Query = string.Join("&", parts);
             step.Url = builder.Uri.ToString();
         }
-        step.Url = Mask(step.Url, secrets);
-        if (step.Error != null) step.Error = Mask(step.Error, secrets);
+        step.Url = Mask(step.Url, stepSecrets);
+        if (step.Request != null) step.Request = RedactNode(step.Request, stepSecrets, request: true)!.AsObject();
+        if (step.Error != null) step.Error = Mask(step.Error, stepSecrets);
         if (step.ResponseBody is { } response)
         {
-            var redacted = RedactNode(JsonNode.Parse(response.GetRawText()), secrets);
+            var redacted = RedactNode(JsonNode.Parse(response.GetRawText()), stepSecrets);
             step.ResponseBody = redacted?.AsJsonElement().Clone();
         }
         for (var assertionIndex = 0; assertionIndex < step.Assertions.Count; assertionIndex++)
         {
             var assertion = step.Assertions[assertionIndex];
+            if (assertion.GroupName != null) assertion.GroupName = Mask(assertion.GroupName, stepSecrets);
             if (assertion.Path?.Split('.', '[', ']').Any(SensitiveNames.Contains) == true)
             {
                 assertion.Actual = assertion.Expected = JsonSerializer.SerializeToElement("***");
                 continue;
             }
             if (assertion.Expected is { } expected)
-                assertion.Expected = RedactNode(JsonNode.Parse(expected.GetRawText()), secrets)?.AsJsonElement();
+                assertion.Expected = RedactNode(JsonNode.Parse(expected.GetRawText()), stepSecrets)?.AsJsonElement();
             if (assertion.Actual is { } actual)
             {
-                var redacted = RedactNode(JsonNode.Parse(actual.GetRawText()), secrets);
+                var redacted = RedactNode(JsonNode.Parse(actual.GetRawText()), stepSecrets);
                 assertion.Actual = redacted?.AsJsonElement().Clone();
             }
         }
         return secrets;
     }
 
-    private static JsonNode? RedactNode(JsonNode? node, string[] secrets)
+    private static JsonNode? RedactNode(JsonNode? node, string[] secrets, bool request = false)
     {
         if (node is JsonObject obj)
         {
             var clone = new JsonObject();
             foreach (var pair in obj)
-                clone[pair.Key] = SensitiveNames.Contains(pair.Key)
+                clone[pair.Key] = (request ? SensitiveRequestName(pair.Key) || pair.Key.Equals("base64", StringComparison.OrdinalIgnoreCase) : SensitiveNames.Contains(pair.Key))
                     ? JsonValue.Create("***")
-                    : RedactNode(pair.Value, secrets);
+                    : RedactNode(pair.Value, secrets, request);
             return clone;
         }
         if (node is JsonArray array)
         {
             var clone = new JsonArray();
-            foreach (var item in array) clone.Add(RedactNode(item, secrets));
+            foreach (var item in array) clone.Add(RedactNode(item, secrets, request));
             return clone;
         }
         if (node is JsonValue value && value.TryGetValue<string>(out var text)) return JsonValue.Create(Mask(text, secrets));

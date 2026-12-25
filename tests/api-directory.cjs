@@ -19,6 +19,8 @@ for (let i = 0; i < 55; i++) {
     },
   }
 }
+paths['/api/v1/Orders/54'].get.description = '按订单编号查询订单详情，包含商品明细及配送信息。'.repeat(12)
+paths['/api/v1/Orders/53'].get.description = '按订单编号查询订单详情，包含商品明细及配送信息。\n订单不存在时返回空结果。'
 paths['/other'] = {
   post: {
     tags: ['Other'],
@@ -91,6 +93,28 @@ async function run() {
     assert.equal(await entries.evaluateAll(rows => new Set(rows.map(r => r.dataset.api)).size), 55)
     await entries.nth(54).click()
     await page.locator('#main .route').getByText('/api/v1/Orders/54', { exact: true }).waitFor()
+    const description = page.locator('#api-description')
+    const toggle = page.locator('button[aria-controls="api-description"]')
+    const visibleLines = () => description.evaluate(el =>
+      Math.round(el.clientHeight / parseFloat(getComputedStyle(el).lineHeight)))
+    await toggle.waitFor()
+    assert.equal(await toggle.innerText(), '展开')
+    assert.equal(await visibleLines(), 2)
+    await toggle.click()
+    assert.equal(await toggle.innerText(), '收起')
+    assert.ok(await visibleLines() > 2)
+    await toggle.click()
+    assert.equal(await visibleLines(), 2)
+    await entries.nth(53).click()
+    await page.locator('#main .route').getByText('/api/v1/Orders/53', { exact: true }).waitFor()
+    assert.equal(await visibleLines(), 2)
+    assert.equal(await toggle.count(), 0)
+    await page.setViewportSize({ width: 320, height: 844 })
+    await toggle.waitFor()
+    await toggle.click()
+    assert.ok(await visibleLines() > 2)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await toggle.waitFor({ state: 'hidden' })
     const search = page.locator('#search')
     await search.fill('上传文件')
     await page.locator('[data-api="POST:/other"]').click()

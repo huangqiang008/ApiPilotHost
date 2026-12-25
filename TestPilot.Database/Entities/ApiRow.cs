@@ -32,8 +32,8 @@ public sealed class ApiRow
     [SugarColumn(ColumnName = "pos", ColumnDescription = "排序")]
     public int Pos { get; set; }
 
-    [SugarColumn(ColumnName = "spec_json", ColumnDataType = "text", ColumnDescription = "完整接口定义及说明")]
-    public string SpecJson { get; set; } = "";
+    [SugarColumn(ColumnName = "spec_file", Length = 384, ColumnDescription = "完整接口定义及说明")]
+    public string SpecFile { get; set; } = "";
 
     [SugarColumn(ColumnName = "synced_at", IsNullable = true, ColumnDescription = "最近同步")]
     public DateTime? SyncedAt { get; set; }

@@ -1,5 +1,5 @@
 -- TestPilot | MySQL 8.4 | 仅用于已选中的空库；不会删除或覆盖已有表。
--- v5 附件和接口目录使用自增主键，凭据和附件明文保存，文件引用使用相对路径。时间均由应用写入 UTC。
+-- v6 文件引用使用相对路径，单环境可变配置合计超过 4096 字节时外置加密。时间均由应用写入 UTC。
 SET NAMES utf8mb4;
 
 -- 01 项目
@@ -10,8 +10,8 @@ CREATE TABLE `av_project` (
   `source_path` VARCHAR(1024) NULL COMMENT '源码或项目文件路径',
   `pos` INT UNSIGNED NOT NULL DEFAULT 0 COMMENT '项目顺序',
   `catalog_initialized` TINYINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '已初始化或主动清空',
-  `schemas_json` LONGTEXT NULL COMMENT '当前模型集合',
-  `scan_json` LONGTEXT NULL COMMENT '最近扫描差异',
+  `schemas_file` VARCHAR(384) CHARACTER SET ascii COLLATE ascii_bin NULL COMMENT '当前模型集合',
+  `scan_file` VARCHAR(384) CHARACTER SET ascii COLLATE ascii_bin NULL COMMENT '最近扫描差异',
   `design_revision` BIGINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '计划、接口或生成记录变化时递增',
   `environment_revision` BIGINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '环境或角色变更时递增',
   `created_at` DATETIME(6) NOT NULL COMMENT '创建时间',
@@ -28,7 +28,7 @@ CREATE TABLE `av_workspace` (
   `singleton_id` TINYINT UNSIGNED NOT NULL COMMENT '固定为1',
   `default_project_id` BIGINT UNSIGNED NULL COMMENT '默认项目，个人选择保存在会话',
   `mcp_enabled` TINYINT UNSIGNED NOT NULL DEFAULT 0 COMMENT 'MCP开关',
-  `schema_version` INT UNSIGNED NOT NULL DEFAULT 5 COMMENT '表结构版本',
+  `schema_version` INT UNSIGNED NOT NULL DEFAULT 6 COMMENT '表结构版本',
   PRIMARY KEY (`singleton_id`),
   KEY `ix_default_project_id` (`default_project_id`),
   CONSTRAINT `fk_workspace_default_project_id` FOREIGN KEY (`default_project_id`) REFERENCES `av_project` (`project_id`) ON DELETE SET NULL,
@@ -81,7 +81,7 @@ CREATE TABLE `av_api` (
   `name` VARCHAR(255) NOT NULL COMMENT '列表展示名称',
   `group_name` VARCHAR(255) NOT NULL COMMENT '分组',
   `pos` INT UNSIGNED NOT NULL COMMENT '排序',
-  `spec_json` LONGTEXT NOT NULL COMMENT '完整接口定义及说明',
+  `spec_file` VARCHAR(384) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '完整接口定义及说明',
   `synced_at` DATETIME(6) NULL COMMENT '最近同步',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_av_api_project_id` (`project_id`, `id`),
@@ -95,8 +95,9 @@ CREATE TABLE `av_environment` (
   `environment_id` VARCHAR(128) NOT NULL COMMENT '环境ID',
   `name` VARCHAR(255) NOT NULL COMMENT '环境名',
   `base_url` VARCHAR(1024) NOT NULL COMMENT '服务地址',
-  `headers_json` LONGTEXT NOT NULL COMMENT '请求头 JSON',
-  `variables_json` LONGTEXT NOT NULL COMMENT '环境变量 JSON',
+  `private_file` VARCHAR(384) CHARACTER SET ascii COLLATE ascii_bin NULL COMMENT '受保护环境配置的相对路径',
+  `headers_json` TEXT NOT NULL COMMENT '请求头 JSON',
+  `variables_json` TEXT NOT NULL COMMENT '环境变量 JSON',
   `pos` INT UNSIGNED NOT NULL COMMENT '环境顺序',
   PRIMARY KEY (`project_id`, `environment_id`),
   KEY `ix_project_id_pos` (`project_id`, `pos`),
@@ -111,7 +112,7 @@ CREATE TABLE `av_role_credential` (
   `role_name` VARCHAR(80) NOT NULL COMMENT '原始角色名',
   `header_name` VARCHAR(128) NOT NULL COMMENT '认证头名称',
   `prefix` VARCHAR(100) NOT NULL COMMENT '认证前缀，保留尾部空格',
-  `token` LONGTEXT NOT NULL COMMENT '角色令牌原文',
+  `token` TEXT NOT NULL COMMENT '角色令牌原文',
   `pos` INT UNSIGNED NOT NULL COMMENT '角色顺序',
   PRIMARY KEY (`project_id`, `environment_id`, `role_key`),
   CONSTRAINT `fk_role_credential_project_id` FOREIGN KEY (`project_id`) REFERENCES `av_project` (`project_id`) ON DELETE RESTRICT,
@@ -300,7 +301,7 @@ CREATE TABLE `av_latest_result` (
 CREATE TABLE `av_execution_scope` (
   `project_id` BIGINT UNSIGNED NOT NULL COMMENT '所属项目',
   `scope_id` VARCHAR(160) NOT NULL COMMENT '运行、任务、检查点、最近完整结果、批次或批次条目标识',
-  `scope_json` LONGTEXT NOT NULL COMMENT '冻结的版本和选择范围、组状态或采集摘要',
+  `scope_file` VARCHAR(384) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '冻结的版本和选择范围、组状态或采集摘要',
   `coverage_file` VARCHAR(384) CHARACTER SET ascii COLLATE ascii_bin NULL COMMENT '批次原始报告与源码行详情的相对路径',
   `expires_at` DATETIME(6) NULL COMMENT '采集详情到期时间',
   PRIMARY KEY (`project_id`, `scope_id`),
@@ -323,7 +324,7 @@ CREATE TABLE `av_request_signing` (
 CREATE TABLE `av_environment_auth` (
   `project_id` BIGINT UNSIGNED NOT NULL COMMENT '所属项目',
   `environment_id` VARCHAR(128) NOT NULL COMMENT '环境ID',
-  `auth_json` LONGTEXT NOT NULL COMMENT '公共认证开关、免认证接口、登录规则及各身份登录参数，不含运行时令牌',
+  `auth_json` TEXT NOT NULL COMMENT '公共认证开关、免认证接口、登录规则及各身份登录参数，不含运行时令牌',
   PRIMARY KEY (`project_id`, `environment_id`),
   CONSTRAINT `fk_auth_environment` FOREIGN KEY (`project_id`, `environment_id`) REFERENCES `av_environment` (`project_id`, `environment_id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin ROW_FORMAT=DYNAMIC COMMENT='执行环境认证配置';
@@ -332,7 +333,19 @@ CREATE TABLE `av_environment_auth` (
 CREATE TABLE `av_signing_script` (
   `project_id` BIGINT UNSIGNED NOT NULL COMMENT '所属项目',
   `environment_id` VARCHAR(128) NOT NULL COMMENT '环境ID',
-  `script_json` LONGTEXT NOT NULL COMMENT '脚本源码、请求头名称和排除路径后缀',
+  `script_json` TEXT NOT NULL COMMENT '脚本源码、请求头名称和排除路径后缀',
   PRIMARY KEY (`project_id`, `environment_id`),
   CONSTRAINT `fk_script_signing` FOREIGN KEY (`project_id`, `environment_id`) REFERENCES `av_request_signing` (`project_id`, `environment_id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin ROW_FORMAT=DYNAMIC COMMENT='执行环境动态请求头脚本';
+
+-- 20 共享配置版本。绑定记录保存在计划中，历史版本独立保留。
+CREATE TABLE `av_profile` (
+  `project_id` BIGINT UNSIGNED NOT NULL,
+  `environment_id` VARCHAR(128) NOT NULL,
+  `profile_id` VARCHAR(64) NOT NULL,
+  `version` INT NOT NULL,
+  `name` VARCHAR(80) NOT NULL,
+  `created_at` DATETIME(6) NOT NULL,
+  `profile_file` VARCHAR(384) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  PRIMARY KEY (`project_id`, `environment_id`, `profile_id`, `version`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin ROW_FORMAT=DYNAMIC COMMENT='共享配置版本';

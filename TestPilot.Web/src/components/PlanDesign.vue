@@ -41,9 +41,9 @@ const basis: Record<string, string> = {
     />
     <el-alert
       v-if="design.pendingConfirmations.length"
-      type="warning"
+      type="info"
       :closable="false"
-      title="以下业务规则待确认，暂不能执行"
+      title="计划记录的确认事项，当前状态见执行前检查"
       :description="design.pendingConfirmations.join('\n')"
     />
     <el-button v-if="generation" id="view-generation" @click="wb.selectGeneration(generation.id)">

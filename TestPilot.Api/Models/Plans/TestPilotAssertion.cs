@@ -7,6 +7,9 @@ namespace TestPilot.Api.Models.Plans;
 /// </summary>
 public sealed class TestPilotAssertion
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? GroupName { get; set => field = value?.Trim(); }
+
     /// <summary>httpStatus、jsonPath 或 contains。</summary>
     public string Kind { get; set; } = "jsonPath";
     /// <summary>断言路径，jsonPath 断言使用 JSON 点路径。</summary>

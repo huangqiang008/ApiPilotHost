@@ -29,6 +29,8 @@ public sealed partial class TestPilotStore
         if ((File.GetAttributes(Settings.ProjectDataRoot) & FileAttributes.ReparsePoint) != 0)
             throw new IOException("数据目录不能为链接。");
         database = Settings.Database;
+        using var lease = AcquireWriter(CancellationToken.None).GetAwaiter().GetResult();
+        UpgradeStorage();
         database.Initialize();
     }
 
@@ -131,8 +133,26 @@ public sealed partial class TestPilotStore
         return WriteAsync(state => write(Project(state, projectId).Workspace), ct, projectId: projectId);
     }
 
-    internal async Task<T> WriteAsync<T>(Func<TestPilotState, T> write, CancellationToken cancellationToken = default,
+    internal Task<T> WriteAsync<T>(Func<TestPilotState, T> write, CancellationToken cancellationToken = default,
         Func<T, bool>? shouldCommit = null, string? projectId = null, WriteScope scope = WriteScope.Full, bool touchWorkspace = true)
+        => WriteSession(session =>
+        {
+            var state = session.Load(false);
+            var result = write(state);
+            if (shouldCommit is not null && !shouldCommit(result)) return (result, false);
+            if (touchWorkspace) Project(state, projectId).Workspace.UpdatedAt = DateTimeOffset.UtcNow;
+            session.Save(state);
+            return (result, true);
+        }, cancellationToken, scope);
+
+    internal Task SaveCheckpointAsync(string projectId, string executionId, TestPilotRun checkpoint) =>
+        WriteSession(session =>
+        {
+            session.WriteCheckpoint(projectId, executionId, checkpoint);
+            return (true, true);
+        }, CancellationToken.None, WriteScope.History);
+
+    private async Task<T> WriteSession<T>(Func<Session, (T Result, bool Commit)> change, CancellationToken cancellationToken, WriteScope scope)
     {
         await gate.WaitAsync(cancellationToken);
         try
@@ -146,15 +166,13 @@ public sealed partial class TestPilotStore
             try
             {
                 var session = new Session(this, db, cancellationToken, scope, published);
-                var state = session.Load(false);
-                var result = write(state);
-                if (shouldCommit is not null && !shouldCommit(result))
+                var (result, commit) = change(session);
+                if (!commit)
                 {
                     db.Ado.RollbackTran();
+                    Session.RemoveFiles(published);
                     return result;
                 }
-                if (touchWorkspace) Project(state, projectId).Workspace.UpdatedAt = DateTimeOffset.UtcNow;
-                session.Save(state);
                 cancellationToken.ThrowIfCancellationRequested();
                 committing = true;
                 db.Ado.CommitTran();
@@ -178,14 +196,18 @@ public sealed partial class TestPilotStore
         {
             try { return File.Open(Path.Combine(Settings.ProjectDataRoot, "writer.lock"), FileMode.OpenOrCreate,
                 FileAccess.ReadWrite, FileShare.None); }
-            catch (IOException) when (attempt < 5) { await Task.Delay(25 * (attempt + 1), ct); }
+            catch (IOException) when (attempt < 5) { await Task.Delay(25 * (attempt + 1), ct).ConfigureAwait(false); }
         }
     }
 
     private static T Clone<T>(T value) where T : class
     {
         var json = JsonSerializer.SerializeToUtf8Bytes(value, JsonOptions);
-        return JsonSerializer.Deserialize<T>(json, JsonOptions)
+        var copy = JsonSerializer.Deserialize<T>(json, JsonOptions)
             ?? throw new InvalidDataException("无法复制 API 工作区状态。");
+        // 共享值不参与工作区对外序列化，但在内部预检、MCP 上下文和报告核对时仍需可用。
+        if (value is TestPilotWorkspace workspace && copy is TestPilotWorkspace view && workspace.Profiles.Count > 0)
+            view.Profiles = Clone(workspace.Profiles);
+        return copy;
     }
 }

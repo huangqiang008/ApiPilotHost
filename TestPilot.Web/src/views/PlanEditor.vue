@@ -34,6 +34,7 @@ const { clearMessage, toast } = useNotifications()
 const { id } = defineProps<{ id: string }>()
 const wb = useWorkbench(),
   epoch = wb.planTab?.epoch
+const clearedBindings = ref(new Set<string>())
 const baseline = shallowRef<Preparation>(),
   plan = ref<Plan>(),
   busy = ref(false),
@@ -99,6 +100,7 @@ function accept(result: Preparation) {
   if (epoch !== wb.planTab?.epoch || id !== wb.currentPlan) return false
   if (result.projectId !== wb.workspace.projectId || result.plan.id !== id)
     throw Error('项目或计划已切换，请刷新后重试')
+  clearedBindings.value.clear()
   baseline.value = result
   converting.value = false
   plan.value = clone(result.plan)
@@ -109,6 +111,14 @@ function accept(result: Preparation) {
 onMounted(async () => {
   accept(await getPreparation(id, wb.workspace.projectId))
 })
+async function openPreparation() {
+  if (
+    json(plan.value) !== json(baseline.value?.plan) &&
+    !(await confirmAction('离开将放弃未保存的修改，是否继续？', '去集中准备'))
+  )
+    return
+  wb.show('inputs')
+}
 async function save(execute = false) {
   const before = baseline.value,
     draft = plan.value
@@ -137,6 +147,11 @@ async function save(execute = false) {
     environmentRevision,
     environmentId: draft.environmentId,
     authRoles,
+    inheritParameters: draft.parameters
+      .filter(
+        (p) => p.value === null && draft.profile?.parameters[p.name] && !clearedBindings.value.has(p.name),
+      )
+      .map((p) => p.name),
     values: Object.fromEntries(draft.parameters.map((p) => [p.name, p.value])),
   }
   validateSize(payload, before)
@@ -175,7 +190,9 @@ async function save(execute = false) {
     busy.value = false
   }
 }
-function updateParameter(p: Parameter, value: unknown) {
+function updateParameter(p: Parameter, value: unknown, inherit = false) {
+  if (!inherit && value == null) clearedBindings.value.add(p.name)
+  else clearedBindings.value.delete(p.name)
   p.value = value
   notice.value = '参数已修改，尚未保存。保存输入后重新检查。'
 }
@@ -263,6 +280,7 @@ function updateRole(step: Step, value: string) {
         type="warning"
         title="当前计划需要整理后才能运行。原步骤和数据完整保留，不会跳过必要检查。"
       />
+      <el-button v-if="!notice" :disabled="busy" @click="openPreparation">集中准备并自动补齐</el-button>
     </div>
     <el-card shadow="never" class="card">
       <h2 class="card-heading">
@@ -281,20 +299,26 @@ function updateRole(step: Step, value: string) {
           </el-select>
         </el-form-item>
         <div id="parameter-fields">
-          <ParameterField
-            v-for="(p, i) in plan.parameters"
-            :key="p.name"
-            :index="i"
-            :field-path="`parameters.${i}.value`"
-            :parameter="p"
-            :sources="parameterSources"
-            :limits="baseline"
-            :inherited="baseline.inheritedHeaders[p.name]"
-            :environment-id="plan.environmentId"
-            :disabled="locked"
-            :environment-changed="plan.environmentId !== baseline.plan.environmentId"
-            @change="updateParameter(p, $event)"
-          />
+          <template v-for="(p, i) in plan.parameters" :key="p.name">
+            <div v-if="plan.profile?.parameters[p.name]" class="muted">
+              {{ p.name }} · 共享变量 {{ plan.profile.parameters[p.name] }} v{{ plan.profile.version }} ·
+              {{ clearedBindings.has(p.name) ? '保存后解除绑定' : p.value == null ? '继承中' : '计划值覆盖' }}
+              <el-button link :disabled="locked" @click="updateParameter(p, null, true)">恢复继承</el-button>
+              <el-button link :disabled="locked" @click="updateParameter(p, null)">清空待补</el-button>
+            </div>
+            <ParameterField
+              :index="i"
+              :field-path="`parameters.${i}.value`"
+              :parameter="p"
+              :sources="parameterSources"
+              :limits="baseline"
+              :inherited="baseline.inheritedHeaders[p.name]"
+              :environment-id="plan.environmentId"
+              :disabled="locked"
+              :environment-changed="plan.environmentId !== baseline.plan.environmentId"
+              @change="updateParameter(p, $event)"
+            />
+          </template>
           <p v-if="!plan.parameters.length" class="muted">没有需要填写的参数。</p>
         </div>
       </div>

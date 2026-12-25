@@ -26,11 +26,11 @@ public sealed class ProjectRow
     [SugarColumn(ColumnName = "catalog_initialized", ColumnDescription = "已初始化或主动清空")]
     public bool CatalogInitialized { get; set; }
 
-    [SugarColumn(ColumnName = "schemas_json", ColumnDataType = "text", IsNullable = true, ColumnDescription = "当前模型集合")]
-    public string? SchemasJson { get; set; }
+    [SugarColumn(ColumnName = "schemas_file", Length = 384, IsNullable = true, ColumnDescription = "当前模型集合")]
+    public string? SchemasFile { get; set; }
 
-    [SugarColumn(ColumnName = "scan_json", ColumnDataType = "text", IsNullable = true, ColumnDescription = "最近扫描差异")]
-    public string? ScanJson { get; set; }
+    [SugarColumn(ColumnName = "scan_file", Length = 384, IsNullable = true, ColumnDescription = "最近扫描差异")]
+    public string? ScanFile { get; set; }
 
     [SugarColumn(ColumnName = "design_revision", ColumnDescription = "计划、接口或生成记录变化时递增")]
     public long DesignRevision { get; set; }

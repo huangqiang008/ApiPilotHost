@@ -7,6 +7,11 @@ namespace TestPilot.Api.Models.Results;
 /// </summary>
 public sealed class TestPilotAssertionResult
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? GroupName { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? AssertionIndex { get; set; }
+
     public string? Kind { get; set; }
     public string? Path { get; set; }
     public string? Operator { get; set; }

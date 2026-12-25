@@ -95,6 +95,66 @@ module.exports=async function preparationChecks({page,api,context,save,plan,step
  await saveCount(23);await single(0).fill('42');await page.locator('#save-inputs').click();
  await page.getByText(/计划已被智能体或其他页面修改/).waitFor();
  assert.equal((await api(route)).plan.parameters[0].value,23);assert.equal(await single(0).inputValue(),'42');
+ // Publishing keeps plans pinned. Preview, cancel, then explicitly upgrade both from the preparation page.
+ const reuse=async request=>{
+  const body={projectId:list.projectId,environmentId:'local',planIds:[],...request};
+  const preview=await api('reuse','POST',body);
+  assert.ok((await api('reuse','POST',{...body,previewRevision:preview.revision})).saved);
+ };
+ const catalog=()=>api('reuse?projectId='+encodeURIComponent(list.projectId));
+ const draft={name:'准备公共配置',variables:{amount:2},headers:{}};
+ await reuse({action:'publish',draft});
+ const {id}=(await catalog()).profiles.find(p=>p.name===draft.name);
+ await reuse({action:'bind',id,version:1,planIds:[a,b],parameters:{count:'amount'}});
+ await reuse({action:'publish',id,version:1,draft:{...draft,variables:{amount:3}}});
+ await page.reload();await page.locator('.metric-grid').waitFor();
+ await page.locator('nav [data-view="plans"]').click();await page.locator('#prepare-inputs').click();
+ const panel=page.locator('#input-preparation .reuse');
+ await panel.locator('summary').first().click();
+ for(const name of [source.name,target.name]){
+  const row=panel.locator('.reuse-row').filter({hasText:name});
+  await row.getByText(/有可用更新 v2/).waitFor();
+  await row.locator('.el-checkbox').click();
+ }
+ const upgrade=panel.getByRole('button',{name:/预览升级至 准备公共配置 v2/});
+ const dialog=page.getByRole('dialog',{name:'核对变更'});
+ await upgrade.click();await dialog.getByRole('button',{name:'取消'}).click();
+ await dialog.waitFor({state:'hidden'});
+ const bindings=async()=> (await catalog()).plans.filter(p=>[a,b].includes(p.id)).map(p=>[p.profile.version,p.profile.parameters.count]);
+ assert.deepEqual(await bindings(),[[1,'amount'],[1,'amount']]);
+ await upgrade.click();await dialog.getByRole('button',{name:'确认保存'}).click();
+ await dialog.waitFor({state:'hidden'});
+ assert.deepEqual(await bindings(),[[2,'amount'],[2,'amount']]);
+ console.log('PASS: shared configuration update hint, cancel, batch confirmation and preserved mappings.');
+ const sample=plan('自动准备样本',[step('read','GET:/Test/read',{input:{query:{id:'{{drawingId}}'}}})],
+  [{name:'drawingId',type:'integer',description:'测试图纸',value:42}]);
+ sample.environmentId='secondary';
+ const blank=structuredClone(sample);blank.name='自动准备接收';blank.parameters[0].value=null;
+ blank.steps.push(step('receive','GET:/public/catalog',{authRole:'recipient'}));
+ const prepared=(await save([sample,blank])).plans[1].id;
+ await page.locator('#reload-preparations').click();
+ const panelAuto=page.locator('.project-preparation').filter({hasText:'recipient'});
+ await panelAuto.locator('[data-auto-prepare]').click();
+ const confirm=page.locator('.el-message-box');
+ await confirm.getByText(/自动准备接收.*drawingId.*自动准备样本/).waitFor();
+ assert.equal((await context({plan_id:prepared})).plan.parameters[0].value,null);
+ await confirm.getByRole('button',{name:'确认补齐并检查'}).click();
+ await page.getByText('已保存并重新检查，尚未执行测试',{exact:true}).waitFor();
+ assert.equal((await context({plan_id:prepared})).plan.parameters[0].value,42);
+ await panelAuto.getByText('一次配置缺失角色').click();
+ const recipient=page.locator('.role-credential').last();
+ assert.equal(await recipient.locator('[data-role="role"]').inputValue(),'recipient');
+ await recipient.locator('[data-role="token"]').fill('fixture-recipient');
+ await page.locator('#save-environment').click();
+ await page.locator('#input-preparation').waitFor();
+ assert.deepEqual((await api('preparations')).items.find(i=>i.planId===prepared).errors,[]);
+ const autoPlan=structuredClone(blank);autoPlan.name='智能体自动准备';
+ const autoContext=await context(), proposal=await save([autoPlan],autoContext,{auto_prepare:true,preview_only:true});
+ assert.equal(proposal.saved,0);assert.ok(proposal.preparedInputs[0].includes('drawingId'));
+ assert.deepEqual(proposal.changes[0].pendingInputs,[]);
+ const confirmed=await save([autoPlan],autoContext,{auto_prepare:true,preview_revision:proposal.previewRevision});
+ assert.equal(confirmed.plans[0].parameters[0].value,42);
+ console.log('PASS: project autofill preview, save, missing role setup and readiness.');
  // A project switch invalidates the overview's environment and plan revisions.
  const old=await api('preparations');const otherProject=await api('projects','POST',{name:'集中准备隔离'});
  await api('preparations','PUT',{projectId:otherProject.id,environmentRevision:old.environmentRevision,items:[{planId:a,revision:old.items.find(i=>i.planId===a).revision,environmentId:'local',values:{count:77}}]},409);

@@ -36,6 +36,21 @@ const description = computed(() => {
   if (lines.length > 1 && lines.at(-1)?.trim() === api.value?.name) lines.pop()
   return { source: source?.[1], text: lines.join('\n').trim() }
 })
+const descriptionEl = ref<HTMLElement>()
+const descriptionExpanded = ref(false)
+const descriptionOverflows = ref(false)
+watch(descriptionEl, (el, _, cleanup) => {
+  descriptionExpanded.value = descriptionOverflows.value = false
+  if (!el) return
+  const observer = new ResizeObserver(() => {
+    if (!el.clientWidth) return
+    const lineHeight = parseFloat(getComputedStyle(el).lineHeight)
+    descriptionOverflows.value = el.scrollHeight > Math.round(lineHeight * 2)
+    if (!descriptionOverflows.value) descriptionExpanded.value = false
+  })
+  observer.observe(el)
+  cleanup(() => observer.disconnect())
+})
 async function copyPath(path: string) {
   try {
     await navigator.clipboard.writeText(path)
@@ -138,9 +153,19 @@ const responses = computed(() =>
         <h2 class="card-heading">
           <el-icon><InfoFilled /></el-icon>
           接口说明
+          <el-button
+            v-if="descriptionOverflows"
+            link
+            type="primary"
+            :aria-expanded="descriptionExpanded"
+            aria-controls="api-description"
+            @click="descriptionExpanded = !descriptionExpanded"
+          >
+            {{ descriptionExpanded ? '收起' : '展开' }}
+          </el-button>
           <code v-if="description.source" class="muted">{{ description.source }}</code>
         </h2>
-        <p class="desc">
+        <p id="api-description" ref="descriptionEl" class="desc" :class="{ collapsed: !descriptionExpanded }">
           {{ description.text || (description.source ? '' : '暂无说明，可让智能体根据源码补充。') }}
         </p>
       </section>

@@ -7,7 +7,7 @@ namespace TestPilot.Api.Repositories.Storage;
 
 public sealed partial class TestPilotStore
 {
-    // 分组索引沿用网页对旧 Controllers 目录的路由识别。原始标签仍保存在 spec_json。
+    // 分组索引沿用网页对旧 Controllers 目录的路由识别。原始标签仍保存在 接口附件。
     private static string DisplayGroup(TestPilotOperation api)
     {
         var group = string.IsNullOrWhiteSpace(api.Group) ? "未分组" : api.Group.Trim();
@@ -27,9 +27,57 @@ public sealed partial class TestPilotStore
             if (apiId != null) query = query.Where(a => a.ApiId == apiId);
             query = query.OrderBy(a => a.Pos);
             if (single) query = query.Take(1);
-            return query.Select(a => a.SpecJson).ToList()
-                .Select(json => JsonSerializer.Deserialize<TestPilotOperation>(json, JsonOptions)
-                    ?? throw new InvalidDataException("接口定义为空。")).ToList();
+            var files = Files(id, apiId != null || single);
+            return query.Select(a => a.SpecFile).ToList()
+                .Select(path => files.Get<TestPilotOperation>(path, "apispec")).ToList();
+        }
+
+        // 索引只派生自接口说明。以不可变文件引用列表校验版本，缓存丢失或损坏可重新生成。
+        private long[] DescriptionMatches(ProjectRow project, string term)
+        {
+            var id = project.ProjectId;
+            var rows = db.Queryable<ApiRow>().Where(x => x.ProjectId == id).OrderBy(x => x.Id)
+                .Select(x => new { x.Id, x.SpecFile }).ToList();
+            var stamp = Sha256Hex(Bytes(rows));
+            var path = Path.Combine(store.Settings.ProjectDataRoot, $"descriptions-{id}.idx");
+            Dictionary<long, string>? index = null;
+            try
+            {
+                if (File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint)) throw new IOException("说明索引不能使用链接。");
+                using var stream = File.OpenRead(path);
+                using var reader = new BinaryReader(stream);
+                if (reader.ReadByte() == 64 && System.Text.Encoding.ASCII.GetString(reader.ReadBytes(64)) == stamp && reader.ReadByte() == 64)
+                {
+                    var digest = System.Text.Encoding.ASCII.GetString(reader.ReadBytes(64));
+                    var bytes = reader.ReadBytes(checked((int)(stream.Length - stream.Position)));
+                    if (Sha256Hex(bytes) == digest) index = Decode<Dictionary<long, string>>(bytes);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or OverflowException or UnauthorizedAccessException or JsonException or FormatException or InvalidDataException) { }
+            if (index == null)
+            {
+                var files = Files(id);
+                index = rows.ToDictionary(r => r.Id, r => files.Get<TestPilotOperation>(r.SpecFile, "apispec").Description ?? "");
+                var tmp = path + Guid.NewGuid().ToString("N");
+                try
+                {
+                    var bytes = JsonSerializer.SerializeToUtf8Bytes(index, FileJson);
+                    using (var writer = new BinaryWriter(File.Open(tmp, FileMode.CreateNew, FileAccess.Write)))
+                    {
+                        writer.Write(stamp);
+                        writer.Write(Sha256Hex(bytes));
+                        writer.Write(bytes);
+                    }
+                    File.Move(tmp, path, true);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // 缓存写入失败不影响当前查询。
+                    try { File.Delete(tmp); }
+                    catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+                }
+            }
+            return index.Where(p => p.Value.Contains(term, StringComparison.OrdinalIgnoreCase)).Select(p => p.Key).ToArray();
         }
 
         private DirectoryDto ApiPage(ProjectRow project, DirectoryRequest q)
@@ -49,17 +97,15 @@ public sealed partial class TestPilotStore
             if (q.Category != null) query = query.Where(a => a.GroupName == q.Category);
             if (!string.IsNullOrWhiteSpace(q.Search))
             {
-                // 提取 JSON 中的说明文本，避免匹配到请求示例，也能搜索转义后的中文。
-                var (fn, description) = store.database.Provider switch
-                {
-                    DbType.MySql => ("INSTR", "JSON_UNQUOTE(JSON_EXTRACT(spec_json, '$.description'))"),
-                    DbType.PostgreSQL => ("STRPOS", "CAST(spec_json AS jsonb)->>'description'"),
-                    _ => ("INSTR", "json_extract(spec_json, '$.description')")
-                };
+                var fn = store.database.Provider == DbType.PostgreSQL ? "STRPOS" : "INSTR";
+                var term = q.Search.Trim().ToLowerInvariant();
+                var matches = DescriptionMatches(project, term);
+                // 仅拼接数据库自增整数，组合条件由同一个查询完成去重、分组和分页。
+                var byDescription = matches.Length == 0 ? "1=0" : $"id IN ({string.Join(",", matches)})";
                 query = query.Where($"""
                     ({fn}(LOWER(name), @term)>0 OR {fn}(LOWER(path), @term)>0
-                     OR {fn}(LOWER(group_name), @term)>0 OR {fn}(LOWER({description}), @term)>0)
-                    """, new { term = q.Search.Trim().ToLowerInvariant() });
+                     OR {fn}(LOWER(group_name), @term)>0 OR {byDescription})
+                    """, new { term });
             }
             if (q.Mode == "groups")
             {

@@ -56,6 +56,7 @@ type Quality = {
     point: { id: string; title: string; expected: string; sourceIds: string[] }
     status: string
     evidence: {
+      groupName?: string
       planId: string
       plan: string
       stepId: string
@@ -434,7 +435,7 @@ const task = computed(() => {
               {{ s.location }} · {{ s.version }}　{{ s.excerpt }}
             </p>
             <p v-for="(e, i) in item.evidence" :key="i">
-              {{ e.plan }} · {{ e.rowId ?? '默认' }} / {{ e.stepId }} / 第 {{ e.assertionIndex + 1 }} 项断言 ·
+              {{ e.plan }} · {{ e.rowId ?? '默认' }} / {{ e.stepId }} / {{ e.groupName ? e.groupName + ' · ' : '' }}第 {{ e.assertionIndex + 1 }} 项断言 ·
               {{ text(e.status) }} {{ e.reason }}
               <el-button
                 link

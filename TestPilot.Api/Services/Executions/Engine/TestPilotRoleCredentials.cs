@@ -1,3 +1,5 @@
+using System.Text.Json.Nodes;
+
 namespace TestPilot.Api.Services.Executions.Engine;
 
 internal static class TestPilotRoleCredentials
@@ -58,15 +60,69 @@ public sealed partial class TestPilotRunner
         if (step.AuthRole.Length > 80 || step.AuthRole != step.AuthRole.Trim() || step.AuthRole.Any(char.IsControl))
             errors.Add($"步骤 {step.Name} 的执行角色名称无效。");
         // 允许先保存尚未配置凭据的角色，执行前再检查。anonymous 是保留名称，无需配置凭据。
-        var credential = TestPilotRoleCredentials.Find(environment, step.AuthRole);
-        if (forExecution && !Exempt(environment, step) && !TestPilotRoleCredentials.IsAnonymous(step.AuthRole) &&
-            (credential is null || !TestPilotRoleCredentials.Configured(environment, credential)))
-            errors.Add($"步骤 {step.Name} 需要角色“{step.AuthRole}”的token，请在项目设置的执行环境中配置固定 Token 或自动登录。");
+        if (forExecution && MissingRole(environment, step))
+            errors.Add(RoleMessage(step.AuthRole));
         if (step.Input["auth"] is not null || step.Input["cookies"] is System.Text.Json.Nodes.JsonObject cookies && cookies.Count > 0 ||
             step.Input["headers"] is System.Text.Json.Nodes.JsonObject headers && headers.Any(h =>
                 activeSigning?.Generates(h.Key) != true &&
                 (SensitiveHeaders.Contains(h.Key) || environment is not null && IsCredentialHeader(environment, h.Key))))
             errors.Add($"步骤 {step.Name} 已选择执行角色，不能同时指定认证头、auth或cookies；失效token场景请留空authRole并显式设置输入。");
         return errors;
+    }
+
+    private static string RoleMessage(string role) =>
+        $"需要角色“{role}”的token，请在项目设置的执行环境中配置固定 Token 或自动登录。";
+
+    private static bool MissingRole(TestPilotEnvironment? environment, TestPilotStep step) =>
+        !string.IsNullOrEmpty(step.AuthRole) && !Exempt(environment, step) && !TestPilotRoleCredentials.IsAnonymous(step.AuthRole) &&
+        (TestPilotRoleCredentials.Find(environment, step.AuthRole) is not { } credential ||
+            !TestPilotRoleCredentials.Configured(environment, credential));
+
+    private static bool ExplicitIdentity(TestPilotPlan plan, TestPilotStep step, TestPilotEnvironment env, List<TestPilotOperation> apis)
+    {
+        if (step.Input["auth"] != null || step.Input["cookies"] != null) return true;
+        if (step.Input["headers"] is not JsonObject headers) return false;
+        foreach (var (_, value) in headers.Where(h => IsCredentialHeader(env, h.Key)))
+        {
+            if (!InheritedHeaders(plan, env, apis).Any(p => value?.ToString() == "{{" + p.Key + "}}" &&
+                !plan.DataRows.Any(r => r.Values.ContainsKey(p.Key)))) return true;
+        }
+        return false;
+    }
+
+    // 仅识别完整的环境前提，保留带有其他业务要求的自由文本。
+    internal static IEnumerable<string> PendingIssues(TestPilotPlan plan, TestPilotWorkspace workspace)
+    {
+        if (plan.Design?.PendingConfirmations is not { Count: > 0 } pending) yield break;
+        var env = workspace.Environments.Find(e => e.Id == plan.EnvironmentId);
+        var roles = plan.Steps.Where(s => !Exempt(env, s) && !TestPilotRoleCredentials.IsAnonymous(s.AuthRole))
+            .Select(s => s.AuthRole).Where(r => !string.IsNullOrEmpty(r)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        foreach (var text in pending)
+        {
+            var rule = text?.Trim().TrimEnd('。', '.');
+            if (env != null && roles.Any(r => rule == $"环境需配置{r}" || rule == $"环境需配置 {r}")) continue;
+            var role = roles.Find(r => rule == $"环境需配置{r}，必须是不同于分享者的接收账号" ||
+                rule == $"账号须不同：默认、{r}");
+            if (env == null || role == null || roles.Count != 1 ||
+                !plan.Steps.Any(s => string.IsNullOrEmpty(s.AuthRole) && !Exempt(env, s)) ||
+                plan.Steps.Any(s => ExplicitIdentity(plan, s, env, workspace.Apis)))
+            {
+                yield return "业务预期待确认：" + text;
+                continue;
+            }
+            if (TestPilotRoleCredentials.Find(env, role) is not { } credential || !TestPilotRoleCredentials.Configured(env, credential))
+                continue; // 由缺少角色的统一提示阻止执行。
+            var login = env.Authentication?.Login;
+            var primary = login?.Account("");
+            var other = login?.Account(role);
+            var token = env.Headers.GetValueOrDefault(credential.HeaderName);
+            if (primary == null && string.IsNullOrWhiteSpace(token))
+                yield return $"请先配置默认账号，以核对与角色“{role}”的身份。";
+            else if (primary != null && other != null && JsonNode.DeepEquals(primary.Input, other.Input) ||
+                primary == null && other == null && (token == credential.Token || token == credential.Prefix + credential.Token))
+                yield return $"默认账号和角色“{role}”使用了相同凭据，请配置不同账号。";
+            else if (plan.IdentityConfirmation != RevisionHash.Identity(workspace, env, plan))
+                yield return $"账号待核对：默认账号和角色“{role}”必须是不同账号。";
+        }
     }
 }

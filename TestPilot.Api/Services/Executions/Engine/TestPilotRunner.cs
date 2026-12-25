@@ -127,7 +127,8 @@ public sealed partial class TestPilotRunner
     {
         if (snapshot.Errors.Count > 0) throw new InvalidOperationException("执行计划校验失败：" + string.Join("；", snapshot.Errors));
 
-        var environment = snapshot.Workspace.Environments.First(item => item.Id == snapshot.Plan.EnvironmentId);
+        var effective = ResolveProfile(snapshot.Plan, snapshot.Workspace);
+        var environment = effective.Workspace.Environments.First(item => item.Id == snapshot.Plan.EnvironmentId);
         var secrets = Secrets(environment);
         var apis = snapshot.Plan.Steps.Any(s => s.ApiSnapshot is null)
             ? snapshot.Workspace.Apis.ToDictionary(api => api.Id, StringComparer.OrdinalIgnoreCase) : null;
@@ -313,6 +314,7 @@ public sealed partial class TestPilotRunner
         }
         finally
         {
+            AddEvidence(snapshot, run, secrets);
             stopwatch.Stop();
             run.ElapsedMs = stopwatch.ElapsedMilliseconds;
             run.FinishedAt = DateTimeOffset.UtcNow;

@@ -28,7 +28,7 @@ public sealed partial class TestPilotStore
     private sealed record PlanDocument(TestPilotPlan Plan, string? Models, string?[] Snapshots,
         Dictionary<int, string> Uploads);
 
-    private sealed class Attachments(TestPilotStore store, SqlSugarClient db, long projectId, List<string>? published, bool onDemand = false)
+    private sealed partial class Attachments(TestPilotStore store, SqlSugarClient db, long projectId, List<string>? published, bool onDemand = false)
     {
         private readonly Dictionary<string, AttachmentRow> rows = onDemand ? new() : db.Queryable<AttachmentRow>()
             .Where(x => x.ProjectId == projectId).ToList().ToDictionary(x => x.StorageKey);
@@ -42,11 +42,13 @@ public sealed partial class TestPilotStore
                 ? ext.ToLowerInvariant() : ".bin";
         }
 
+        public string BackupSource(AttachmentRow row) => PathFor(row);
+
         private string PathFor(AttachmentRow row)
         {
             var root = store.Settings.ProjectDataRoot;
             var parts = row.StorageKey.Split('/');
-            var extension = row.Kind == "upload" ? UploadExtension(parts[^1]) : ".json";
+            var extension = row.Kind == "upload" ? UploadExtension(parts[^1]) : row.Kind == "private" ? ".enc" : ".json";
             if (parts.Length != 4 || parts[0] != "objects" || parts[1] != projectId.ToString() ||
                 parts[2] != row.Kind || !parts[2].All(char.IsAsciiLetter) || parts[2].Length == 0 ||
                 parts[3].Length != 32 + extension.Length || !parts[3].EndsWith(extension, StringComparison.Ordinal) ||
@@ -79,10 +81,37 @@ public sealed partial class TestPilotStore
                 throw new MissingAttachmentException(row.StorageKey, ex);
             }
             if (content.LongLength != row.RawBytes || Sha256Hex(content) != row.ContentHash)
-                throw new InvalidDataException("附件内容校验失败。");
+                throw new InvalidDataException($"附件内容校验失败 {file}");
             return content;
         }
 
+        private sealed record ScopeDocument<T>(string Key, string Type, T Data);
+
+        public static string ScopeType(string key, Type type) =>
+            type == typeof(TestPilotRun) ? "checkpoint" : type == typeof(BatchCoverage) ? "batch" :
+            key.StartsWith("latest/", StringComparison.Ordinal) ? "latest" : key.Contains('/') ? "item" : "summary";
+
+        public T ReadScope<T>(string file, string key)
+        {
+            var doc = Get<ScopeDocument<T>>(file, "scope");
+            if (doc.Key != key || doc.Type != ScopeType(key, typeof(T)) || doc.Data == null)
+                throw new InvalidDataException($"执行范围与文件不匹配 {key} · {file}");
+            return doc.Data;
+        }
+
+        public string WriteScope<T>(string key, T data, string? previous) =>
+            PutJson("scope", new ScopeDocument<T>(key, ScopeType(key, typeof(T)), data), previous);
+
+        public string Migrate(string kind, string json, string? previous)
+        {
+            var bytes = Encoding.UTF8.GetBytes(json);
+            var key = previous ?? Put(kind, bytes);
+            if (!Read(key, kind).AsSpan().SequenceEqual(bytes))
+                throw new InvalidDataException($"迁移校验不一致 {key}");
+            return key;
+        }
+
+        public void Verify(string file, string kind) => _ = Read(file, kind);
         public T Get<T>(string file, string kind) => Decode<T>(Read(file, kind));
         public long Size(string file) => rows[file].RawBytes;
         public void Release(string file) => used.Remove(file);
@@ -91,8 +120,18 @@ public sealed partial class TestPilotStore
             if (file != null) used.Add(file);
         }
 
-        public string PutJson<T>(string kind, T value, string? previous = null, bool share = false) =>
-            Put(kind, JsonSerializer.SerializeToUtf8Bytes(value, FileJson), previous, share);
+        public string PutJson<T>(string kind, T value, string? previous = null, bool share = false)
+        {
+            var bytes = JsonSerializer.SerializeToUtf8Bytes(value, FileJson);
+            // v5 目录采用默认转义。与旧编码等价时也复用同一文件。
+            if (previous != null && kind is "catalogmodels" or "apispec" or "scan" &&
+                rows[previous].ContentHash != Sha256Hex(bytes) && rows[previous].ContentHash == Sha256Hex(Bytes(value)))
+            {
+                Keep(previous);
+                return previous;
+            }
+            return Put(kind, bytes, previous, share);
+        }
 
         private string Put(string kind, byte[] bytes, string? previous = null, bool share = false, string extension = ".json")
         {
@@ -127,7 +166,14 @@ public sealed partial class TestPilotStore
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             try
             {
-                File.WriteAllBytes(path + ".tmp", bytes);
+                using (var output = new FileStream(path + ".tmp", FileMode.CreateNew, FileAccess.Write))
+                {
+                    output.Write(bytes);
+                    output.Flush(true);
+                }
+                if (Sha256Hex(File.ReadAllBytes(path + ".tmp")) != hash)
+                    throw new IOException($"附件写入校验失败 {row.StorageKey}");
+
                 File.Move(path + ".tmp", path);
                 published?.Add(path);
             }
@@ -186,6 +232,14 @@ public sealed partial class TestPilotStore
                 foreach (var child in snapshots.Append(models).OfType<string>().Concat(uploads.Values).Distinct())
                     db.Insertable(new AttachmentDepRow { ProjectId = projectId, OwnerFile = path, ChildFile = child }).ExecuteCommand();
             return path;
+        }
+
+        public void RetireCheckpoint(string key, List<string> afterCommit)
+        {
+            if (db.Queryable<ExecutionScopeRow>().Any(r => r.ProjectId == projectId && r.ScopeFile == key)) return;
+            if (db.Deleteable<AttachmentRow>().Where(r => r.ProjectId == projectId && r.StorageKey == key && r.Kind == "scope").ExecuteCommand() != 1)
+                throw new InvalidDataException("原检查点附件已变化。");
+            afterCommit.Add(PathFor(rows[key]));
         }
 
         // 仅清理本次明确解除引用的文件。物理删除发生在提交之后，避免回滚时丢失原件。

@@ -11,7 +11,7 @@ public sealed partial class TestPilotStore
     {
         private readonly WorkspaceRow? config = db.Queryable<WorkspaceRow>().First();
         private readonly Dictionary<string,ProjectRow> projects = db.Queryable<ProjectRow>()
-            .IgnoreColumns(x => new { x.SchemasJson, x.ScanJson }).OrderBy(x => x.Pos)
+            .OrderBy(x => x.Pos)
             .ToList().ToDictionary(p => p.ProjectUid);
         private readonly Dictionary<long, Attachments> catalogs = new();
         private readonly List<string> retired = new();
@@ -20,10 +20,20 @@ public sealed partial class TestPilotStore
         private static DateTimeOffset Utc(DateTime value) => new(DateTime.SpecifyKind(value, DateTimeKind.Utc));
         private static DateTimeOffset? Utc(DateTime? value) => value.HasValue ? Utc(value.Value) : null;
         private static byte[] Digest<T>(T value) => SHA256.HashData(Bytes(value));
-        private static string Brief(string? text, int limit = 512) => text == null ? "" :
-            text.Length <= limit ? text : text[..(char.IsHighSurrogate(text[limit - 1]) ? limit - 1 : limit)];
+        private static string Brief(string? text, int limit = 512)
+        {
+            if (string.IsNullOrEmpty(text)) return "";
+            int chars = 0, bytes = 0;
+            foreach (var rune in text.EnumerateRunes())
+            {
+                if (chars + rune.Utf16SequenceLength > limit || bytes + rune.Utf8SequenceLength > 1024) break;
+                chars += rune.Utf16SequenceLength;
+                bytes += rune.Utf8SequenceLength;
+            }
+            return text[..chars];
+        }
         private static byte[] Design(TestPilotWorkspace w) =>
-            Digest(new { w.Schemas, w.LastScan, w.Apis, w.Plans, w.Generations, w.ApiCatalogInitialized });
+            Digest(new { w.Schemas, w.LastScan, w.Apis, w.Plans, w.Generations, w.Profiles, w.ApiCatalogInitialized });
 
         private Attachments Files(long id, bool onDemand = false) => catalogs.TryGetValue(id, out var files)
             ? files : catalogs[id] = new Attachments(store, db, id, published, onDemand);
@@ -88,10 +98,9 @@ public sealed partial class TestPilotStore
                 Apis = compact ? [] : ReadOperations(id, apiId)
             };
             if (apiId != null) return w;
-            var models = db.Queryable<ProjectRow>().Where(p => p.ProjectId == id)
-                .Select(p => new { p.SchemasJson, p.ScanJson }).Single();
-            if (models.SchemasJson != null) w.Schemas = JsonSerializer.Deserialize<JsonElement>(models.SchemasJson, JsonOptions);
-            if (models.ScanJson != null) w.LastScan = JsonSerializer.Deserialize<TestPilotScanChanges>(models.ScanJson, JsonOptions);
+            var files = Files(id);
+            if (row.SchemasFile != null) w.Schemas = files.Get<JsonElement>(row.SchemasFile, "catalogmodels");
+            if (row.ScanFile != null) w.LastScan = files.Get<TestPilotScanChanges>(row.ScanFile, "scan");
             return w;
         }
 
@@ -136,12 +145,24 @@ public sealed partial class TestPilotStore
             if (!compact) w.Plans = db.Queryable<PlanRow>().Where(x => x.ProjectId == id)
                 .WhereIF(planId != null, x => x.PlanId == planId).OrderBy(x => x.Pos).ToList()
                 .Select(p => files.ReadPlan(p.PlanFile)).ToList();
-            if (planId == null)
-                foreach (var g in db.Queryable<GenerationRow>().Where(x => x.ProjectId == id).OrderBy(x => x.Pos).ToList())
+            var generationId = w.Plans.FirstOrDefault()?.GenerationId;
+            if (planId == null || generationId != null)
+                foreach (var g in db.Queryable<GenerationRow>().Where(x => x.ProjectId == id)
+                    .WhereIF(planId != null, x => x.GenerationId == generationId).OrderBy(x => x.Pos).ToList())
                 {
                     var generation = files.Get<TestPilotGeneration>(g.DetailFile, "generation");
                     if (compact) generation.PlanCount = g.PlanCount;
                     w.Generations.Add(generation);
+                }
+            if (!compact)
+                foreach (var r in db.Queryable<ProfileRow>().Where(x => x.ProjectId == id).ToList())
+                {
+                    if (planId != null && !w.Plans.Any(p => p.Profile is { } binding &&
+                        binding.Id == r.ProfileId && binding.EnvironmentId == r.EnvironmentId && binding.Version == r.Version)) continue;
+                    var profile = files.Get<SharedProfile>(r.ProfileFile, "profile");
+                    if (profile.EnvironmentId != r.EnvironmentId || profile.Id != r.ProfileId || profile.Version != r.Version)
+                        throw new InvalidDataException($"共享配置引用不匹配 {r.ProfileFile}");
+                    w.Profiles.Add(profile);
                 }
             ReadEnvironments(id, w);
             if (db.Ado.Transaction != null)
@@ -188,6 +209,11 @@ public sealed partial class TestPilotStore
                 .ToLookup(x => x.EnvironmentId);
             foreach (var env in db.Queryable<EnvironmentRow>().Where(x => x.ProjectId == id).OrderBy(x => x.Pos).ToList())
             {
+                if (env.PrivateFile != null)
+                {
+                    w.Environments.Add(Files(id).ReadPrivate(env.PrivateFile, env.EnvironmentId));
+                    continue;
+                }
                 w.Environments.Add(new()
                 {
                     Id = env.EnvironmentId, Name = env.Name, BaseUrl = env.BaseUrl,
@@ -236,19 +262,24 @@ public sealed partial class TestPilotStore
                         SaveEnvironments(id, w);
                         row.EnvironmentRevision++;
                     }
+                    foreach (var path in db.Queryable<EnvironmentRow>().Where(x => x.ProjectId == id).Select(x => x.PrivateFile).ToList())
+                        files.Keep(path);
                     // 已有项目在启动时只读了计划 ID。只有首次创建的默认项目需要初始化设计。
                     var saveDesign = scope == WriteScope.Full || scope == WriteScope.Startup && !projects.ContainsKey(p.Id);
                     if (saveDesign && (!design.TryGetValue(id, out var hash) || !Design(w).SequenceEqual(hash)))
                         SaveDesign(row, w, files);
                     else
+                    {
+                        files.Keep(row.SchemasFile);
+                        files.Keep(row.ScanFile);
+                        foreach (var path in db.Queryable<ApiRow>().Where(x => x.ProjectId == id).Select(x => x.SpecFile).ToList()) files.Keep(path);
                         foreach (var g in db.Queryable<GenerationRow>().Where(x => x.ProjectId == id).ToList()) files.Keep(g.DetailFile);
+                    }
+                    foreach (var file in db.Queryable<ProfileRow>().Where(x => x.ProjectId == id).Select(x => x.ProfileFile).ToList()) files.Keep(file);
                     SaveHistory(w, id, files);
                     files.Retire(retired);
                 }
-                // 只在 SaveDesign 时写模型，环境、历史和项目元数据更新不能覆盖未加载的列。
-                var update = db.Updateable(row);
-                if (row.SchemasJson == null) update = update.IgnoreColumns(x => new { x.SchemasJson, x.ScanJson });
-                update.ExecuteCommand();
+                db.Updateable(row).ExecuteCommand();
             }
             if (active.DefaultProjectId == null) throw new InvalidDataException("当前项目不存在。");
             if (config == null) db.Insertable(active).ExecuteCommand();
@@ -272,9 +303,11 @@ public sealed partial class TestPilotStore
             db.Deleteable<SigningScriptRow>().Where(x => x.ProjectId == id).ExecuteCommand();
             db.Deleteable<RequestSigningRow>().Where(x => x.ProjectId == id).ExecuteCommand();
             db.Deleteable<EnvironmentAuthRow>().Where(x => x.ProjectId == id).ExecuteCommand();
+            db.Deleteable<ProfileRow>().Where(x => x.ProjectId == id).ExecuteCommand();
             db.Deleteable<EnvironmentRow>().Where(x => x.ProjectId == id).ExecuteCommand();
             db.Deleteable<ApiRow>().Where(x => x.ProjectId == id).ExecuteCommand();
             Files(id).Retire(retired);
+            retired.Add(Path.Combine(store.Settings.ProjectDataRoot, $"descriptions-{id}.idx"));
             db.Deleteable(row).ExecuteCommand();
         }
 
@@ -289,6 +322,21 @@ public sealed partial class TestPilotStore
             }
         }
 
+        private static bool NeedsPrivateFile(TestPilotEnvironment env) =>
+            JsonSerializer.SerializeToUtf8Bytes(new { env.Headers, env.Variables, env.RoleCredentials, env.Signing, env.Authentication }, FileJson).Length > 4096;
+
+        public void UpgradeEnvironments(long id)
+        {
+            var workspace = new TestPilotWorkspace();
+            ReadEnvironments(id, workspace);
+            if (!workspace.Environments.Any(NeedsPrivateFile)) return;
+            SaveEnvironments(id, workspace);
+            var check = new TestPilotWorkspace();
+            ReadEnvironments(id, check);
+            if (!Digest(workspace.Environments).SequenceEqual(Digest(check.Environments)))
+                throw new InvalidDataException($"项目 {id} 的环境配置迁移校验失败。");
+        }
+
         private void SaveEnvironments(long id, TestPilotWorkspace w)
         {
             var auth = new RowSet<EnvironmentAuthRow,string>(db, db.Queryable<EnvironmentAuthRow>().Where(x => x.ProjectId == id).ToList(), x => x.EnvironmentId);
@@ -299,6 +347,13 @@ public sealed partial class TestPilotStore
             int pos = 0;
             foreach (var env in w.Environments)
             {
+                if (NeedsPrivateFile(env))
+                {
+                    var file = Files(id).WritePrivate(env, envs.Existing.GetValueOrDefault(env.Id)?.PrivateFile);
+                    envs.Put(new() { ProjectId = id, EnvironmentId = env.Id, Name = env.Name, BaseUrl = env.BaseUrl,
+                        Pos = pos++, PrivateFile = file });
+                    continue;
+                }
                 envs.Put(new() { ProjectId = id, EnvironmentId = env.Id, Name = env.Name, BaseUrl = env.BaseUrl, Pos = pos++,
                     HeadersJson = JsonSerializer.Serialize(env.Headers, FileJson),
                     VariablesJson = JsonSerializer.Serialize(env.Variables, FileJson) });
@@ -328,9 +383,21 @@ public sealed partial class TestPilotStore
         {
             var id = row.ProjectId;
             row.DesignRevision++;
+            retired.Add(Path.Combine(store.Settings.ProjectDataRoot, $"descriptions-{id}.idx"));
+            var savedProfiles = db.Queryable<ProfileRow>().Where(x => x.ProjectId == id).ToList()
+                .ToDictionary(x => (x.EnvironmentId, x.ProfileId, x.Version));
+            foreach (var profile in w.Profiles)
+            {
+                if (savedProfiles.ContainsKey((profile.EnvironmentId, profile.Id, profile.Version))) continue;
+                db.Insertable(new ProfileRow
+                {
+                    ProjectId = id, EnvironmentId = profile.EnvironmentId, ProfileId = profile.Id, Version = profile.Version,
+                    Name = profile.Name, CreatedAt = profile.CreatedAt.UtcDateTime, ProfileFile = files.PutJson("profile", profile)
+                }).ExecuteCommand();
+            }
             row.CatalogInitialized = w.ApiCatalogInitialized;
-            row.SchemasJson = JsonSerializer.Serialize(w.Schemas, JsonOptions);
-            row.ScanJson = w.LastScan == null ? null : JsonSerializer.Serialize(w.LastScan, JsonOptions);
+            row.SchemasFile = files.PutJson("catalogmodels", w.Schemas, row.SchemasFile);
+            row.ScanFile = w.LastScan == null ? null : files.PutJson("scan", w.LastScan, row.ScanFile);
             var apis = new RowSet<ApiRow, string>(db, db.Queryable<ApiRow>().Where(x => x.ProjectId == id).ToList(),
                 x => x.ApiId.ToUpperInvariant());
             var apiIds = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
@@ -342,9 +409,9 @@ public sealed partial class TestPilotStore
             {
                 if (apiIds.ContainsKey(api.Id)) throw new InvalidDataException($"项目内接口标识重复：{api.Id}");
                 var existing = apis.Existing.GetValueOrDefault(api.Id.ToUpperInvariant());
-                var entry = new ApiRow { Id = existing?.Id ?? 0, ProjectId = id, ApiId = api.Id, Name = api.Name, Method = api.Method,
-                    Path = api.Path, GroupName = DisplayGroup(api), Pos = pos++, SyncedAt = api.SyncedAt == default ? null : api.SyncedAt.UtcDateTime,
-                    SpecJson = JsonSerializer.Serialize(api, JsonOptions) };
+                var entry = new ApiRow { Id = existing?.Id ?? 0, ProjectId = id, ApiId = api.Id, Name = Brief(api.Name, 255), Method = api.Method,
+                    Path = api.Path, GroupName = Brief(DisplayGroup(api), 255), Pos = pos++, SyncedAt = api.SyncedAt == default ? null : api.SyncedAt.UtcDateTime,
+                    SpecFile = files.PutJson("apispec", api, existing?.SpecFile) };
                 if (existing == null) entry.Id = db.Insertable(entry).ExecuteReturnBigIdentity();
                 else apis.Put(entry);
                 apiIds.Add(api.Id, entry.Id);

@@ -67,7 +67,7 @@ public sealed partial class TestPilotRunner
     }
 
     /// <summary>把带 base64 的对象转换成文件部分，其他非空字段转换成 UTF-8 文本。文件名仅用于表单元数据。</summary>
-    private static MultipartFormDataContent CreateMultipart(JsonNode body)
+    private static MultipartFormDataContent CreateMultipart(JsonNode body, JsonObject? snapshot = null)
     {
         if (body is not JsonObject fields) throw new InvalidOperationException("multipart/form-data 请求体必须是 JSON 对象。");
         var form = new MultipartFormDataContent();
@@ -78,9 +78,20 @@ public sealed partial class TestPilotRunner
             {
                 var content = new ByteArrayContent(DecodeFile(file));
                 content.Headers.ContentType = System.Net.Http.Headers.MediaTypeHeaderValue.Parse(file["contentType"]?.GetValue<string>() ?? "application/octet-stream");
-                form.Add(content, field.Key, Path.GetFileName(file["fileName"]!.GetValue<string>()));
+                var name = Path.GetFileName(file["fileName"]!.GetValue<string>());
+                form.Add(content, field.Key, name);
+                if (snapshot != null) snapshot[field.Key] = new JsonObject
+                {
+                    ["fileName"] = name, ["sizeBytes"] = content.Headers.ContentLength,
+                    ["contentType"] = content.Headers.ContentType.ToString()
+                };
             }
-            else form.Add(new StringContent(GetScalarText(field.Value), Encoding.UTF8), field.Key);
+            else
+            {
+                var text = GetScalarText(field.Value);
+                form.Add(new StringContent(text, Encoding.UTF8), field.Key);
+                if (snapshot != null) snapshot[field.Key] = text;
+            }
         }
         return form;
     }

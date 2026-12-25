@@ -18,3 +18,8 @@ tools/TestPilot.Export/artifacts/
 # 一次性演示输出
 /output/ZhongJi.Admin测试仪表盘.html
 /output/S10演示指令.txt
+/开源项目/hoppscotch-main/
+/docs/TestPilot借鉴Hoppscotch功能审查与开发规划.md
+/docs/TestPilot借鉴Hoppscotch六项能力开发计划.md
+/docs/TestPilot业务录制生成集成测试计划开发方案.md
+/docs/TestPilot中大体量数据文件存储改造方案.md

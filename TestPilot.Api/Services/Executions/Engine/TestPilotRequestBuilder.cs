@@ -34,6 +34,10 @@ public sealed partial class TestPilotRunner
         if (!string.IsNullOrWhiteSpace(step.PreScript))
             result.Logs.Add("已读取步骤前置脚本；为避免任意代码执行，当前版本仅执行结构化 input 和变量替换。");
 
+        HttpRequestMessage? request = null;
+        var pathValues = new JsonObject();
+        JsonNode? requestBody = null;
+        RequestSigning? signing = null;
         try
         {
             var resolvedBase = Render(environment.BaseUrl.TrimEnd('/'), variables);
@@ -50,7 +54,9 @@ public sealed partial class TestPilotRunner
                 provided = string.IsNullOrEmpty(provided) && parameter.Required ? "" : provided;
                 if (string.IsNullOrEmpty(provided))
                     throw new InvalidOperationException($"缺少路径参数 {parameter.Name}。");
-                path = path.Replace("{" + parameter.Name + "}", Uri.EscapeDataString(Render(provided, variables)), StringComparison.Ordinal);
+                var pathValue = Render(provided, variables);
+                pathValues[parameter.Name] = pathValue;
+                path = path.Replace("{" + parameter.Name + "}", Uri.EscapeDataString(pathValue), StringComparison.Ordinal);
             }
             if (PathPlaceholder().IsMatch(path))
                 throw new InvalidOperationException("有未提供的路径参数。");
@@ -67,8 +73,8 @@ public sealed partial class TestPilotRunner
                 throw new SecurityException("解析后的请求超出执行环境的 HTTP origin。");
             result.Url = targetUri.ToString();
 
-            using var request = new HttpRequestMessage(new HttpMethod(api.Method), targetUri);
-            var signing = SigningScripts.Applies(environment.Signing, targetUri.AbsolutePath, step.AuthRole) ? environment.Signing : null;
+            request = new HttpRequestMessage(new HttpMethod(api.Method), targetUri);
+            signing = SigningScripts.Applies(environment.Signing, targetUri.AbsolutePath, step.AuthRole) ? environment.Signing : null;
             var exempt = Exempt(environment, step);
             var login = AutomaticLogin(environment, step, signing);
             var roleErrors = CheckStepRole(step, environment, forExecution: true, signing);
@@ -95,9 +101,14 @@ public sealed partial class TestPilotRunner
             if (step.Input.TryGetPropertyValue("body", out var bodyNode) && bodyNode is not null)
             {
                 var body = RenderNode(bodyNode, variables, parameterValues)!;
+                requestBody = body;
                 var contentType = api.RequestContentType ?? "application/json";
                 if (contentType.StartsWith("multipart/form-data", StringComparison.OrdinalIgnoreCase))
-                    request.Content = CreateMultipart(body);
+                {
+                    var fields = new JsonObject();
+                    requestBody = fields;
+                    request.Content = CreateMultipart(body, fields);
+                }
                 else if (debug && contentType.Split(';')[0].Trim().Equals("application/octet-stream", StringComparison.OrdinalIgnoreCase))
                 {
                     if (body is not JsonObject file) throw new ArgumentException("请选择要发送的文件。");
@@ -105,7 +116,11 @@ public sealed partial class TestPilotRunner
                     request.Content.Headers.ContentType = new("application/octet-stream");
                 }
                 else if (contentType.StartsWith("application/x-www-form-urlencoded", StringComparison.OrdinalIgnoreCase))
-                    request.Content = CreateFormUrlEncoded(body);
+                {
+                    var fields = new JsonObject();
+                    requestBody = fields;
+                    request.Content = CreateFormUrlEncoded(body, fields);
+                }
                 else if (contentType.Equals("text/plain", StringComparison.OrdinalIgnoreCase))
                     request.Content = new StringContent(GetScalarText(body), Encoding.UTF8, "text/plain");
                 else
@@ -195,6 +210,8 @@ public sealed partial class TestPilotRunner
                 };
                 resolvedAssertions.Add(resolved);
                 var check = EvaluateAssertion(resolved, response.StatusCode, responseJson, responseText, parameterValues);
+                check.AssertionIndex = result.Assertions.Count;
+                check.GroupName = assertion.GroupName;
                 check.Kind = resolved.Kind;
                 check.Path = resolved.Path;
                 check.Operator = resolved.Operator;
@@ -246,6 +263,11 @@ public sealed partial class TestPilotRunner
         {
             stopwatch.Stop();
             result.ElapsedMs = stopwatch.ElapsedMilliseconds;
+            using (request)
+            {
+                if (!debug && request != null)
+                    CaptureRequest(result, request, pathValues, requestBody, environment, signing, variables);
+            }
         }
 
         return result;
@@ -304,11 +326,14 @@ public sealed partial class TestPilotRunner
         request.Headers.TryAddWithoutValidation("Cookie", string.Join("; ", pairs));
     }
 
-    private static FormUrlEncodedContent CreateFormUrlEncoded(JsonNode body)
+    private static FormUrlEncodedContent CreateFormUrlEncoded(JsonNode body, JsonObject? snapshot = null)
     {
         if (body is not JsonObject fields) throw new InvalidOperationException("urlencoded 请求体必须是 JSON 对象。");
-        return new FormUrlEncodedContent(fields.Where(field => field.Value is not null)
-            .Select(field => new KeyValuePair<string, string>(field.Key, GetScalarText(field.Value!))));
+        var values = fields.Where(field => field.Value is not null)
+            .Select(field => new KeyValuePair<string, string>(field.Key, GetScalarText(field.Value!))).ToList();
+        if (snapshot != null)
+            foreach (var (name, value) in values) snapshot[name] = value;
+        return new FormUrlEncodedContent(values);
     }
 
     private static Uri AppendQuery(Uri uri, JsonObject? query, Dictionary<string, string> variables)

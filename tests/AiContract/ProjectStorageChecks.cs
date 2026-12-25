@@ -63,7 +63,7 @@ internal static class ProjectStorageChecks
                     Check(row.StorageKey.EndsWith(".xlsx") && bytes.SequenceEqual(new byte[] { 1, 2, 3 }), "上传文件未按原始字节保存");
                     continue;
                 }
-                Check(row.DedupHash == (row.Kind == "plan" ? null : row.ContentHash), "共享附件摘要或独占附件空值错误");
+                Check(row.DedupHash == (row.Kind is "snapshot" or "models" ? row.ContentHash : null), "共享附件摘要或独占附件空值错误");
                 using var json = JsonDocument.Parse(bytes);
                 Check(row.StorageKey.EndsWith(".json") && json.RootElement.ValueKind == JsonValueKind.Object,
                     "结构化附件不能直接作为 JSON 打开");

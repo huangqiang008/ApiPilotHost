@@ -29,6 +29,7 @@ export interface ParameterSource {
 export interface InputItem extends Readiness {
   dataRows: Plan['dataRows']
   dataRowsVersion?: number
+  origins?: import('./results').Origin[]
   parameterSources: ParameterSource[]
   planId: string
   name: string

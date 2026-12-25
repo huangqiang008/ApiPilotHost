@@ -294,6 +294,15 @@ async function main(){
  const largeFile=Buffer.alloc(7000000,65);largeFile.write('file-fixture');
  await page.locator('input[type="file"]').setInputFiles({name:'sample.txt',mimeType:'text/plain',buffer:largeFile});await page.locator('.parameter-field.is-error').waitFor({state:'hidden'});await confirmClick(page,'#execute-plan',true);await page.waitForFunction(()=>document.querySelector('#execution-progress')?.textContent.includes('通过'),null,{timeout:60000});assert.equal(uploads,1);assert.ok(largeUploadBytes>7000000);assert.ok(largeUploadBytes<7001000);
  await page.locator('nav [data-view="settings"]').click();await page.locator('#env-token').waitFor();assert.equal(await page.locator('#ai-model,#backup-file,#compare-runs').count(),0);await page.locator('#env-token').fill('CHANGED');await page.locator('#save-environment').click();await page.getByText('环境已保存',{exact:true}).waitFor();assert.equal((await api('workspace')).environments[0].headers.token,'CHANGED');
+ const profiles=page.locator('details.reuse:visible');
+ await profiles.locator('> summary').click();
+ await profiles.locator('label').filter({hasText:'配置名称'}).locator('input').fill('夹具共享配置');
+ await profiles.locator('textarea').first().fill('{"format":"STEP"}');
+ await profiles.getByRole('button',{name:'预览发布'}).click();
+ await page.getByText(/发布 夹具共享配置 v1/).waitFor();
+ await page.locator('.el-dialog:visible').getByRole('button',{name:'确认保存'}).click();
+ await page.getByText('已保存，未执行任何请求',{exact:true}).waitFor();
+ await profiles.locator('> summary').click();
  const modePicker=page.locator('#project-source-mode');
  const serverLabel='TestPilot 服务器读取（兼容旧项目）', clientLabel='本地智能体读取（推荐）';
  assert.equal(await selectedText(modePicker),serverLabel);

@@ -85,6 +85,9 @@ internal static class DataGroupChecks
         var cancelled = await runner.RunPreparedAsync(Prepare(),cancel.Token,r=>{if(r.Steps.Count==1)cancel.Cancel();});
         Check(cancelled.DataRows.Select(r=>r.Status).SequenceEqual(["cancelled","not_run","not_run"]) &&
             stub.Routes.Last()=="/query","停止后又执行");
+        Check(cancelled.Unexecuted?.Count == cancelled.TotalSteps - 1 &&
+            cancelled.Summary().Unexecuted == null && TestPilotReports.Html(cancelled).Contains("未执行步骤"),
+            "中断后丢失未执行检查或摘要携带详情");
         using var inFlight = new CancellationTokenSource();
         stub.CancelOnSend = inFlight;
         var stopped = await runner.RunPreparedAsync(Prepare(), inFlight.Token);
